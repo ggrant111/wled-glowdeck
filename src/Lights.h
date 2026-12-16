@@ -1,0 +1,249 @@
+#pragma once
+
+#include "wled.h"
+
+namespace gd {
+
+// Main-loop only. All accesses to WLED's shared JsonDocument use its lock.
+// We never use temporary preset 255, which other WLED features can overwrite
+// and which can fall back to flash when RAM is tight.
+class Lights {
+ public:
+  Lights() = default;
+  Lights(const Lights&) = delete;
+  Lights& operator=(const Lights&) = delete;
+
+  bool captured() const { return backup_ != nullptr; }
+  bool busy() const { return busy_; }
+  const char* error() const { return error_; }
+
+  bool show(uint8_t eventIndex, const char* team, uint8_t preset, uint8_t limit) {
+    busy_ = false;
+    if (eventIndex >= 12 || preset > 250 || !limit) return fail("Invalid light settings");
+    JSONBufferGuard guard;
+    if (!guard) { busy_=true; return fail("WLED JSON busy"); }
+    if (!ready()) return false;
+    const bool first = !captured();
+    if (first && !capture()) return false;
+    // A saved scene may change the selected segments and their bounds. Start
+    // the next effect from the captured geometry in the same WLED loop pass.
+    if (custom_ && !applyBackup()) return false;
+    pDoc->clear();
+    if (!(preset ? loadPreset(preset) : makeEffect(eventIndex, team, limit))) {
+      if (first) release();
+      return false;
+    }
+    applyDocument(preset);
+    custom_ = preset != 0;
+    pending_ = false;
+    error_ = "";
+    return true;
+  }
+
+  bool restore() {
+    if (!captured()) return true;
+    pending_ = true;
+    tried_ = millis();
+    JSONBufferGuard guard;
+    if (!guard) return fail("WLED JSON busy; retrying restore");
+    if (!ready() || !applyBackup()) return false;
+    release();
+    error_ = "";
+    return true;
+  }
+
+  void loop() {
+    if (pending_ && uint32_t(millis() - tried_) >= 1000) restore();
+  }
+
+ private:
+  char* backup_ = nullptr;
+  const char* error_ = "";
+  uint32_t tried_ = 0;
+  uint8_t savedPreset_ = 0, savedCycle_ = 0, savedBri_ = 0;
+  bool pending_ = false, custom_ = false, busy_ = false;
+
+  bool fail(const char* message) {
+    error_ = message;
+    return false;
+  }
+
+  void release() {
+    p_free(backup_);
+    backup_ = nullptr;
+    custom_ = pending_ = false;
+  }
+
+  bool ready() {
+    if (realtimeMode) return fail("WLED realtime active");
+    if (currentPlaylist >= 0) return fail("WLED playlist active");
+    if (nightlightActive) return fail("WLED nightlight active");
+    if (presetNeedsSaving()) return fail("WLED saving preset");
+    return true;
+  }
+
+  bool capture() {
+    // Per-pixel data on frozen segments isn't represented in a WLED preset.
+    for (unsigned i = 0; i < strip.getSegmentsNum(); ++i) {
+      const Segment& seg = strip.getSegment(i);
+      if (seg.isActive() && seg.freeze) return fail("Unfreeze WLED segments first");
+    }
+    JsonObject root = pDoc->to<JsonObject>();
+    serializeState(root, true, true, true, false);
+    root.remove("transition");  // preserve exact millisecond setting
+    root["tt"] = 0;
+    if (bri) root["bri"] = bri;
+    if (pDoc->overflowed()) return fail("Too many segments to snapshot");
+    const size_t size = measureJson(*pDoc);
+    backup_ = static_cast<char*>(p_malloc(size + 1));
+    if (!backup_) return fail("Not enough RAM for lighting snapshot");
+    // Test the restore path before modifying a single light. In particular,
+    // WLED writes raw serialized colors which need extra slots when parsed.
+    if (serializeJson(*pDoc, backup_, size + 1) != size || !parseBackup()) {
+      release();
+      return fail("Cannot round-trip lighting snapshot");
+    }
+    savedPreset_ = currentPreset;
+    savedCycle_ = presetCycCurr;
+    savedBri_ = briLast;
+    return true;
+  }
+
+  bool parseBackup() {
+    // A mutable input would enable ArduinoJson zero-copy mode and corrupt
+    // the snapshot on the first use, breaking the next goal or Stop.
+    return !deserializeJson(*pDoc, static_cast<const char*>(backup_));
+  }
+
+  void applyDocument(uint8_t preset) {
+    JsonObject root = pDoc->as<JsonObject>();
+    deserializeState(root, CALL_MODE_NO_NOTIFY, preset);
+    // Main segment can become available only after the saved bounds load.
+    if (root.containsKey("mainseg")) strip.setMainSegmentId(root["mainseg"].as<unsigned>());
+    currentPreset = preset;
+    // A zero-length one-shot transition has no completion callback to reset it.
+    if (!transitionActive || !strip.getTransition()) {
+      jsonTransitionOnce = false;
+      strip.setTransition(transitionDelay);
+    }
+  }
+
+  bool applyBackup() {
+    if (!parseBackup()) return fail("WLED snapshot restore failed");
+    applyDocument(savedPreset_);
+    presetCycCurr = savedCycle_;
+    briLast = savedBri_;
+    return true;
+  }
+
+  bool loadPreset(uint8_t id) {
+    // applyPreset() would queue a second asynchronous load which could fire
+    // after Stop. Use the same native reader/decoder synchronously, restricted
+    // to scene presets. Never dispatch a macro, playlist or usermod command.
+    if (!readObjectFromFileUsingId(getPresetsFileName(), id, pDoc) || pDoc->overflowed())
+      return fail("Preset unavailable or too large");
+    JsonObject root = pDoc->as<JsonObject>();
+    for (JsonPair kv : root) {
+      const char* k = kv.key().c_str();
+      if (strcmp(k,"seg") && strcmp(k,"on") && strcmp(k,"bri") &&
+          strcmp(k,"mainseg") && strcmp(k,"tt") && strcmp(k,"transition") &&
+          strcmp(k,"bs") && strcmp(k,"n") && strcmp(k,"ql"))
+        return fail("Use a plain WLED scene preset");
+    }
+    if (root["seg"].isNull() && root["bri"].isNull() && root["on"].isNull())
+      return fail("Empty WLED preset");
+    if (root["on"].isNull()) root["on"] = true;
+    if (!root["transition"].isNull()) {
+      if (root["tt"].isNull()) root["tt"] = root["transition"].as<uint16_t>();
+      root.remove("transition");
+    }
+    return !pDoc->overflowed() || fail("Preset too large");
+  }
+
+  bool makeEffect(uint8_t eventIndex, const char* team, uint8_t limit) {
+    struct Colors { char abbr[4]; uint32_t primary, secondary; };
+    static const Colors teams[] = {
+      {"ANA",0xFC4C02,0x111111},
+      {"BOS",0xFFB81C,0x000000},
+      {"BUF",0x003087,0xFFB81C},
+      {"CAR",0xCC0000,0x111111},
+      {"CBJ",0x002654,0xCE1126},
+      {"CGY",0xC8102E,0xF1BE48},
+      {"CHI",0xCF0A2C,0x111111},
+      {"COL",0x6F263D,0x236192},
+      {"DAL",0x006847,0x111111},
+      {"DET",0xCE1126,0xFFFFFF},
+      {"EDM",0xFF4C00,0x041E42},
+      {"FLA",0xC8102E,0x041E42},
+      {"LAK",0x111111,0xA2AAAD},
+      {"MIN",0x154734,0xA6192E},
+      {"MTL",0xAF1E2D,0x192168},
+      {"NJD",0xCE1126,0x111111},
+      {"NSH",0xFFB81C,0x041E42},
+      {"NYI",0x00539B,0xF47D30},
+      {"NYR",0x0038A8,0xCE1126},
+      {"OTT",0xC52032,0x111111},
+      {"PHI",0xF74902,0x111111},
+      {"PIT",0xFCB514,0x111111},
+      {"SEA",0x99D9D9,0x001628},
+      {"SJS",0x006D75,0xEA7200},
+      {"STL",0x002F87,0xFCB514},
+      {"TBL",0x002868,0xFFFFFF},
+      {"TOR",0x00205B,0xFFFFFF},
+      {"UTA",0x71B5E8,0x111111},
+      {"VAN",0x00205B,0x00843D},
+      {"VGK",0xB4975A,0x333F42},
+      {"WPG",0x041E42,0x004C97},
+      {"WSH",0xC8102E,0x041E42},
+    };
+    const Colors* t = nullptr;
+    if (team) for (const auto& c : teams) {
+      if (strcmp(team, c.abbr) == 0) { t = &c; break; }
+    }
+    if (!t) return fail("Unknown NHL team");
+    // Color indices: primary, secondary, white, amber, opponent pair, loss pair, black.
+    const uint32_t rgb[] = {t->primary, t->secondary, 0xFFFFFF, 0xC47B18, 0x9B2020,
+                            0x080000, 0x242B34, 0x080B10, 0};
+    struct Recipe { uint8_t fx, speed, intensity, level, colors[3]; };
+    static const Recipe recipes[] = {
+      { 2, 48,110, 75,{0,1,2}},  // pregame
+      { 6,155,155,125,{0,2,1}},  // puck drop
+      {28,190,170,160,{2,0,1}},  // goal
+      { 2, 75, 95, 35,{4,5,8}},  // opponent goal
+      {12,105,170,115,{0,2,1}},  // power play
+      { 6, 90,120, 80,{3,0,1}},  // kill
+      { 2, 28,100, 55,{0,1,2}},  // intermission
+      { 3,165,140,110,{0,1,2}},  // period
+      {55,150,160,135,{0,2,1}},  // overtime
+      {10,115,135,110,{2,0,1}},  // shootout
+      {28,145,180,170,{0,1,2}},  // win
+      {12, 28, 80, 30,{6,7,8}}   // loss
+    };
+    const Recipe& r = recipes[eventIndex];
+    JsonObject root = pDoc->to<JsonObject>();
+    root["on"] = true;
+    root["bri"] = limit < r.level ? limit : r.level;
+    root["tt"] = 4;
+    JsonObject seg = root.createNestedObject("seg");
+    // Without "id", WLED applies one object to all selected segments.
+    const uint8_t first = strip.getFirstSelectedSegId();
+    if (!strip.getSegment(first).isSelected()) seg["id"] = first;
+    seg["on"] = true;
+    seg["frz"] = false;
+    seg["fx"] = r.fx;
+    seg["sx"] = r.speed;
+    seg["ix"] = r.intensity;
+    seg["pal"] = 0;
+    JsonArray colors = seg.createNestedArray("col");
+    for (uint8_t index : r.colors) {
+      const uint32_t color = rgb[index];
+      JsonArray row = colors.createNestedArray();
+      row.add(uint8_t(color >> 16));
+      row.add(uint8_t(color >> 8));
+      row.add(uint8_t(color));
+    }
+    return !pDoc->overflowed() || fail("Not enough WLED JSON space");
+  }
+};
+
+} // namespace gd

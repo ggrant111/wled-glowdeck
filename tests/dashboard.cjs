@@ -1,0 +1,104 @@
+const {chromium}=require('playwright');
+const fs=require('fs'),assert=require('assert/strict');
+const path=require('node:path');
+const html=fs.readFileSync(path.join(__dirname,'../web/sports.htm'),'utf8');
+const info={name:'Hockey room',glowdeck:{version:'2.0',team:'UTA',delay:20,limit:100,presets:Array(12).fill(0),armed:false,testing:false,active:'',held:'',pending:0,feed:'No game',error:'',age:-1,state:'',away:'',home:'',as:-1,hs:-1,period:0,clock:'',inter:false,strength:'',log:[]}};
+const g=info.glowdeck;
+(async()=>{
+const browser=await chromium.launch({executablePath:process.env.CHROMIUM || undefined,headless:true});
+try{
+const p=await browser.newPage({viewport:{width:390,height:844}});
+const errors=[],writes=[],external=[];
+let fail=false;
+p.on('pageerror',e=>errors.push(e.message));
+await p.route('**/*',async r=>{
+ const req=r.request(),u=new URL(req.url());
+ if(u.origin!=='http://wled.test') {external.push(req.url());return r.abort()}
+ if(u.pathname==='/sports')return r.fulfill({body:html,contentType:'text/html'});
+ if(fail)return r.abort();
+ if(u.pathname==='/json/info'&&req.method()==='GET')return r.fulfill({json:info});
+ if(u.pathname==='/json/state'&&req.method()==='POST'){
+   const cmd=req.postDataJSON().glowdeck;
+   writes.push(cmd);
+   const {cmd:kind,event,...cfg}=cmd;
+   Object.assign(g,cfg);
+   if(kind==='start'){
+    Object.assign(g,{state:'LIVE',feed:'NHL connected',age:5,home:'UTA',away:'CGY',as:1,hs:3,armed:true,active:'power',held:'power',clock:'07:54',period:2,strength:'power',log:[['power','Started',23],['goal','Restored',96],['period','Finished',1203]]});
+   }else if(kind==='stop')Object.assign(g,{testing:false,active:'',held:'',armed:false});
+   else if(kind==='test')Object.assign(g,{testing:true,active:event});
+   return r.fulfill({json:{success:true}});
+ }
+ errors.push(req.url());return r.abort();
+});
+const shot=async(name)=>{
+ await p.evaluate(()=>window.scrollTo(0,0));
+ if(process.env.SCREENSHOTS)await p.screenshot({path:path.join(process.env.SCREENSHOTS,'native-ui-'+name+'.png'),fullPage:true});
+ const sizes=await p.evaluate(()=>[innerWidth,document.documentElement.scrollWidth]);
+ console.log(name,sizes);
+ assert.equal(sizes[0],sizes[1]);
+};
+await p.goto('http://wled.test/sports');
+await p.locator('#start:enabled').waitFor();
+assert.equal(writes.length,0);
+await shot('idle');
+await p.locator('#settings summary').first().click();
+await p.locator('#delay').fill('9');
+await p.locator('#overrides summary').click();
+await p.locator('#r_power').fill('17');
+await p.locator('#limit').fill('260');
+await p.locator('#save').click();
+assert.equal(writes.length,0);
+await p.locator('#limit').fill('69');
+await p.locator('#save').click();
+await p.locator('#save:enabled').waitFor();
+assert.equal(writes[0].presets[4],17);
+assert.equal(writes[0].delay,9);
+assert.equal(writes[0].limit,69);
+await p.locator('#settings summary').first().click();
+await p.locator('#start').click();
+await p.locator('#stop:enabled').waitFor();
+assert.deepEqual(writes.map(x=>x.cmd),['save','start']);
+assert.equal(await p.locator('#hold').textContent(),'Power play · Preset 17');
+assert.equal(await p.locator('#team').isDisabled(),true);
+await shot('live');
+await p.setViewportSize({width:1024,height:768});
+await shot('desktop');
+await p.setViewportSize({width:320,height:765});
+await p.evaluate(()=>document.querySelectorAll('details').forEach(e=>e.open=true));
+await shot('narrow');
+await p.reload();
+await p.locator('#stop:enabled').waitFor();
+assert.equal(writes.length,2);
+assert.equal(await p.locator('#r_power').inputValue(),'17');
+fail=true;
+await p.locator('#refresh').click();
+await p.waitForFunction(()=>document.getElementById('link').textContent==='Disconnected');
+assert.equal(await p.locator('#stop').isDisabled(),false);
+fail=false;
+await p.locator('#refresh').click();
+await p.waitForFunction(()=>document.getElementById('link').textContent==='Connected');
+await p.locator('#stop').click();
+await p.locator('#start:enabled').waitFor();
+await p.locator('#tests summary').click();
+await p.locator('#event').selectOption('goal');
+await p.locator('#test').click();
+await p.locator('#stop:enabled').waitFor();
+assert.equal(await p.locator('#hold').textContent(),'Team goal · Built-in');
+Object.assign(g,{testing:false,active:''});
+await p.locator('#start:enabled').waitFor();
+assert.deepEqual(writes.map(x=>x.cmd),['save','start','stop','test']);
+assert.equal(writes.at(-1).event,'goal');
+assert.equal(await p.locator('#team').isEnabled(),true);
+await p.locator('#team').selectOption('VGK');
+assert.match(await p.locator('#feed').textContent(),/Save or start/);
+await p.locator('#refresh').click();
+await p.locator('#team:enabled').waitFor();
+assert.equal(await p.locator('#team').inputValue(),'VGK');
+await p.locator('#start').click();
+await p.locator('#stop:enabled').waitFor();
+assert.equal(g.team,'VGK');
+assert.deepEqual(errors,[]);
+assert.deepEqual(external,[]);
+console.log('Mocked controller checks passed');
+}finally{await browser.close()}
+})().catch(e=>{console.error(e);process.exitCode=1});

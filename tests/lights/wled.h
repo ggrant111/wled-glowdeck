@@ -1,0 +1,82 @@
+#pragma once
+// Host shim, included only by the test translation unit. JSON parsing and
+// memory accounting use WLED's real bundled ArduinoJson header.
+#include <ArduinoJson-v6.h>
+#include <cassert>
+#include <cstdlib>
+#include <cstring>
+#include <string>
+
+constexpr int CALL_MODE_NO_NOTIFY = 5;
+bool realtimeMode, nightlightActive, busy, saving, transitionActive, jsonTransitionOnce;
+bool noHeap;
+uint16_t transitionDelay = 750;
+int16_t currentPlaylist = -1;
+uint8_t currentPreset = 13, presetCycCurr = 2, bri = 33, briLast = 33;
+uint32_t now = 10;
+uint32_t millis() { return now; }
+void* p_malloc(size_t n) { return noHeap ? nullptr : malloc(n); }
+void p_free(void* p) { free(p); }
+bool presetNeedsSaving() { return saving; }
+
+struct Segment {
+  bool freeze = false, selected = true;
+  bool isActive() const { return true; }
+  bool isSelected() const { return selected; }
+};
+
+struct Strip {
+  Segment segment;
+  uint16_t transition = 750;
+  uint8_t getSegmentsNum() const { return 1; }
+  Segment& getSegment(unsigned i) { assert(!i); return segment; }
+  void setMainSegmentId(unsigned i) { assert(!i); }
+  void setTransition(uint16_t ms) { transition = ms; }
+  uint16_t getTransition() const { return transition; }
+  uint8_t getFirstSelectedSegId() const { return 0; }
+} strip;
+
+DynamicJsonDocument doc(24000);
+JsonDocument* pDoc = &doc;
+struct JSONBufferGuard {
+  JSONBufferGuard() { if (!busy) pDoc->clear(); }
+  explicit operator bool() const { return !busy; }
+};
+
+void serializeState(JsonObject root, bool forPreset, bool withBri, bool withBounds, bool selectedOnly) {
+  assert(forPreset && withBri && withBounds && !selectedOnly);
+  root["on"] = bool(bri);
+  root["bri"] = briLast;
+  root["transition"] = transitionDelay / 100;
+  auto seg = root.createNestedArray("seg").createNestedObject();
+  seg["id"] = 0;
+  seg["fx"] = 3;
+  seg["col"] = serialized("[[0,1,2],[3,4,5],[6,7,8]]");
+}
+
+unsigned writes = 0;
+std::string current;
+void deserializeState(JsonObject obj, int mode, int) {
+  assert(mode == CALL_MODE_NO_NOTIFY);
+  ++writes;
+  current.clear();
+  serializeJson(obj, current);
+  bri = obj["bri"] | briLast;
+  if (obj["on"] | bool(bri)) {
+    if (bri) briLast = bri;
+  } else bri = 0;
+  if (!obj["tt"].isNull()) strip.setTransition(obj["tt"].as<uint16_t>() * 100);
+}
+
+const char* getPresetsFileName() { return "presets.json"; }
+bool readObjectFromFileUsingId(const char*, uint8_t id, JsonDocument* d) {
+  switch (id) {
+    case 1: return !deserializeJson(*d, R"({"on":true,"bri":180,"seg":[{"id":0,"fx":6}],"transition":8,"mainseg":0})");
+    case 2: return !deserializeJson(*d, R"({"on":true,"GlowDeck":{"enabled":false}})");
+    case 3: return !deserializeJson(*d, R"({"on":true,"playlist":{}})");
+    case 4: return !deserializeJson(*d, R"({"on":true,"psave":1})");
+    case 5: return !deserializeJson(*d, R"({"win":"FX=2"})");
+    case 6: return !deserializeJson(*d, R"({"n":"Empty"})");
+    default: return false;
+  }
+}

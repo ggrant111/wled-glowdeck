@@ -1,1 +1,88 @@
-# wled-glowdeck
+# GlowDeck Sports 2.0 for WLED
+
+The ESP32 follows one NHL team, watches the game and controls its own lights. Open **/sports** on the controller to start monitoring. After **Monitoring** appears, the ESP32 continues working with the browser closed or the phone locked. Power and internet access on the controller are still required.
+
+This is a **preview build** based on [WLED 17.0.0-devV5 at c9fca5cb](https://github.com/wled/WLED/tree/c9fca5cb4be5200188babacb08d675ba0ff18340). It is a native firmware extension. Uploading an HTML file to WLED's file manager cannot install it. Host simulations and image verification do not prove operation on a physical controller. Test on a spare device first.
+
+<details>
+<summary>Phone dashboard preview with simulated game data</summary>
+
+<img src="Dashboard-example.png" width="320" alt="GlowDeck Sports showing Utah on the power play">
+
+</details>
+
+**Build firmware** · Choose a board using the table below. This repository contains the usermod, configuration and build helper. Follow [BUILD.md](BUILD.md) to build locally or use the manual GitHub Actions workflow once available on your default branch.
+
+## 1. Match the controller
+
+Open `http://<controller-IP>/json/info` in the existing WLED installation. Look for `arch`, `flash` in MB and, when present, `psrSz` in MB. Check the module marking and manufacturer documentation as well. Older firmware can omit these fields. A missing PSRAM field does not identify the hardware. The JSON cannot reliably tell you the installed partition layout or memory interface.
+
+| Build profile | Chip | Flash | Memory setup | App slot |
+| --- | --- | ---: | --- | ---: |
+| `gd_s3_4m` | ESP32-S3 | 4 MB | QIO flash, PSRAM disabled | 1,900,544 B |
+| `gd_s3_8m` | ESP32-S3 | 8 MB | QIO flash, PSRAM disabled | 2,097,152 B |
+| `gd_s3_n8r8` | ESP32-S3 N8R8 | 8 MB | QIO flash, 8 MB octal PSRAM | 2,097,152 B |
+| `gd_s3_n16r8` | ESP32-S3 N16R8 | 16 MB | QIO flash, 8 MB octal PSRAM | 3,145,728 B |
+| `gd_esp32_4m` | Original ESP32, e.g. WROOM-32 | 4 MB | DIO, PSRAM disabled | 1,900,544 B |
+| `gd_esp32_8m` | Original ESP32 | 8 MB | Generic esp32dev_8M, PSRAM disabled | 2,097,152 B |
+| `gd_c3_4m` | ESP32-C3 | 4 MB | DevKitM-1, DIO, USB CDC | 1,900,544 B |
+
+These are source profiles. The firmware bundle's START-HERE file lists the images actually built and verified. Never substitute a different chip, flash size, PSRAM type or flash mode. These generic builds do not include board-specific pin maps, Ethernet, relay setup or vendor extensions. For a specialized controller, integrate GlowDeck into the vendor's matching WLED environment.
+
+- All profiles use WLED's optional pioarduino 55.03.39 platform with the ESP-IDF HTTPS client and certificate bundle. GlowDeck replaces the default audio-reactive usermod.
+- 4 MB and 8 MB builds trim infrared, Alexa, Hue sync, Loxone, MQTT and DMX input. The 4 MB builds also trim PixelForge, 2D and particle effects. Keep a backup of presets that depend on these features.
+- **4 MB boards require WLED's larger app partition layout.** The stock 1.5 MiB OTA slots are too small. Each slot in `WLED_ESP32_4MB_256KB_FS.csv` is 0x1D0000 bytes, leaving a 256 KiB filesystem. Check that your presets, configuration and custom files will fit. Changing layouts requires USB.
+- The 8 MB and 16 MB profiles use WLED's `WLED_ESP32_8MB.csv` and `WLED_ESP32_16MB_9MB_FS.csv` respectively. Support for ESP8266, 2 MB boards, octal flash and other ESP32 variants is outside this release.
+
+## 2. Install once
+
+**Back up first.** Under WLED → Config → Security & Updates → Backup & Restore, download both presets and configuration. Save custom files and your Wi-Fi details separately. Record LED pins, relay settings, LED count and current limit. Keep the original board firmware and a USB recovery method available. Secure Boot or flash-encrypted hardware needs the vendor's install process.
+
+### New board or changed partition layout
+
+Use a matching **.factory.bin** over USB. This merged image includes the bootloader, partition table, OTA selection and app. Writing it can erase network credentials, other settings and presets. Use the board's recommended USB flash tool in full image mode at offset **0x0**. With Espressif esptool 5 and a suitable USB data cable, an example for an S3 N8R8 on Linux is
+
+```sh
+python3 -m pip install "esptool>=5,<6"
+python3 -m esptool --port /dev/ttyACM0 flash-id
+python3 -m esptool --port /dev/ttyACM0 write-flash 0x0 gd_s3_n8r8.factory.bin
+```
+
+Replace the port and image with the exact ones for your device. Stop if the detected flash size or chip differs. A previously used board with a different layout may need a full erase using the manufacturer's directions after backup. Reconnect to WLED, set up Wi-Fi, verify the LED configuration and restore compatible presets and settings. A replacement partition table can make previous files inaccessible.
+
+### Existing compatible installation
+
+Only if the chip, memory configuration, bootloader and installed partition layout already match, use WLED's **/update** page with the corresponding **.ota.bin**. OTA preserves the current partition table. Never put a factory image into /update, and never write an OTA image at offset zero. If unsure about the layout, use the documented USB process after backup.
+
+## 3. Start game lights
+
+1. In WLED, open **Config → Time & Macros**, enable **Get time from NTP server** and save. Give the device time to sync. It needs DNS, a working clock and outbound HTTPS to `api-web.nhle.com`.
+2. Set the normal lighting you want to return to. Stop any older browser-based GlowDeck monitor, playlist, realtime input or nightlight. Unfreeze segments and select the ones to animate.
+3. Open **http://<controller-IP>/sports** in a phone or desktop browser on the same network. Bookmark this address. Select one of 32 teams. The initial selection is Utah.
+4. In **Settings**, set the TV delay between 0 and 180 seconds. It defaults to 20 seconds, in addition to the live feed and polling delay. Set the built-in brightness limit from 1 to 255, initially 100. A preset ID of 0 uses team colors. IDs 1–250 use your own saved WLED scenes with their own brightness.
+5. Press **Save to controller** to keep changes across restarts. Unlock WLED settings first if a PIN is configured. Settings are stored separately in ESP32 NVS. Starting or testing can also use temporary settings.
+6. Use **Test lights** to preview a five-second effect and verify restoration. **The test ends after five seconds even for power plays.** A live power play follows game state.
+7. Press **Start game lights**. Wait for the NHL status, then close the page. **Stop & restore** cancels queued events and restores the captured lighting. Stop before editing settings. Monitoring starts disarmed after every reboot. It remains armed after a final until stopped or rebooted.
+
+## What happens during a game
+
+- The controller reads `/v1/score/now`, then follows the selected pregame or live game at `/v1/gamecenter/{id}/landing`. It checks approximately every 10 seconds after a live reply, 30 seconds in pregame, a minute when scheduled and five minutes when idle or final. Network errors trigger backoff. No account, proxy or phone background process is required.
+- Power plays and penalty kills latch while the feed reports the advantage. A brief missing or ambiguous reading does not immediately restore the lights. The engine checks the game clock against reported penalty time, distinguishes an omitted situation from explicit even strength and usually waits for two even-strength readings at least 10 seconds apart. A matching goal with even strength or an expired penalty clock with even strength can confirm the end sooner. Feed delays and corrections can still affect timing.
+- A team goal takes over for 12 seconds. If the advantage continues, the lights resume the power play or kill. Intermission has its own scene. The new period's state decides what resumes. Monitoring started midgame does not replay earlier goals.
+- If live data or confirmation of the advantage is lost for roughly two minutes, the controller schedules a safety release with the selected TV delay. Stop bypasses that delay. A power cut or reset loses the RAM snapshot.
+- There are 12 event choices in order. Pregame, puck drop, team goal, opponent goal, power play, penalty kill, intermission, period start, overtime, shootout, win and loss. Use ordinary scene presets. Playlists, macros, realtime streams and frozen pixel data cannot be reliably restored. Other automations or manual changes can interfere. One controller is managed locally per installation.
+
+## Troubleshooting and testing
+
+| Symptom | Check |
+| --- | --- |
+| /sports returns 404 | Confirm the firmware includes GlowDeck. Look for `glowdeck` in /json/info. |
+| Waiting for NTP | Check WLED time settings, DNS and network access to the NTP server. |
+| NHL connection error | Check internet access and time, then the NHL service. Certificate validation uses the SDK's trusted roots. Feed changes may require a firmware update. |
+| Low heap or intermittent TLS errors | Check `freeheap` in /json/info. Reduce segments and LED load, stop concurrent clients and retry. TLS consumes internal memory even when PSRAM is available. |
+| Preset unavailable | Try 0, then re-save a plain scene. Check the preset exists on this controller. |
+| Unexpected restore | Check feed age and recent events, confirm it was a live event, and disable competing monitors, sync inputs and timers. |
+
+The dashboard is local HTTP. Use it on a trusted LAN and keep WLED off the public internet. A settings PIN protects saves according to WLED's lock state. Ordinary lighting controls and monitoring commands follow WLED's local control access.
+
+For build instructions, tests, a hardware checklist and the local JSON interface see [BUILD.md](BUILD.md). The accompanying WLED distribution is licensed under the EUPL v1.2 or later. See [LICENSE](LICENSE) and the source tree for third-party notices.
