@@ -1,0 +1,41 @@
+name: GlowDeck firmware
+on:
+  workflow_dispatch:
+    inputs:
+      profile:
+        description: WLED board and memory profile
+        type: choice
+        required: true
+        options:
+          - gd_s3_supermini_4m
+          - gd_s3_4m
+          - gd_s3_8m
+          - gd_s3_n8r8
+          - gd_s3_n16r8
+          - gd_esp32_4m
+          - gd_esp32_8m
+          - gd_c3_4m
+permissions:
+  contents: read
+jobs:
+  compile:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install platformio==6.2.0
+      - name: Build and check app image
+        env:
+          BOARD: ${{ inputs.profile }}
+        run: python tools/build.py "$BOARD"
+      - run: python tools/check.py .build/WLED
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GlowDeck-${{ inputs.profile }}
+          path: dist/*.bin
+          if-no-files-found: error

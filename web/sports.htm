@@ -1,0 +1,290 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>GlowDeck Sports 2.0</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#0b0f16;color:#f4f7fb;font:15px/1.4 system-ui,sans-serif;color-scheme:dark;--green:#bbf763;--line:#2a3443}
+main{max-width:510px;margin:auto;padding:0 14px 16px}
+header,.row,#rules label{display:flex;align-items:center;justify-content:space-between;gap:8px}
+header{height:66px}
+h1{font:italic 900 20px Arial,sans-serif;letter-spacing:-1px;text-transform:uppercase}
+h1:before{content:"";display:inline-block;vertical-align:-1px;width:5px;height:16px;background:var(--green);transform:skew(-18deg);box-shadow:7px 0 var(--green),14px 0 var(--green);margin:0 21px 0 3px}
+h1 span,#hold{color:var(--green)}
+a,small,footer,label{font-size:12px;color:#aab8cc}
+a{font-weight:bold;text-decoration:none;padding:12px 0}
+section,details{background:#151c27;border:1px solid var(--line);border-radius:15px;margin-bottom:12px;padding:15px}
+button,select,input{min-width:0;border:1px solid #364153;background:#0d141e;color:inherit;border-radius:9px;font:inherit;padding:9px 11px;min-height:44px}
+button,summary{font-weight:650;cursor:pointer}
+button:hover,select:hover{border-color:#8999aa}
+button:disabled,input:disabled{opacity:.55;cursor:default}
+:focus-visible{outline:2px solid var(--green)}
+select{flex:1;font-size:16px}
+#team,#refresh{background:none;border:0}
+#team{flex:0 1 auto;font-weight:650;padding-left:0}
+#refresh{line-height:0;min-width:44px;padding:0}
+#device{overflow-wrap:anywhere}
+#match{padding-top:4px}
+.score{display:grid;grid-template-columns:1fr 1.3fr 1fr;align-items:center;text-align:center;font-variant-numeric:tabular-nums;padding:22px 0;margin:3px -15px 0;background:linear-gradient(105deg,var(--a,#1b2636),transparent 44%,transparent 56%,var(--h,#1b2636)),#101721;border-block:1px solid var(--line)}
+.score span{font-weight:800;letter-spacing:1px}
+.score span:after{content:"";display:block;width:40px;height:4px;transform:skew(-30deg);margin:5px auto 7px;background:linear-gradient(90deg,var(--x) 58%,var(--y) 58% 80%,var(--z) 80%)}
+.score b{display:block;font:bold 54px/.93 Arial,sans-serif;letter-spacing:-2px}
+#clock{font-size:clamp(19px,5.9vw,24px);font-weight:750}
+#period,#strength,#live{font-size:11px;letter-spacing:.6px;font-weight:bold;text-transform:uppercase}
+#strength:not(:empty),#live:not(:empty){display:inline-block;color:var(--green);margin-top:5px;background:#263722;border-radius:5px;padding:4px 7px}
+#live:not(:empty){color:#ff9a98;background:#40232c;margin:0 2px 0 auto}
+#date,#feed,#action,#hold,#lights,.item{overflow-wrap:anywhere}
+#more,#sync:not([hidden]){display:block;margin-top:10px}
+#sync a{color:#c6e6ff;text-decoration:underline;padding:0}
+.meta{min-height:44px;padding:6px 0}
+#lag,#live{white-space:nowrap}
+#start,#stop,#save{width:100%}
+.primary{background:var(--green);color:#121907;border:0}
+#stop{background:#38232c;border-color:#79414b;color:#ffb6b6}
+#hold:not(:empty),#error:not(:empty),#action:not(:empty){display:block;margin-top:7px}
+#action{color:#c3cee1}
+.item{padding:11px 0 0;margin-top:11px;border-top:1px solid var(--line);font-size:14px}
+.item>.row small{text-align:right}
+.good{color:#82e4bf}
+.bad,#error{color:#ffab91}
+#eventlog{margin-top:13px}
+#eventlog{max-height:210px;overflow:auto;scrollbar-width:thin;color:#aab8cc;font-size:13px}
+#eventlog b{color:white}
+#eventlog .item:first-child{margin-top:0}
+details{padding:0 15px}
+summary{padding:14px 0}
+details[open]{padding-bottom:14px}
+details details{margin:12px 0}
+label,input{display:block;width:100%;font-size:16px}
+label{margin:10px 0 4px;font-size:14px}
+#rules input{width:80px}
+footer{text-align:center}
+@media(min-width:850px){main{max-width:970px;padding:16px 24px}article>div{min-width:0}article{display:grid;grid-template-columns:1.2fr 1fr;gap:16px}.score{padding:32px 0}.score b{font-size:66px}#eventlog{max-height:340px}}
+
+@media(max-width:365px){#strength{font-size:10px}h1{font-size:18px}#team{padding-right:0}}
+#notice,#error{overflow-wrap:anywhere}#notice:not(:empty){display:block;padding-top:7px}.item small{flex-shrink:0}.item b{font-weight:600}#lightstatus{font-weight:600}#tests .row{margin-bottom:8px}
+</style>
+<main>
+<header><h1>GlowDeck <span>Sports</span></h1><a href="/">WLED home</a></header>
+<article>
+<div>
+<section id="match">
+<div class="row"><select id="team" disabled aria-label="Favorite team"></select><small id="live"></small><button id="refresh" aria-label="Refresh status" title="Refresh status"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 10a9 9 0 1 0 0 5M21 3v7h-7"/></svg></button></div>
+<div class="score" id="ice">
+<div><span id="away">AWAY</span><b id="as">–</b></div>
+<div><small id="period">Loading</small><div id="clock">--:--</div><small id="strength"></small></div>
+<div><span id="home">HOME</span><b id="hs">–</b></div>
+</div>
+<div class="row meta"><small id="feed" role="status">Connecting to WLED…</small><small id="lag"></small></div>
+<button id="start" disabled class="primary">Start game lights</button><button id="stop" hidden>Stop &amp; restore</button>
+</section>
+<section>
+<div class="row"><strong>Game lights</strong><small id="lightstatus">Checking…</small></div>
+<small id="hold"></small><small id="action" role="status"></small><small id="error" class="bad" role="alert"></small>
+<div class="item row"><b id="device">WLED</b><small id="link"></small></div>
+<small id="more">Monitoring runs on the ESP32. Once started, you can close this page.</small>
+<small id="sync" hidden>To connect securely to the NHL, enable “Get time from NTP server” in <a href="/settings/time">Time &amp; Macros</a>.</small>
+</section>
+</div>
+<div>
+<section>
+<div class="row"><strong>Game events</strong><small>Newest first</small></div>
+<div id="eventlog">Waiting for events</div>
+</section>
+<details id="tests">
+<summary>Test lights</summary>
+<div class="row"><select id="event" aria-label="Test event"></select><button id="test" class="primary" disabled>Test</button></div>
+<small>Runs one effect on your lights for 5 seconds, then restores them.</small>
+</details>
+<details id="settings">
+<summary>Settings</summary>
+<small>Start and Test use these values until the controller restarts. Save to keep them after a restart.</small>
+<label for="delay">TV delay in seconds</label>
+<input id="delay" type="number" inputmode="numeric" min="0" max="180" required disabled>
+<label for="limit">Built-in brightness limit (1–255)</label>
+<input id="limit" type="number" inputmode="numeric" min="1" max="255" required disabled>
+<details id="overrides">
+<summary>WLED presets</summary>
+<small>Use 0 for a built-in effect or enter a saved preset ID. Presets use their own brightness.</small>
+<div id="rules"></div>
+</details>
+<button id="save" class="primary" disabled>Save to controller</button>
+<small id="notice" role="status"></small>
+</details>
+</div>
+</article>
+<footer>GlowDeck Sports 2.0 · WLED usermod</footer>
+</main>
+<script>
+'use strict';
+const TEAMS={ANA:['Anaheim Ducks','FC4C02','111111','FFFFFF'],BOS:['Boston Bruins','FFB81C','000000','FFFFFF'],BUF:['Buffalo Sabres','003087','FFB81C','FFFFFF'],CAR:['Carolina Hurricanes','CC0000','111111','FFFFFF'],CBJ:['Columbus Blue Jackets','002654','CE1126','FFFFFF'],CGY:['Calgary Flames','C8102E','F1BE48','FFFFFF'],CHI:['Chicago Blackhawks','CF0A2C','111111','FFFFFF'],COL:['Colorado Avalanche','6F263D','236192','FFFFFF'],DAL:['Dallas Stars','006847','111111','FFFFFF'],DET:['Detroit Red Wings','CE1126','FFFFFF','FFFFFF'],EDM:['Edmonton Oilers','FF4C00','041E42','FFFFFF'],FLA:['Florida Panthers','C8102E','041E42','B9975B'],LAK:['Los Angeles Kings','111111','A2AAAD','FFFFFF'],MIN:['Minnesota Wild','154734','A6192E','EAAA00'],MTL:['Montreal Canadiens','AF1E2D','192168','FFFFFF'],NJD:['New Jersey Devils','CE1126','111111','FFFFFF'],NSH:['Nashville Predators','FFB81C','041E42','FFFFFF'],NYI:['New York Islanders','00539B','F47D30','FFFFFF'],NYR:['New York Rangers','0038A8','CE1126','FFFFFF'],OTT:['Ottawa Senators','C52032','111111','C69214'],PHI:['Philadelphia Flyers','F74902','111111','FFFFFF'],PIT:['Pittsburgh Penguins','FCB514','111111','FFFFFF'],SEA:['Seattle Kraken','99D9D9','001628','E9072B'],SJS:['San Jose Sharks','006D75','EA7200','111111'],STL:['St Louis Blues','002F87','FCB514','FFFFFF'],TBL:['Tampa Bay Lightning','002868','FFFFFF','FFFFFF'],TOR:['Toronto Maple Leafs','00205B','FFFFFF','FFFFFF'],UTA:['Utah Mammoth','71B5E8','111111','FFFFFF'],VAN:['Vancouver Canucks','00205B','00843D','FFFFFF'],VGK:['Vegas Golden Knights','B4975A','333F42','C8102E'],WPG:['Winnipeg Jets','041E42','004C97','AC162C'],WSH:['Washington Capitals','C8102E','041E42','FFFFFF']};
+const EVENTS={pregame:'Pregame',start:'Puck drop',goal:'Team goal',against:'Opponent goal',power:'Power play',kill:'Penalty kill',intermission:'Intermission',period:'Period start',overtime:'Overtime',shootout:'Shootout start',win:'Victory',loss:'Loss'};
+const keys=Object.keys(EVENTS), $=id=>document.getElementById(id);
+const text=(id,value)=>{$(id).textContent=value};
+const ago=s=>s<0?'':s<60?s+'s ago':s<3600?Math.floor(s/60)+'m ago':Math.floor(s/3600)+'h ago';
+for(const [id,[name]] of Object.entries(TEAMS).sort((a,b)=>a[1][0].localeCompare(b[1][0])))$('team').add(new Option(name,id));
+for(const [id,name] of Object.entries(EVENTS)){
+  $('event').add(new Option(name,id));
+  const label=document.createElement('label');
+  const field=Object.assign(document.createElement('input'),{type:'number',inputMode:'numeric',id:'r_'+id,min:0,max:250,required:true,disabled:true});
+  label.append(name,field);
+  $('rules').append(label);
+}
+$('event').value='goal';
+const fields=[$('delay'),$('limit'),...keys.map(k=>$('r_'+k))];
+let state,online=false,busy=false,dirty=false,timer,reader;
+const locked=()=>state&&(state.armed||state.testing||state.active);
+function controls(){
+  const running=!!locked(),disabled=running||busy||!online;
+  for(const e of [...fields,$('team'),$('save'),$('test'),$('event'),$('start')])e.disabled=disabled;
+  $('stop').hidden=!running;
+  $('stop').disabled=busy;
+  $('start').hidden=running;
+  $('refresh').disabled=busy;
+  $('refresh').title=online?'Refresh game':'Reconnect to WLED';
+  $('refresh').setAttribute('aria-label',$('refresh').title);
+}
+function readSettings(){
+  for(const field of fields){
+    if(field.checkValidity())continue;
+    $('settings').open=true;
+    if(field.id.startsWith('r_'))$('overrides').open=true;
+    field.reportValidity();
+    return;
+  }
+  const [delay,limit,...presets]=fields.map(e=>e.valueAsNumber);
+  return {team:$('team').value,delay,limit,presets};
+}
+function renderScore(g){
+  const changed=$('team').value!==g.team;
+  const live=!changed&&['LIVE','CRIT'].includes(g.state);
+  const stale=g.age>120;
+  const phase=changed?'Team changed':!g.state?'Schedule':live?g.inter?'Intermission':g.so?'Shootout':g.ot?'Overtime':'Period '+g.period:
+    ({PRE:'Pregame',FUT:'Upcoming',FINAL:'Final',OFF:'Final'}[g.state]||g.state);
+  text('period',phase);
+  text('clock',!changed&&g.clock?g.clock:'–');
+  text('live',live&&!stale?'● Live':'');
+  text('strength',live&&!g.inter&&!g.so&&!stale?EVENTS[g.strength]||(g.strength==='even'?'Even strength':''):'');
+  for(const side of ['away','home']){
+    const team=!changed&&g[side],score=g[side[0]+'s'];
+    text(side,team||side.toUpperCase());
+    text(side[0]+'s',team&&score>=0?score:'–');
+    const colors=TEAMS[team]?.slice(1)||['516176','74859B','90A3B7'];
+    $('ice').style.setProperty('--'+side[0],'#'+(colors[0]==='111111'?colors[1]:colors[0])+'42');
+    colors.forEach((hex,i)=>$(side).style.setProperty('--'+'xyz'[i],'#'+hex));
+  }
+  text('feed',changed?'Save or start to use this team':[g.feed,ago(g.age)].filter(Boolean).join(' · '));
+  text('lag',($('delay').value||0)+'s TV delay');
+}
+function render(info){
+  const g=state=info.glowdeck;
+  online=true;
+  if(!dirty||locked()){
+    dirty=false;
+    $('team').value=g.team;
+    [g.delay,g.limit,...g.presets].forEach((n,i)=>fields[i].value=n);
+  }
+  renderScore(g);
+  text('device',info.name||location.hostname);
+  $('sync').hidden=!!(g.state&&!/ntp|clock sync/i.test(g.feed+' '+g.error));
+  text('link','Connected');
+  $('link').className='good';
+  text('lightstatus',g.testing?'Testing':g.armed?'Monitoring':g.active?'Active':'Stopped');
+  $('lightstatus').className=locked()?'good':'';
+  const preset=g.presets[keys.indexOf(g.active)];
+  text('hold',g.active?[EVENTS[g.active]||g.active,preset?'Preset '+preset:'Built-in'].join(' · '):'');
+  const pending=g.pending?g.pending+' queued':'';
+  const hold=g.held&&g.held!==g.active?EVENTS[g.held]+' paused':'';
+  text('action',[hold,pending].filter(Boolean).join(' · '));
+  text('error',g.error||'');
+  const log=$('eventlog');
+  log.replaceChildren();
+  for(const [key,status,age] of g.log||[]){
+    const row=document.createElement('div'),what=document.createElement('b'),when=document.createElement('small');
+    row.className='item row';
+    what.textContent=[EVENTS[key]||key,status].filter(Boolean).join(' · ');
+    when.textContent=ago(age);
+    row.append(what,when);
+    log.append(row);
+  }
+  if(!log.childElementCount)log.textContent='Waiting for events';
+}
+function offline(msg){
+  online=false;
+  text('live','');
+  text('link','Disconnected');
+  $('link').className='bad';
+  text('lightstatus','Status unknown');
+  $('lightstatus').className='bad';
+  text('feed','Tap refresh to reconnect');
+  text('hold','');
+  text('action','');
+  text('error',msg);
+}
+async function request(cmd){
+  const abort=new AbortController(),timeout=setTimeout(()=>abort.abort(),7500);
+  if(!cmd)reader=abort;
+  try{
+    const r=await fetch(cmd?'/json/state':'/json/info',{cache:'no-store',signal:abort.signal,...(cmd&&{
+      method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({glowdeck:cmd})})});
+    if(!r.ok)throw Error('WLED returned HTTP '+r.status);
+    const json=await r.json();
+    if(cmd&&(!json.success||json.error))throw Error('WLED rejected the command.');
+    return json;
+  } finally {clearTimeout(timeout);if(reader===abort)reader=null}
+}
+function schedule(soon=false){
+  clearTimeout(timer);
+  if(!document.hidden)timer=setTimeout(poll,!online?8000:state.testing?1800:soon?2600:state.armed?5000:20000);
+}
+async function poll(){
+  if(busy||reader)return;
+  try{
+    const info=await request();
+    if(busy)return;
+    if(info.glowdeck?.presets?.length===keys.length)render(info);
+    else offline('GlowDeck is missing. Check that WLED includes the Sports usermod.');
+  }catch(e){
+    if(!busy)offline('No response from WLED. Retrying automatically.');
+  }finally{controls();schedule()}
+}
+async function command(cmd){
+  if(busy)return;
+  if(cmd==='refresh'&&!online)return poll();
+  const data={cmd};
+  if(!['stop','refresh'].includes(cmd)){
+    const settings=readSettings();
+    if(!settings)return;
+    Object.assign(data,settings);
+    if(cmd==='test')data.event=$('event').value;
+  }
+  clearTimeout(timer);
+  busy=true;
+  reader?.abort();
+  controls();
+  text('notice','');
+  text('error','');
+  text('action','Sending to WLED…');
+  try{
+    await request(data);
+    await new Promise(done=>setTimeout(done,280));
+    if(data.team)dirty=false;
+    const info=await request();
+    render(info);
+    if(cmd==='save')text('notice',state.error||'Saved to controller.');
+  }catch(e){
+    offline('Command unconfirmed. Check the controller status before trying again.');
+  }finally{
+    busy=false;
+    controls();
+    schedule(cmd==='refresh');
+  }
+}
+for(const e of [$('team'),...fields])e.oninput=()=>{
+  dirty=true;
+  text('notice','Save to keep changes after restart.');
+  if(state)renderScore(state);
+};
+for(const id of ['start','stop','save','test','refresh'])$(id).onclick=()=>command(id);
+document.addEventListener('visibilitychange',()=>{clearTimeout(timer);if(!document.hidden)poll()});
+controls();
+poll();
+</script>
+</html>
