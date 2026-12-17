@@ -92,6 +92,7 @@ Only if the chip, memory configuration, bootloader and installed partition layou
 | --- | --- |
 | /sports returns 404 | Confirm the firmware includes GlowDeck. Look for `glowdeck` in /json/info. |
 | Waiting for NTP | Check WLED time settings, DNS and network access to the NTP server. |
+| Lights flash orange and NTP is unchecked after Save | Compare `uptime` in `/json/info` before and after Save. A drop indicates a reboot. On beta.1, try a trusted NTP server's numeric IPv4 address in the field below the checkbox to bypass the hostname lookup. Enable NTP, save and check again. Builds from this branch include the DNS fix. |
 | NHL connection error | Check internet access and time, then the NHL service. Certificate validation uses the SDK's trusted roots. Feed changes may require a firmware update. |
 | Low heap or intermittent TLS errors | Check `freeheap` in /json/info. Reduce segments and LED load, stop concurrent clients and retry. TLS consumes internal memory even when PSRAM is available. |
 | Preset unavailable | Try 0, then re-save a plain scene. Check the preset exists on this controller. |

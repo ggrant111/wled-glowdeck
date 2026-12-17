@@ -26,6 +26,8 @@ The complete WLED source bundle includes the usermod and the build profiles in p
 
 Keep the pioarduino platform setting. The default platform for this revision omits TLS functionality required by the feed client. WLED has changed its usermod interface across releases. Older WLED releases may require porting.
 
+The standalone helper applies `patches/wled-lwip-dns.patch` to the pinned build automatically. For a manual build, copy the patch to the WLED root and run `git apply wled-lwip-dns.patch` once before compiling. This protects WLED's asynchronous DNS lookup with the lwIP core lock required by the ESP32 SDK. Without it, saving a time server hostname can restart the controller before the setting is written.
+
 From the complete WLED tree, an example build and check is
 
 ```sh
@@ -39,6 +41,8 @@ python3 usermods/GlowDeck/tools/check.py .
 The outputs under `.pio/build/gd_s3_n8r8/` are `firmware.factory.bin` for USB and `firmware.bin` for OTA. Choose the correct file for the installation method described in README. Generic WLED updates replace custom firmware and can remove GlowDeck.
 
 ## Tests and editing
+
+- The DNS regression test compiles the WLED checkout's actual `asyncDNS.h` with a mock network stack. It checks cached answers, asynchronous callbacks and lookup errors with and without a caller-held lock. Use the patched checkout for this test.
 
 - The screenshot in the package shows simulated game data. The phone dashboard uses only WLED's local endpoints. After changing `web/sports.htm`, regenerate the flash copy with `python3 tools/embed.py`. The build helper does this automatically.
 - `python3 tools/check.py PATH_TO_WLED` runs the parser, game engine, lighting and controller suites using a host C++17 compiler and WLED's bundled ArduinoJson. The suites include malformed or partial replies, PP and PK confirmation, stopped clocks, goal corrections, delay queues, network loss, busy JSON locks, late replies after Stop, snapshot round trips and the 32-bit millisecond rollover. There are no external API calls during these tests.
@@ -79,6 +83,7 @@ pregame start goal against power kill intermission period overtime shootout win 
 ## First hardware test
 
 1. Confirm USB recovery is available. Back up, install and set the correct pins, LED type, current limit and NTP. Verify that WLED responds and shows a sensible time.
+   Check `uptime` in `/json/info` before and after enabling NTP with a hostname and pressing Save. Verify uptime keeps increasing, the box stays checked on reload and the controller still synchronizes after a manual restart.
 2. Start with a short strip or a low brightness limit. Run the five-second power play test, then a goal test using a known scene preset. Confirm that brightness, power and selected segments return to their prior values. Try Stop during the preview.
 3. Refresh NHL status and check free heap and uptime in /json/info before and after repeated requests. Confirm that a live game updates the score, clock and event log with the phone closed.
 4. During a real advantage, verify that a stoppage longer than 12 seconds keeps the effect. Check that a goal during a continuing advantage returns to the correct held scene. Check for restoration after confirmed even strength plus your TV delay.

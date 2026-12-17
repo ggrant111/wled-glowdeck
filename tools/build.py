@@ -22,6 +22,11 @@ if not checkout.exists():
     run('git','checkout','--detach','FETCH_HEAD')
 if subprocess.check_output(['git','rev-parse','HEAD'],cwd=checkout,text=True).strip()!=REVISION:
     sys.exit('Unexpected revision in .build/WLED. Move that directory aside before rebuilding.')
+# Apply once in the disposable dependency checkout. Stop if WLED no longer matches.
+patch = str(ROOT / 'patches/wled-lwip-dns.patch')
+if subprocess.run(['git', 'apply', '--reverse', '--check', patch], cwd=checkout,
+                  stderr=subprocess.DEVNULL).returncode:
+    run('git', 'apply', patch)
 run(sys.executable, str(ROOT/'tools/embed.py'),cwd=ROOT)
 dest=checkout/'usermods/GlowDeck'
 dest.mkdir(exist_ok=True)
