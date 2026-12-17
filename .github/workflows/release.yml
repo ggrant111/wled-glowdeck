@@ -1,0 +1,107 @@
+name: Release firmware
+
+on:
+  release:
+    types: [published]
+  # Exercise the board matrix when this workflow changes, without publishing.
+  pull_request:
+    paths:
+      - .github/workflows/release.yml
+
+permissions:
+  contents: read
+
+jobs:
+  firmware:
+    name: Build ${{ matrix.board }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        board:
+          - gd_s3_supermini_4m
+          - gd_c3_4m
+          - gd_esp32_4m
+          - gd_s3_4m
+          - gd_s3_n8r8
+          - gd_s3_n16r8
+    env:
+      BOARD: ${{ matrix.board }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install platformio==6.2.0
+      - name: Build factory and OTA files and verify the final images
+        run: python tools/build.py "$BOARD"
+      - name: Run host tests
+        run: python tools/check.py .build/WLED
+      - uses: actions/upload-artifact@v4
+        with:
+          name: firmware-${{ matrix.board }}
+          if-no-files-found: error
+          path: |
+            dist/${{ matrix.board }}.factory.bin
+            dist/${{ matrix.board }}.ota.bin
+
+  bundle:
+    name: Check the full set and generate SHA-256 checksums
+    needs: firmware
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: firmware-*
+          merge-multiple: true
+          path: dist
+      - working-directory: dist
+        run: |
+          set -euo pipefail
+          files=(gd_*.factory.bin)
+          test "${#files[@]}" -eq 6
+          for file in "${files[@]}"; do
+            test -s "$file"
+            test -s "${file%.factory.bin}.ota.bin"
+          done
+          test "$(find . -type f | wc -l)" -eq 12
+          sha256sum *.bin > SHA256SUMS.txt
+          sha256sum --check --strict SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-assets
+          path: dist/
+          if-no-files-found: error
+
+  publish:
+    name: Attach binaries to the published GitHub release
+    if: github.event_name == 'release' && github.event.action == 'published'
+    needs: bundle
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-assets
+          path: dist
+      - name: Upload only to the triggering release, without replacing files
+        working-directory: dist
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.event.release.tag_name }}
+          RELEASE_ID: ${{ github.event.release.id }}
+        run: |
+          set -euo pipefail
+          sha256sum --check --strict SHA256SUMS.txt
+          gh api "repos/$GH_REPO/releases/$RELEASE_ID" | jq -e --arg tag "$TAG" '.tag_name == $tag and .draft == false'
+          gh release upload -- "$TAG" *.bin SHA256SUMS.txt
