@@ -19,6 +19,7 @@ Open `http://<controller-IP>/json/info` in the existing WLED installation. Look 
 
 | Build profile | Chip | Flash | Memory setup | App slot |
 | --- | --- | ---: | --- | ---: |
+| `gd_s3_supermini_4m` | ESP32-S3 SuperMini **S3FH4R2** | 4 MB | QIO flash, 2 MB quad PSRAM | 1,900,544 B |
 | `gd_s3_4m` | ESP32-S3 | 4 MB | QIO flash, PSRAM disabled | 1,900,544 B |
 | `gd_s3_8m` | ESP32-S3 | 8 MB | QIO flash, PSRAM disabled | 2,097,152 B |
 | `gd_s3_n8r8` | ESP32-S3 N8R8 | 8 MB | QIO flash, 8 MB octal PSRAM | 2,097,152 B |
@@ -27,10 +28,23 @@ Open `http://<controller-IP>/json/info` in the existing WLED installation. Look 
 | `gd_esp32_8m` | Original ESP32 | 8 MB | Generic esp32dev_8M, PSRAM disabled | 2,097,152 B |
 | `gd_c3_4m` | ESP32-C3 | 4 MB | DevKitM-1, DIO, USB CDC | 1,900,544 B |
 
+**SuperMini owners** — sellers use the same name for two incompatible chips. Confirm the chip marking or check it over USB. The following command reads the chip type, features and detected flash size with esptool 5. It does not write firmware.
+
+```sh
+python3 -m esptool flash-id
+```
+
+Connect one board with a USB data cable and disconnect any external power first. If the board does not appear, hold BOOT, tap RESET and release BOOT.
+
+- For **ESP32-S3FH4R2**, use `gd_s3_supermini_4m`. This chip has 4 MB of flash and 2 MB of quad PSRAM. Check for `psrSz` of 2 at `/json/info` after installation.
+- For **ESP32-C3 with 4 MB flash**, use `gd_c3_4m` with DIO flash and USB CDC. A C3 has no GPIO48.
+- If the detected chip or memory layout differs from these profiles, check the module documentation before flashing. Choose the actual strip data pin in LED Preferences. An onboard status LED and an external strip may be wired to different pins.
+
 These are source profiles. The firmware bundle's START-HERE file lists the images actually built and verified. Never substitute a different chip, flash size, PSRAM type or flash mode. These generic builds do not include board-specific pin maps, Ethernet, relay setup or vendor extensions. For a specialized controller, integrate GlowDeck into the vendor's matching WLED environment.
 
 - All profiles use WLED's optional pioarduino 55.03.39 platform with the ESP-IDF HTTPS client and certificate bundle. GlowDeck replaces the default audio-reactive usermod.
 - 4 MB and 8 MB builds trim infrared, Alexa, Hue sync, Loxone, MQTT and DMX input. The 4 MB builds also trim PixelForge, 2D and particle effects. Keep a backup of presets that depend on these features.
+- The C3 profile also disables GIF playback, ESP-NOW, serial lighting protocols including Adalight, and WebSockets to fit the flash partition. The sports dashboard uses HTTP. Check the final image size with the included verifier because PlatformIO's size summary can exclude sections that are present in the actual file.
 - **4 MB boards require WLED's larger app partition layout.** The stock 1.5 MiB OTA slots are too small. Each slot in `WLED_ESP32_4MB_256KB_FS.csv` is 0x1D0000 bytes, leaving a 256 KiB filesystem. Check that your presets, configuration and custom files will fit. Changing layouts requires USB.
 - The 8 MB and 16 MB profiles use WLED's `WLED_ESP32_8MB.csv` and `WLED_ESP32_16MB_9MB_FS.csv` respectively. Support for ESP8266, 2 MB boards, octal flash and other ESP32 variants is outside this release.
 
