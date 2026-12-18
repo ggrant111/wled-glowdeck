@@ -21,12 +21,15 @@ ids = re.findall(r'"([a-z]+)"',engine.split('keys[] = {')[1].split('}')[0])
 assert keys==ids and len(ids)==12
 print('Embedded page, 32 team palettes and 12 event mappings verified',flush=True)
 with tempfile.TemporaryDirectory() as tmp:
-    for part in ('engine','parser','lights','controller'):
+    for part in ('engine','parser','lights','controller','dns'):
         exe = Path(tmp)/(part+('.exe' if os.name=='nt' else ''))
         flags=['-std=c++11'] if part in ('engine','parser') else ['-std=c++17']
         src='tests/'+part+'.cpp'
         if part in ('lights','controller'):
             src='tests/'+part+'/test.cpp'
             flags += ['-Itests/'+part, '-I'+str(wled/'wled00/src/dependencies/json')]
+        if part == 'dns':
+            src='tests/dns/test.cpp'
+            flags += ['-Itests/dns', '-I'+str(wled/'wled00')]
         subprocess.run([os.getenv('CXX','g++'),*flags,'-Wall','-Wextra','-Werror',src,'-o',str(exe)],cwd=root,check=True)
         subprocess.run([str(exe)],check=True)
