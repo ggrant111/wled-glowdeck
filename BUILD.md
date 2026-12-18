@@ -20,6 +20,12 @@ Choose the profile in [README.md](README.md) before building. The example is for
 
 The optional GitHub Actions workflow expects the contents of this folder at the repository root. Select **Actions → GlowDeck firmware → Run workflow** and choose one profile. It builds and tests the selected profile, then makes the two binaries available as a workflow artifact. It does not publish a release. Existing projects can place these files in a subdirectory and adjust the workflow's working directory and artifact path.
 
+## Automatic release builds
+
+Publishing a GitHub release or prerelease from a commit containing `.github/workflows/release.yml` starts the **Release firmware** workflow. It builds the two SuperMini profiles, original ESP32 4 MB, ESP32-S3 4 MB, S3 N8R8 and S3 N16R8. Each job checks both images and runs the host tests. Once all six pass, GitHub attaches 12 binaries and `SHA256SUMS.txt` to the triggering release. The downloads appear after the jobs finish.
+
+Prepare new tags from the intended code revision. Leave the generated filenames free. The workflow never replaces existing downloads. When a pull request changes the workflow, the same build and packaging jobs run with read-only access and publishing is skipped. The manual **GlowDeck firmware** workflow remains available for a single profile.
+
 ## Existing WLED checkout or complete source bundle
 
 The complete WLED source bundle includes the usermod and the build profiles in place. For manual integration, use the same WLED revision. Copy `src/` and `library.json` into `usermods/GlowDeck/`, preserving the src subfolder. Merge the sections in `platformio_override.ini` into the WLED root's override file. The module self-registers. There is no need to modify the core usermod list.
