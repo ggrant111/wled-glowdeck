@@ -14,6 +14,9 @@ uint16_t udpPort=21324;
 struct IPAddress {
   uint8_t octets[4]{};
   IPAddress()=default;
+  String toString() const {
+    return std::to_string(octets[0])+"."+std::to_string(octets[1])+"."+std::to_string(octets[2])+"."+std::to_string(octets[3]);
+  }
   IPAddress(uint8_t a,uint8_t b,uint8_t c,uint8_t d):octets{a,b,c,d} {}
   uint8_t operator[](size_t i) const { assert(i<4); return octets[i]; }
   uint8_t& operator[](size_t i) { assert(i<4); return octets[i]; }
@@ -62,6 +65,7 @@ struct {
 
 struct Usermod {
   virtual ~Usermod() = default;
+  virtual void handleOverlayDraw() {}
   virtual void setup() = 0;
   virtual void loop() = 0;
   virtual void readFromJsonState(JsonObject&) = 0;

@@ -13,6 +13,9 @@ struct Settings {
   char team[4]="UTA";
   uint8_t delay=20, limit=100, presets[None]={};
   Receivers receivers;
+  // Append fields only, keep the 18 and 42 byte NVS layouts readable.
+  Identity ids[Receivers::maximum];
+  uint8_t colors=1, reserved=0;
   static bool validTeam(const char* team) {
     static const char teams[]="ANABOSBUFCARCBJCGYCHICOLDALEDMDETFLALAKMINMTLNJDNSHNYINYROTTPHIPITSEASJSSTLTBLTORUTAVANVGKWPGWSH";
     if(!team || strlen(team)!=3)return false;
@@ -22,7 +25,8 @@ struct Settings {
   bool valid() const {
     if(!limit || delay>180 || team[3])return false;
     for(auto p:presets)if(p>250)return false;
-    return validTeam(team) && receivers.valid();
+    for(auto& id:ids)if(!id.valid())return false;
+    return colors<=1 && validTeam(team) && receivers.valid();
   }
   bool store(bool write) {
     nvs_handle_t h;
@@ -31,9 +35,11 @@ struct Settings {
     Settings copy{};
     // The first beta stored only the team, TV delay, limit and 12 presets.
     static_assert(offsetof(Settings,receivers)==18,"Keep the original GlowDeck settings prefix");
+    static_assert(offsetof(Settings,ids)==42,"Keep 2.0.1 receiver layout");
+    static_assert(sizeof(Settings)==224,"Settings must have no padding");
     bool ok=write ? nvs_set_blob(h,"sports_v2",this,n)==ESP_OK && nvs_commit(h)==ESP_OK
                   : nvs_get_blob(h,"sports_v2",&copy,&n)==ESP_OK &&
-                    (n==sizeof(Settings) || n==offsetof(Settings,receivers)) && copy.valid();
+                    (n==sizeof(Settings) || n==offsetof(Settings,receivers) || n==offsetof(Settings,ids)) && copy.valid();
     nvs_close(h);
     if(!write && ok)*this=copy;
     return ok;
@@ -44,6 +50,8 @@ struct Settings {
     if(!t || strlen(t)!=3 || !json["delay"].is<uint8_t>() ||
        !json["limit"].is<uint8_t>() || a.size()!=None)return false;
     memcpy(team,t,4);
+    // A legacy API client sends the original settings without colors.
+    colors=json["colors"]|false;
     delay=json["delay"];
     limit=json["limit"];
     for(unsigned i=0;i<None;++i) {
@@ -54,7 +62,7 @@ struct Settings {
   }
 };
 
-enum Action : uint8_t { Invalid, Arm, Stop, Test, Save, Refresh, Locked, BadNodes };
+enum Action : uint8_t { Invalid, Arm, Stop, Test, Save, Refresh, Locked, BadNodes, Identify, Revert };
 struct Command {
   Action type=Invalid;
   Settings options;
@@ -70,7 +78,8 @@ struct Status {
   Game game;
   bool armed=false, testing=false, seen=false, updating=false;
   int http=0;
-  bool streaming=false;
+  bool streaming=false, temporary=false;
+  char identifying[16]={};
   const char* nodeError="";
   uint32_t updated=0;
   Effect active=None, held=None;
@@ -87,12 +96,17 @@ struct Status {
     static const char* const phases[]={"","FUT","PRE","LIVE","FINAL"};
     static const char* const strengths[]={"","even","power","kill"};
     JsonObject o=root.createNestedObject("glowdeck");
-    o["version"]="2.0.1";
+    o["version"]="2.1.0";
+    o["colors"]=bool(cfg.colors);
+    o["temporary"]=temporary;
+    o["identifying"]=String(identifying);
+    o["mask"]=WLEDNetwork.subnetMask().toString();
+    o["gw"]=WLEDNetwork.gatewayIP().toString();
     // Copy character buffers. This snapshot goes out of scope before WLED sends JSON.
     o["team"]=String(cfg.team);
     o["delay"]=cfg.delay;
     o["limit"]=cfg.limit;
-    cfg.receivers.write(o);
+    cfg.receivers.write(o,cfg.ids);
     o["port"]=udpPort; o["streaming"]=streaming; o["nodeError"]=nodeError;
     JsonArray ids=o.createNestedArray("presets");
     for(auto id:cfg.presets)ids.add(id);
@@ -123,6 +137,9 @@ class Sports final : public Usermod {
   Lights lights;
   Mirror mirror;
   Status view;
+  Settings saved;
+  Receivers probe;
+  uint8_t probeLevel=0;
   QueueHandle_t commands=nullptr, published=nullptr;
   uint32_t ticket=0, nextPoll=0, testEnd=0, lastPublish=0;
   uint32_t detailId=0;
@@ -133,6 +150,7 @@ class Sports final : public Usermod {
   uint32_t retryAfter=0;
 
   void publish() {
+    view.temporary=memcmp(&view.cfg,&saved,sizeof(saved))!=0;
     view.updating=once || network.busy();
     view.streaming=mirror.streaming();
     view.nodeError=mirror.error();
@@ -149,7 +167,7 @@ class Sports final : public Usermod {
       restoring=true;
       return;
     }
-    if(view.active!=None)view.note(view.active,"Restored");
+    if(view.active!=None && view.active!=Matchup)view.note(view.active,"Restored");
     view.active=None;
     restoring=false;
   }
@@ -163,10 +181,13 @@ class Sports final : public Usermod {
     if(fx==None){release();return;}
     if(restoring)return;
     attempted=fx;
-    if(lights.show(fx,view.cfg.team,view.cfg.presets[fx],view.cfg.limit)) {
+    const bool ok=fx==Matchup ? lights.matchup(view.game.away,view.game.home,view.cfg.limit)
+                               : lights.show(fx,view.cfg.team,view.cfg.presets[fx],view.cfg.limit);
+    if(ok) {
+      if(fx==Matchup && view.active!=None)view.note(view.active,"Restored");
       view.error="";
       view.active=fx;
-      view.note(fx,view.testing?"Test":"Started");
+      if(fx!=Matchup)view.note(fx,view.testing?"Test":"Started");
     } else {
       const char* why=lights.error();
       if(view.armed && lights.busy()) {
@@ -212,9 +233,21 @@ class Sports final : public Usermod {
     if(c.type==Locked){view.error="Unlock WLED settings before saving";return;}
     if(c.type==BadNodes){view.error="Check node IPs, local subnet and LED counts";return;}
     if(c.type==Invalid){view.error="Invalid sports command or settings";return;}
+    if(c.type==Identify) {
+      probe=c.options.receivers;
+      probeLevel=c.options.limit>48?48:c.options.limit;
+      auto& a=probe.list[0].addr;
+      snprintf(view.identifying,sizeof(view.identifying),"%u.%u.%u.%u",a[0],a[1],a[2],a[3]);
+      view.error="";
+      view.testing=true;
+      testEnd=now+5000;
+      return;
+    }
+    if(c.type==Revert)c.options=saved;
     if(c.type==Save && !c.options.store(true)) {
       view.error="Could not save to NVS"; return;
     }
+    if(c.type==Save)saved=c.options;
     if(strcmp(c.options.team,view.cfg.team))clearGame();
     ++ticket;
     detailId=0; failures=0;
@@ -234,7 +267,7 @@ class Sports final : public Usermod {
       show(c.effect);
       testEnd=millis()+5000;
     } else {
-      view.note(None,"Settings saved");
+      view.note(None,c.type==Revert?"Settings reloaded":"Settings saved");
       once=true; nextPoll=now;
     }
   }
@@ -257,7 +290,7 @@ class Sports final : public Usermod {
         const Phase phase=r.game.phase;
         detailId=(phase==Live || phase==Pregame)?r.game.id:0;
         if(view.armed) {
-          engine.observe(r.game,now,view.cfg.delay);
+          engine.observe(r.game,now,view.cfg.delay,view.cfg.colors);
           if(phase==Live && !r.game.inter && !r.game.so && engine.strength()!=Even)
             view.game.strength=engine.strength();
         }
@@ -279,7 +312,8 @@ public:
   void setup() override {
     commands=xQueueCreate(1,sizeof(Command));
     published=xQueueCreate(1,sizeof(Status));
-    view.cfg.store(false);
+    saved.store(false);
+    view.cfg=saved;
     if(!commands)view.error="Could not allocate command queue";
     publish();
     server.on("/sports",HTTP_GET,[](AsyncWebServerRequest* req){
@@ -301,7 +335,7 @@ public:
     if(restoring && !lights.captured()) {
       restoring=false;
       view.error="";
-      view.note(view.active,"Restored");
+      if(view.active!=Matchup)view.note(view.active,"Restored");
       view.active=None;
     }
     poll(now);
@@ -313,8 +347,20 @@ public:
       engine.tick(now,view.cfg.delay);
       show(engine.visible());
     }
-    const bool playing=(view.armed || view.testing) && view.active!=None && !restoring;
-    mirror.loop(view.cfg.receivers,playing,now);
+    if(probeLevel) {
+      // Keep the original probe target until its release packet has gone out.
+      mirror.loop(probe,view.testing,now,probeLevel);
+      if(!view.testing) {
+        probeLevel=0;
+        view.identifying[0]=0;
+        publish();
+      }
+    } else {
+      const bool playing=(view.armed || view.testing) && view.active!=None && view.active!=Matchup && !restoring;
+      // Wait for WLED to render the new scene. Otherwise the first UDP
+      // frame can leak the primary-only team colors into an event.
+      if(!playing || !strip.needsUpdate())mirror.loop(view.cfg.receivers,playing,now);
+    }
     if(view.streaming!=mirror.streaming() || view.nodeError!=mirror.error())publish();
     if(now-lastPublish>=200)publish();
   }
@@ -336,8 +382,14 @@ public:
         c.type=Refresh;
       }
     }
+    else if(!strcmp(op,"revert"))c.type=Revert;
+    else if(!strcmp(op,"identify")) {
+      if(!obj["limit"].is<uint8_t>() || !(c.options.limit=obj["limit"].as<uint8_t>()) ||
+         !c.options.receivers.read(obj) || obj["nodes"].size()!=1)c.type=BadNodes;
+      else c.type=Identify;
+    }
     else if(c.options.read(obj)) {
-      if(!c.options.receivers.read(obj))c.type=BadNodes;
+      if(!c.options.receivers.read(obj,c.options.ids))c.type=BadNodes;
       else if(!strcmp(op,"start"))c.type=Arm;
       else if(!strcmp(op,"save"))c.type=correctPIN?Save:Locked;
       else if(!strcmp(op,"test")) {
@@ -349,6 +401,7 @@ public:
     }
     xQueueSend(commands,&c,0); // a pending Stop always wins
   }
+  void handleOverlayDraw() override { lights.drawMatchup(); }
   void addToJsonInfo(JsonObject& root) override {
     Status copy;
     if(published && xQueuePeek(published,&copy,0)==pdTRUE)copy.serialize(root);

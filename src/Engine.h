@@ -5,12 +5,12 @@ namespace gd {
 // Firmware and web/sports.htm share this order. None is also a restore request.
 enum Effect : uint8_t {
   Before, Start, Goal, Against, Advantage, Shorthanded, Break, Period,
-  Overtime, Shootout, Win, Loss, None
+  Overtime, Shootout, Win, Loss, None, Matchup
 };
 inline const char* nameOf(Effect k) {
   static const char* const keys[] = {"pregame","start","goal","against","power","kill",
     "intermission","period","overtime","shootout","win","loss",""};
-  return keys[k];
+  return k==Matchup?"matchup":keys[k];
 }
 inline bool due(uint32_t now, uint32_t when) { return int32_t(now-when)>=0; }
 inline bool scoring(Effect k) { return k==Goal || k==Against; }
@@ -80,7 +80,7 @@ public:
   Strength strength() const { return settled; }
   void reset() { *this=Engine(); }
 
-  void observe(const Game& g,uint32_t now,uint8_t delay) {
+  void observe(const Game& g,uint32_t now,uint8_t delay,bool colors=false) {
     const bool related=g.id && prior.id==g.id;
     const bool fresh=related && prior.phase!=Unknown && now-lastSeen<120000;
     if(!fresh) {
@@ -113,7 +113,7 @@ public:
     }
     settled=watch.observe(g,now,(own && settled==Power)||(other && settled==Kill));
     const Effect next=g.phase==Pregame?Before:g.phase!=Live?None:g.inter?Break:
-        settled==Power?Advantage:settled==Kill?Shorthanded:None;
+        settled==Power?Advantage:settled==Kill?Shorthanded:colors?Matchup:None;
     push(now+uint32_t(delay)*1000,next,fx,result);
     prior=g;
     lastSeen=now;

@@ -272,7 +272,48 @@ static void resetAndWrap() {
   p.at(start+130000,None);
 }
 
+static void teamColors() {
+  Match m(20);
+  auto observe=[&](uint32_t t,Strength strength) {
+    m.g.strength=strength;
+    m.engine.observe(m.g,t,m.delay,true);
+  };
+  observe(0,Even);
+  m.at(19999,None);
+  m.at(20000,Matchup);
+  observe(20000,Power);
+  m.at(40000,Advantage);
+  ++m.g.homeScore;
+  observe(40000,Power);
+  m.at(60000,Goal);
+  m.at(72000,Advantage);
+  observe(72000,Even);
+  observe(82000,Even);
+  m.at(102000,Matchup);
+  m.g.inter=true;
+  observe(102000,Unclear);
+  m.at(122000,Break);
+  m.g.inter=false;
+  m.g.period=2;
+  observe(122000,Even);
+  m.at(142000,Period);
+  m.at(150000,Matchup);
+  m.g.phase=Final;
+  observe(150000,Unclear);
+  m.at(169999,Matchup);
+  m.at(170000,Win);
+  m.at(195000,None);
+  m.g.phase=Live;
+  m.g.id++;
+  observe(200000,Even);
+  m.at(220000,Matchup);
+  m.at(320000,Matchup);
+  m.at(339999,Matchup);
+  m.at(340000,None);
+}
+
 int main() {
+  teamColors();
   confirmation();
   gameClock();
   scoring();

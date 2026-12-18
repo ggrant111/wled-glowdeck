@@ -1,7 +1,94 @@
 #include "../../src/Lights.h"
 #include <iostream>
 
+static void matchup() {
+  gd::Lights lights;
+  const uint8_t originalBrightness = bri;
+  const auto originalPreset = currentPreset;
+  const auto originalTriggers = strip.triggers;
+  const auto originalWrites = writes;
+  auto check = [&](uint32_t away, uint32_t home) {
+    strip.painted = 0;
+    lights.drawMatchup();
+    assert(strip.painted == strip.count);
+    for (unsigned i = 0; i < strip.count; ++i)
+      assert(strip.pixels[i] == (i < strip.count/2 ? away : home));
+  };
+  auto noOverlay = [&]() {
+    strip.painted = 0;
+    lights.drawMatchup();
+    assert(!strip.painted);
+  };
+
+  noOverlay();
+  assert(!lights.matchup("BOS", nullptr, 60));
+  assert(!lights.matchup("BOS", "BOS", 60));
+  assert(!lights.matchup("XYZ", "NJD", 60));
+  assert(!lights.matchup("BOS", "NJD", 0));
+  busy = true;
+  assert(!lights.matchup("BOS", "NJD", 60) && lights.busy());
+  busy = false;
+  assert(!lights.captured() && writes == originalWrites);
+
+  strip.count = 48;
+  assert(lights.matchup("BOS", "NJD", 100));
+  assert(lights.captured() && bri == 60 && currentPreset == 0);
+  assert(strip.triggers > originalTriggers);
+  assert(current.find("\"tt\":0") != std::string::npos);
+  assert(current.find("\"fx\":0") != std::string::npos);
+  assert(current.find("\"start\"") == std::string::npos);
+  assert(current.find("\"mi\"") == std::string::npos);
+  check(0xFFB81C, 0xCE1126);
+  realtimeMode = true;
+  noOverlay();
+  realtimeMode = false;
+  bri = 0;
+  noOverlay();
+  bri = 60;
+  check(0xFFB81C, 0xCE1126);
+
+  // A scoring effect temporarily replaces the split, even for a user preset.
+  assert(lights.show(2, "BOS", 0, 100));
+  noOverlay();
+  assert(current.find("\"fx\":28") != std::string::npos);
+  assert(lights.matchup("BOS", "NJD", 42) && bri == 42);
+  check(0xFFB81C, 0xCE1126);
+  assert(lights.show(2, "BOS", 1, 100) && currentPreset == 1);
+  noOverlay();
+  assert(lights.matchup("BOS", "NJD", 42) && bri == 42);
+  check(0xFFB81C, 0xCE1126);
+
+  // A tied primary uses a secondary color. Home gets the extra odd LED.
+  strip.count = 49;
+  assert(lights.matchup("TOR", "VAN", 60));
+  check(0xFFFFFF, 0x00205B);
+  assert(lights.matchup("BOS", "NSH", 60));
+  check(0xFFB81C, 0x041E42);
+  assert(lights.restore() && !lights.captured());
+  noOverlay();
+  assert(bri == originalBrightness && currentPreset == originalPreset);
+  assert(current.find("[0,1,2]") != std::string::npos);
+  assert(strip.getTransition() == transitionDelay);
+
+  // Starting with the lights off must restore power, even on a busy Stop.
+  strip.count = 1;
+  bri = 0;
+  assert(lights.matchup("CHI", "OTT", 30) && bri == 30);
+  check(0xCF0A2C, 0xC52032);
+  busy = true;
+  assert(!lights.restore());
+  noOverlay();
+  busy = false;
+  now += 1000;
+  lights.loop();
+  noOverlay();
+  assert(!lights.captured() && !bri && briLast == originalBrightness);
+  strip.count = 60;
+  bri = originalBrightness;
+}
+
 int main() {
+  matchup();
   gd::Lights lights;
 
   // Each hold can switch to a user preset and back without losing the original.
