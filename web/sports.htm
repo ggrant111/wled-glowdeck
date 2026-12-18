@@ -1,4 +1,4 @@
-<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>GlowDeck Sports 2.0</title>
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>GlowDeck Sports 2.0.1</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#0b0f16;color:#f4f7fb;font:15px/1.4 system-ui,sans-serif;color-scheme:dark;--green:#bbf763;--line:#2a3443}
@@ -27,6 +27,9 @@ select{flex:1;font-size:16px}
 .score span:after{content:"";display:block;width:40px;height:4px;transform:skew(-30deg);margin:5px auto 7px;background:linear-gradient(90deg,var(--x) 58%,var(--y) 58% 80%,var(--z) 80%)}
 .score b{display:block;font:bold 54px/.93 Arial,sans-serif;letter-spacing:-2px}
 #clock{font-size:clamp(19px,5.9vw,24px);font-weight:750}
+#clock.scheduled{font-size:clamp(16px,4.8vw,21px)}
+#empty:not(:empty){grid-column:1/-1;padding:26px 12px;font-weight:650}
+#empty:empty,#empty:not(:empty)~div{display:none}
 #period,#strength,#live{font-size:11px;letter-spacing:.6px;font-weight:bold;text-transform:uppercase}
 #strength:not(:empty),#live:not(:empty){display:inline-block;color:var(--green);margin-top:5px;background:#263722;border-radius:5px;padding:4px 7px}
 #live:not(:empty){color:#ff9a98;background:#40232c;margin:0 2px 0 auto}
@@ -55,6 +58,11 @@ details details{margin:12px 0}
 label,input{display:block;width:100%;font-size:16px}
 label{margin:10px 0 4px;font-size:14px}
 #rules input{width:80px}
+#peers .row{margin-top:8px}
+#peers button{min-width:44px}
+#peers .row input[type=number]{width:86px}
+#peers b{overflow-wrap:anywhere}
+#sharing:not(:empty){display:block;margin-top:7px}
 footer{text-align:center}
 @media(min-width:850px){main{max-width:970px;padding:16px 24px}article>div{min-width:0}article{display:grid;grid-template-columns:1.2fr 1fr;gap:16px}.score{padding:32px 0}.score b{font-size:66px}#eventlog{max-height:340px}}
 
@@ -68,8 +76,9 @@ footer{text-align:center}
 <section id="match">
 <div class="row"><select id="team" disabled aria-label="Favorite team"></select><small id="live"></small><button id="refresh" aria-label="Refresh status" title="Refresh status"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 10a9 9 0 1 0 0 5M21 3v7h-7"/></svg></button></div>
 <div class="score" id="ice">
+<div id="empty">Loading schedule…</div>
 <div><span id="away">AWAY</span><b id="as">–</b></div>
-<div><small id="period">Loading</small><div id="clock">--:--</div><small id="strength"></small></div>
+<div><small id="period">Loading</small><div id="clock">--:--</div><small id="date"></small><small id="strength"></small></div>
 <div><span id="home">HOME</span><b id="hs">–</b></div>
 </div>
 <div class="row meta"><small id="feed" role="status">Connecting to WLED…</small><small id="lag"></small></div>
@@ -77,7 +86,7 @@ footer{text-align:center}
 </section>
 <section>
 <div class="row"><strong>Game lights</strong><small id="lightstatus">Checking…</small></div>
-<small id="hold"></small><small id="action" role="status"></small><small id="error" class="bad" role="alert"></small>
+<small id="hold"></small><small id="action" role="status"></small><small id="sharing" role="status"></small><small id="error" class="bad" role="alert"></small>
 <div class="item row"><b id="device">WLED</b><small id="link"></small></div>
 <small id="more">Monitoring runs on the ESP32. Once started, you can close this page.</small>
 <small id="sync" hidden>To connect securely to the NHL, enable “Get time from NTP server” in <a href="/settings/time">Time &amp; Macros</a>.</small>
@@ -100,6 +109,21 @@ footer{text-align:center}
 <input id="delay" type="number" inputmode="numeric" min="0" max="180" required disabled>
 <label for="limit">Built-in brightness limit (1–255)</label>
 <input id="limit" type="number" inputmode="numeric" min="1" max="255" required disabled>
+<details id="peers">
+<summary>Other WLED lights <small id="count">0/4</small></summary>
+<small>On each receiver, enable Receive UDP realtime in Sync Interfaces and use UDP port <span id="port">21324</span>. Enter its LED count, then try Test lights to preview all selected lights.</small>
+<div class="row">
+<select id="found" aria-label="Add a WLED light" disabled><option value="">Add a WLED light…</option><option value="manual">Enter IP manually</option></select>
+<button id="scan" aria-label="Refresh WLED lights" title="Refresh WLED lights">↻</button>
+</div>
+<small id="discovery" role="status"></small>
+<div id="targets"></div>
+<template id="target"><div class="item">
+<b></b>
+<div class="row"><input aria-label="Receiver IPv4 address" inputmode="decimal" placeholder="192.168.1.23" maxlength="15" required><button aria-label="Remove light">×</button></div>
+<label class="row">LED count<input type="number" inputmode="numeric" min="1" max="1440" required></label>
+</div></template>
+</details>
 <details id="overrides">
 <summary>WLED presets</summary>
 <small>Use 0 for a built-in effect or enter a saved preset ID. Presets use their own brightness.</small>
@@ -110,7 +134,7 @@ footer{text-align:center}
 </details>
 </div>
 </article>
-<footer>GlowDeck Sports 2.0 · WLED usermod</footer>
+<footer>GlowDeck Sports 2.0.1 · WLED usermod</footer>
 </main>
 <script>
 'use strict';
@@ -131,9 +155,64 @@ $('event').value='goal';
 const fields=[$('delay'),$('limit'),...keys.map(k=>$('r_'+k))];
 let state,online=false,busy=false,dirty=false,timer,reader;
 const locked=()=>state&&(state.armed||state.testing||state.active);
+const found=$('found'),targets=$('targets'),peers=$('peers');
+let local,defaultLeds=30;
+function changed(){
+  dirty=true;
+  text('notice','Save to keep changes after restart.');
+}
+function identify(){
+  for(const row of targets.children){
+    const ip=row.querySelector('input').value.trim();
+    row.querySelector('b').textContent=Array.from(found.options).slice(2).find(o=>o.value===ip)?.label.split(' · ')[0]||'';
+  }
+}
+function addNode({ip,leds}){
+  const row=$('target').content.firstElementChild.cloneNode(true);
+  const [address,size]=row.querySelectorAll('input');
+  address.value=ip;
+  size.value=leds;
+  row.oninput=()=>{changed();identify();controls()};
+  row.querySelector('button').onclick=()=>{row.remove();changed();controls()};
+  targets.append(row);
+}
+found.onchange=()=>{
+  const ip=found.value==='manual'?'':found.value;
+  found.selectedIndex=0;
+  if(targets.childElementCount>=4)return;
+  addNode({ip,leds:defaultLeds});
+  changed();identify();controls();
+  targets.lastElementChild.querySelector(ip?'input[type=number]':'input').focus();
+};
+function validIP(ip){
+  const a=ip.split('.');
+  return a.length===4&&a.every(n=>/^\d{1,3}$/.test(n)&&+n<=255&&String(+n)===n)&&+a[0]>0&&+a[0]<224&&a[0]!=='127'&&ip!==local&&ip!==location.hostname;
+}
+async function discover(){
+  if($('scan').disabled)return;
+  $('scan').disabled=true;
+  text('discovery','Checking WLED nodes…');
+  found.length=2;
+  const abort=new AbortController(),timer=setTimeout(()=>abort.abort(),6000);
+  try{
+    const r=await fetch('/json/nodes',{cache:'no-store',signal:abort.signal});
+    if(!r.ok)throw Error();
+    const {nodes}=await r.json();
+    for(const {ip,name} of nodes)if(validIP(ip))found.add(new Option((name||'WLED')+' · '+ip,ip));
+    text('discovery',found.length===2?'No lights found. Choose Enter IP manually.':'');
+  }catch(e){text('discovery','Discovery unavailable. Choose Enter IP manually.')}
+  finally{clearTimeout(timer);$('scan').disabled=false;identify();controls()}
+}
+peers.ontoggle=()=>{if(peers.open)discover()};
+$('scan').onclick=discover;
 function controls(){
   const running=!!locked(),disabled=running||busy||!online;
   for(const e of [...fields,$('team'),$('save'),$('test'),$('event'),$('start')])e.disabled=disabled;
+  text('count',targets.childElementCount+'/4');
+  found.disabled=disabled||targets.childElementCount>=4;
+  for(const e of targets.querySelectorAll('input,button'))e.disabled=disabled;
+  const ips=Array.from(targets.querySelectorAll('input:not([type])'),e=>e.value.trim());
+  for(const o of found.options)o.disabled=!!o.value&&o.value!=='manual'&&ips.includes(o.value);
   $('stop').hidden=!running;
   $('stop').disabled=busy;
   $('start').hidden=running;
@@ -150,16 +229,33 @@ function readSettings(){
     return;
   }
   const [delay,limit,...presets]=fields.map(e=>e.valueAsNumber);
-  return {team:$('team').value,delay,limit,presets};
+  const nodes=[];
+  for(const row of targets.children){
+    const [address,size]=row.querySelectorAll('input'),ip=address.value.trim();
+    address.setCustomValidity(!validIP(ip)?'Enter another WLED controller’s IPv4 address.':nodes.some(n=>n.ip===ip)?'Already selected.':'');
+    for(const e of [address,size])if(!e.checkValidity()){
+      $('settings').open=peers.open=true;
+      e.reportValidity();return;
+    }
+    nodes.push({ip,leds:size.valueAsNumber});
+  }
+  return {team:$('team').value,delay,limit,presets,nodes};
 }
 function renderScore(g){
   const changed=$('team').value!==g.team;
   const live=!changed&&['LIVE','CRIT'].includes(g.state);
   const stale=g.age>120;
-  const phase=changed?'Team changed':!g.state?'Schedule':live?g.inter?'Intermission':g.so?'Shootout':g.ot?'Overtime':'Period '+g.period:
+  const phase=live?g.inter?'Intermission':g.so?'Shootout':g.ot?'Overtime':'Period '+g.period:
     ({PRE:'Pregame',FUT:'Upcoming',FINAL:'Final',OFF:'Final'}[g.state]||g.state);
+  const start=['FUT','PRE'].includes(g.state)&&g.startUTC&&new Date(g.startUTC);
+  const timed=!!start&&Number.isFinite(+start);
+  const loading=changed||g.updating||g.feed==='Updating NHL';
+  const empty=loading?'Checking schedule…':g.feed==='No game in the next 7 days'?'No upcoming game':'Schedule unavailable';
+  text('empty',changed||!g.state?empty:'');
   text('period',phase);
-  text('clock',!changed&&g.clock?g.clock:'–');
+  $('clock').classList.toggle('scheduled',timed);
+  text('clock',timed?start.toLocaleTimeString([],{hour:'numeric',minute:'2-digit'}):g.clock||'–');
+  text('date',timed?start.toLocaleDateString([],{weekday:'short',month:'short',day:'numeric'}):'');
   text('live',live&&!stale?'● Live':'');
   text('strength',live&&!g.inter&&!g.so&&!stale?EVENTS[g.strength]||(g.strength==='even'?'Even strength':''):'');
   for(const side of ['away','home']){
@@ -170,20 +266,28 @@ function renderScore(g){
     $('ice').style.setProperty('--'+side[0],'#'+(colors[0]==='111111'?colors[1]:colors[0])+'42');
     colors.forEach((hex,i)=>$(side).style.setProperty('--'+'xyz'[i],'#'+hex));
   }
-  text('feed',changed?'Save or start to use this team':[g.feed,ago(g.age)].filter(Boolean).join(' · '));
+  const feed=g.http>=300?'NHL HTTP '+g.http:g.feed;
+  text('feed',changed?'Updating NHL':[feed,ago(g.age)].filter(Boolean).join(' · '));
+  $('feed').className=!changed&&!loading&&(g.http>=300||(!g.state&&g.age<0))?'bad':'';
   text('lag',($('delay').value||0)+'s TV delay');
 }
 function render(info){
   const g=state=info.glowdeck;
   online=true;
+  local=info.ip;
+  defaultLeds=Math.min(info.leds?.count||30,1440);
+  text('port',g.port||21324);
   if(!dirty||locked()){
     dirty=false;
     $('team').value=g.team;
     [g.delay,g.limit,...g.presets].forEach((n,i)=>fields[i].value=n);
+    targets.replaceChildren();
+    (g.nodes||[]).forEach(addNode);
+    identify();
   }
   renderScore(g);
   text('device',info.name||location.hostname);
-  $('sync').hidden=!!(g.state&&!/ntp|clock sync/i.test(g.feed+' '+g.error));
+  $('sync').hidden=!/ntp|clock sync/i.test(g.feed+' '+g.error);
   text('link','Connected');
   $('link').className='good';
   text('lightstatus',g.testing?'Testing':g.armed?'Monitoring':g.active?'Active':'Stopped');
@@ -193,7 +297,8 @@ function render(info){
   const pending=g.pending?g.pending+' queued':'';
   const hold=g.held&&g.held!==g.active?EVENTS[g.held]+' paused':'';
   text('action',[hold,pending].filter(Boolean).join(' · '));
-  text('error',g.error||'');
+  text('sharing',g.streaming?'Sending UDP to '+g.nodes.length+' other light'+(g.nodes.length===1?'':'s'):'');
+  text('error',[g.error,g.nodeError].filter(Boolean).join(' · '));
   const log=$('eventlog');
   log.replaceChildren();
   for(const [key,status,age] of g.log||[]){
@@ -215,6 +320,7 @@ function offline(msg){
   $('lightstatus').className='bad';
   text('feed','Tap refresh to reconnect');
   text('hold','');
+  text('sharing','');
   text('action','');
   text('error',msg);
 }
@@ -232,15 +338,17 @@ async function request(cmd){
 }
 function schedule(soon=false){
   clearTimeout(timer);
-  if(!document.hidden)timer=setTimeout(poll,!online?8000:state.testing?1800:soon?2600:state.armed?5000:20000);
+  if(!document.hidden)timer=setTimeout(poll,!online?8000:state.testing?1800:soon||state.updating?2000:state.armed?5000:20000);
 }
 async function poll(){
   if(busy||reader)return;
   try{
     const info=await request();
     if(busy)return;
-    if(info.glowdeck?.presets?.length===keys.length)render(info);
-    else offline('GlowDeck is missing. Check that WLED includes the Sports usermod.');
+    if(info.glowdeck?.presets?.length!==keys.length)return offline('GlowDeck is missing. Check that WLED includes the Sports usermod.');
+    const first=!state;
+    render(info);
+    if(first&&!locked()&&!state.updating&&(state.age<0||state.age>=300))await command('refresh');
   }catch(e){
     if(!busy)offline('No response from WLED. Retrying automatically.');
   }finally{controls();schedule()}
@@ -249,6 +357,7 @@ async function command(cmd){
   if(busy)return;
   if(cmd==='refresh'&&!online)return poll();
   const data={cmd};
+  if(cmd==='refresh'&&!locked())data.team=$('team').value;
   if(!['stop','refresh'].includes(cmd)){
     const settings=readSettings();
     if(!settings)return;
@@ -259,14 +368,15 @@ async function command(cmd){
   busy=true;
   reader?.abort();
   controls();
-  text('notice','');
+  if(cmd!=='refresh')text('notice','');
   text('error','');
-  text('action','Sending to WLED…');
+  text('action',cmd==='refresh'?'Checking schedule…':'Sending to WLED…');
+  if(cmd==='refresh'&&!state.state)text('empty','Checking schedule…');
   try{
     await request(data);
     await new Promise(done=>setTimeout(done,280));
-    if(data.team)dirty=false;
     const info=await request();
+    if(data.team&&cmd!=='refresh'&&!info.glowdeck.error)dirty=false;
     render(info);
     if(cmd==='save')text('notice',state.error||'Saved to controller.');
   }catch(e){
@@ -278,10 +388,10 @@ async function command(cmd){
   }
 }
 for(const e of [$('team'),...fields])e.oninput=()=>{
-  dirty=true;
-  text('notice','Save to keep changes after restart.');
+  changed();
   if(state)renderScore(state);
 };
+$('team').onchange=()=>command('refresh');
 for(const id of ['start','stop','save','test','refresh'])$(id).onclick=()=>command(id);
 document.addEventListener('visibilitychange',()=>{clearTimeout(timer);if(!document.hidden)poll()});
 controls();

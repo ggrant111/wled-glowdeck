@@ -58,9 +58,11 @@ The outputs under `.pio/build/gd_s3_n8r8/` are `firmware.factory.bin` for USB an
 
 ## How the controller works
 
-The main WLED loop applies lights, remembers the original scene in RAM and processes commands. It publishes a fixed-size status copy for web requests. One temporary FreeRTOS task handles each HTTPS request. A streaming parser reads chunks and skips unrelated fields instead of allocating a full scoreboard or play-by-play document. The client uses the ESP-IDF certificate bundle and rejects redirects. The SDK validates the certificate chain and hostname. In the supplied Arduino SDK, the mbedTLS build flag for certificate validity-date checks is off. Enabling NTP satisfies the application's clock requirement but cannot enable that SDK feature. It requests uncompressed responses up to 512 KiB. A 12 KiB task stack and TLS buffers are needed during requests. The preflight thresholds of 60,000 bytes free heap and an 18,000-byte block cannot guarantee enough internal RAM for a TLS handshake.
+The main WLED loop applies lights, remembers the original scene in RAM and processes commands. It publishes a fixed-size status copy for web requests. One temporary FreeRTOS task handles each HTTPS request. A streaming parser reads chunks and skips unrelated fields instead of allocating a full scoreboard or play-by-play document. The client uses the ESP-IDF certificate bundle. Automatic redirects are disabled. For a /now lookup it accepts a single date substitution for the same NHL path. It constructs the target itself and closes each connection before the next. Only an empty team result on a valid scoreboard triggers the seven-day club schedule lookup. The SDK validates the certificate chain and hostname. In the supplied Arduino SDK, the mbedTLS build flag for certificate validity-date checks is off. Enabling NTP satisfies the application's clock requirement but cannot enable that SDK feature. It requests uncompressed responses up to 512 KiB. A 12 KiB task stack and TLS buffers are needed during requests. The preflight thresholds of 60,000 bytes free heap and an 18,000-byte block cannot guarantee enough internal RAM for a TLS handshake.
 
 Persistent settings live in the `glowdeck` NVS namespace under `sports_v2`. Only an explicit Save writes them. The last six events, in-flight commands, delayed events and the lighting snapshot are volatile. No physical pins are reserved by the usermod.
+
+Each opt-in receiver adds a six-byte IPv4 and length record. The original 18-byte settings are still read with zero receivers. The primary reads rendered pixels during active effects and sends WLED DNRGB packets to the configured local IPv4 addresses on the primary UDP port. It starts at most 12 frames per second, sends up to 480 pixels per packet and spreads data packets over loop iterations. A dedicated socket uses a single transmit buffer. A zero-timeout packet releases each receiver when the effect ends. A two-second timeout covers packet loss. Receivers do not need matching presets.
 
 ## Local API
 
@@ -74,11 +76,15 @@ Read `GET /json/info` and inspect its `glowdeck` object. Send JSON to `POST /jso
 {"glowdeck":{"cmd":"stop"}}
 ```
 
+A preview can include a team code, for example `{"glowdeck":{"cmd":"refresh","team":"UTA"}}`. A team change while stopped affects the in-memory selection only. The status includes `startUTC`, `http`, `updating`, `nodes`, `port`, `streaming` and `nodeError`. The node picker uses WLED's local `GET /json/nodes`.
+
 Supply the complete configuration for `save`, `start` or `test`. The example shows a five-second power play test with all built-in effects.
 
 ```json
 {"glowdeck":{"cmd":"test","team":"UTA","delay":20,"limit":100,"presets":[0,0,0,0,0,0,0,0,0,0,0,0],"event":"power"}}
 ```
+
+For a group test, add `"nodes":[{"ip":"192.168.1.21","leds":120}]` inside `glowdeck` using your own receiver address. An omitted or empty list selects only the primary. Include the full list on each Start, Save and Test command. The dashboard does this automatically.
 
 The `event` key is only needed for a test. Preset positions and event keys follow this order
 
@@ -91,6 +97,7 @@ pregame start goal against power kill intermission period overtime shootout win 
 1. Confirm USB recovery is available. Back up, install and set the correct pins, LED type, current limit and NTP. Verify that WLED responds and shows a sensible time.
    Check `uptime` in `/json/info` before and after enabling NTP with a hostname and pressing Save. Verify uptime keeps increasing, the box stays checked on reload and the controller still synchronizes after a manual restart.
 2. Start with a short strip or a low brightness limit. Run the five-second power play test, then a goal test using a known scene preset. Confirm that brightness, power and selected segments return to their prior values. Try Stop during the preview.
+   With sharing enabled, test receivers of different lengths. Verify a distinct idle scene on each, no packets during preview, the same TV delay on all strips and automatic recovery after disconnecting the sender.
 3. Refresh NHL status and check free heap and uptime in /json/info before and after repeated requests. Confirm that a live game updates the score, clock and event log with the phone closed.
 4. During a real advantage, verify that a stoppage longer than 12 seconds keeps the effect. Check that a goal during a continuing advantage returns to the correct held scene. Check for restoration after confirmed even strength plus your TV delay.
 5. Check the two-minute data-loss safety release and recovery. Stop while an update is under way, then confirm no late lighting change. Restart the controller and confirm saved settings survive with monitoring off.

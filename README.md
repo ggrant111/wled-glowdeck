@@ -1,6 +1,6 @@
-# GlowDeck Sports 2.0 for WLED
+# GlowDeck Sports 2.0.1 for WLED
 
-The ESP32 follows one NHL team, watches the game and controls its own lights. Open **/sports** on the controller to start monitoring. After **Monitoring** appears, the ESP32 continues working with the browser closed or the phone locked. Power and internet access on the controller are still required.
+The ESP32 follows one NHL team, controls its own lights and can mirror celebrations to four other WLED controllers. Open **/sports** on the controller to start monitoring. After **Monitoring** appears, the ESP32 continues working with the browser closed or the phone locked. Power and internet access on the controller are still required.
 
 This is a **preview build** based on [WLED 17.0.0-devV5 at c9fca5cb](https://github.com/wled/WLED/tree/c9fca5cb4be5200188babacb08d675ba0ff18340). It is a native firmware extension. Uploading an HTML file to WLED's file manager cannot install it. Host simulations and image verification do not prove operation on a physical controller. Test on a spare device first.
 
@@ -72,19 +72,31 @@ Only if the chip, memory configuration, bootloader and installed partition layou
 
 1. In WLED, open **Config → Time & Macros**, enable **Get time from NTP server** and save. Give the device time to sync. It needs DNS, a working clock and outbound HTTPS to `api-web.nhle.com`.
 2. Set the normal lighting you want to return to. Stop any older browser-based GlowDeck monitor, playlist, realtime input or nightlight. Unfreeze segments and select the ones to animate.
-3. Open **http://<controller-IP>/sports** in a phone or desktop browser on the same network. Bookmark this address. Select one of 32 teams. The initial selection is Utah.
+3. Open **http://<controller-IP>/sports** in a phone or desktop browser on the same network. Bookmark this address. Select one of 32 teams. The initial selection is Utah. Opening the page or changing teams previews the schedule without starting the lights. Pregame and upcoming times use your browser’s time zone.
 4. In **Settings**, set the TV delay between 0 and 180 seconds. It defaults to 20 seconds, in addition to the live feed and polling delay. Set the built-in brightness limit from 1 to 255, initially 100. A preset ID of 0 uses team colors. IDs 1–250 use your own saved WLED scenes with their own brightness.
 5. Press **Save to controller** to keep changes across restarts. Unlock WLED settings first if a PIN is configured. Settings are stored separately in ESP32 NVS. Starting or testing can also use temporary settings.
 6. Use **Test lights** to preview a five-second effect and verify restoration. **The test ends after five seconds even for power plays.** A live power play follows game state.
 7. Press **Start game lights**. Wait for the NHL status, then close the page. **Stop & restore** cancels queued events and restores the captured lighting. Stop before editing settings. Monitoring starts disarmed after every reboot. It remains armed after a final until stopped or rebooted.
 
+## 4. Include other WLED lights
+
+The primary controller runs GlowDeck. Receivers can keep standard WLED firmware with UDP realtime support. Sharing is off until you add a receiver.
+
+1. On each receiver, open **Config → Sync Interfaces**. Enable **Receive UDP realtime**, use the same **UDP Port** as the primary (normally 21324) and save. Keep realtime override off. For a whole-strip preview, disable the main-segment-only option and set the realtime LED offset to zero. Check its current limit and start at a low brightness.
+2. On the primary, stop monitoring and open **/sports → Settings → Other WLED lights**. Pick a discovered name or **Enter IP manually**. Enter the receiver's actual LED count (1–1,440). Add up to four receivers on the same IPv4 subnet. Reserve their IPs in your router if possible.
+3. Press **Save to controller**. Try **Test lights → Team goal → Test**. Check all selected strips, then make sure each resumes its own scene after five seconds. Use **Start game lights** on the primary only.
+
+If discovery is empty, enable **Enable instance list** on the primary and **Make this instance discoverable** on the receiver, then refresh the list. Wi-Fi client isolation can block UDP even when the dashboard is accessible. Discovery is optional. Ordinary WLED sync groups are independent of this feature.
+
+GlowDeck sends an RGB preview of the primary strip, scaled to each receiver's length. Receiver brightness, gamma and current limits still affect the result. The sender reports outgoing packets without an acknowledgement from the receiver. A lost connection normally returns the receiver to local control after two seconds. Avoid simultaneous realtime streams, frozen segments or competing automations. To disable sharing, remove all receivers and save.
+
 ## What happens during a game
 
-- The controller reads `/v1/score/now`, then follows the selected pregame or live game at `/v1/gamecenter/{id}/landing`. It checks approximately every 10 seconds after a live reply, 30 seconds in pregame, a minute when scheduled and five minutes when idle or final. Network errors trigger backoff. No account, proxy or phone background process is required.
+- The controller reads `/v1/score/now` and accepts the NHL’s dated scoreboard. If the selected team is absent, it checks the team’s next seven days. It follows the selected pregame or live game at `/v1/gamecenter/{id}/landing`. It checks approximately every 10 seconds after a live reply, 30 seconds in pregame, a minute when scheduled and five minutes when idle or final. Network errors trigger backoff. No account, proxy or phone background process is required.
 - Power plays and penalty kills latch while the feed reports the advantage. A brief missing or ambiguous reading does not immediately restore the lights. The engine checks the game clock against reported penalty time, distinguishes an omitted situation from explicit even strength and usually waits for two even-strength readings at least 10 seconds apart. A matching goal with even strength or an expired penalty clock with even strength can confirm the end sooner. Feed delays and corrections can still affect timing.
 - A team goal takes over for 12 seconds. If the advantage continues, the lights resume the power play or kill. Intermission has its own scene. The new period's state decides what resumes. Monitoring started midgame does not replay earlier goals.
 - If live data or confirmation of the advantage is lost for roughly two minutes, the controller schedules a safety release with the selected TV delay. Stop bypasses that delay. A power cut or reset loses the RAM snapshot.
-- There are 12 event choices in order. Pregame, puck drop, team goal, opponent goal, power play, penalty kill, intermission, period start, overtime, shootout, win and loss. Use ordinary scene presets. Playlists, macros, realtime streams and frozen pixel data cannot be reliably restored. Other automations or manual changes can interfere. One controller is managed locally per installation.
+- There are 12 event choices in order. Pregame, puck drop, team goal, opponent goal, power play, penalty kill, intermission, period start, overtime, shootout, win and loss. Use ordinary scene presets. Playlists, macros, realtime streams and frozen pixel data cannot be reliably restored. Other automations or manual changes can interfere.
 
 ## Troubleshooting and testing
 

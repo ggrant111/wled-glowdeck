@@ -15,7 +15,7 @@ class NhlParser {
   enum Key : uint8_t {
     Other, GamesKey, Id, State, AwayTeam, HomeTeam, Abbrev, Goals,
     PeriodDesc, NumberKey, PeriodType, GameClock, Remaining, Seconds,
-    Inter, SituationKey, Code, Labels, Skaters, PeriodNum
+    Inter, SituationKey, Code, Labels, Skaters, PeriodNum, StartUtc, ScheduleState
   };
   enum Stage : uint8_t { FirstKey, FirstItem, NeedKey, NeedColon, NeedValue, CommaOrEnd };
   struct Frame {
@@ -34,7 +34,7 @@ class NhlParser {
   char team_[4]={}, token_[32];
   unsigned hex_=0, digits_=0;
   Game best_, current_;
-  bool gamesSeen_=false, situationSeen_=false, badSituation_=false;
+  bool gamesSeen_=false, situationSeen_=false, badSituation_=false, withdrawn_=false;
   unsigned labelHome_=0, labelAway_=0;
   int skaters_[2]={-1,-1};
 
@@ -77,6 +77,25 @@ class NhlParser {
     if(strlen(t)!=5||!digit(t[0])||!digit(t[1])||t[2]!=':'||!digit(t[3])||!digit(t[4])||t[3]>'5')return -1;
     return ((t[0]-'0')*10+t[1]-'0')*60+(t[3]-'0')*10+t[4]-'0';
   }
+  // NHL supplies UTC with second precision. Validate before comparing as text
+  // so bad dates cannot sort ahead of a real fixture or roll into another day.
+  static unsigned pairAt(const char* s){return (s[0]-'0')*10+s[1]-'0';}
+  static bool validStart(const char* s){
+    if(strlen(s)!=20)return false;
+    const char* pattern="####-##-##T##:##:##Z";
+    for(unsigned i=0;i<20;++i)
+      if(pattern[i]=='#'?!digit(s[i]):s[i]!=pattern[i])return false;
+    const unsigned year=pairAt(s)*100+pairAt(s+2), month=pairAt(s+5), day=pairAt(s+8);
+    if(!year||month<1||month>12||day<1)return false;
+    static const uint8_t days[]={31,28,31,30,31,30,31,31,30,31,30,31};
+    const bool leap=year%4==0&&(year%100!=0||year%400==0);
+    return day<=unsigned(days[month-1])+(month==2&&leap)&&
+      pairAt(s+11)<24&&pairAt(s+14)<60&&pairAt(s+17)<60;
+  }
+  static bool withdrawn(const char* s){
+    return same(s,"PPD")||same(s,"POSTPONED")||same(s,"SUSP")||same(s,"SUSPENDED")||
+      same(s,"CNCL")||same(s,"CANC")||same(s,"CANCELED")||same(s,"CANCELLED");
+  }
   static Phase phase(const char* s){
     if(same(s,"LIVE")||same(s,"CRIT"))return Live;
     if(same(s,"FINAL")||same(s,"OFF")||same(s,"OVER"))return Final;
@@ -92,7 +111,7 @@ class NhlParser {
       "", "games", "id", "gameState", "awayTeam", "homeTeam", "abbrev", "score",
       "periodDescriptor", "number", "periodType", "clock", "timeRemaining",
       "secondsRemaining", "inIntermission", "situation", "situationCode",
-      "situationDescriptions", "strength", "period"
+      "situationDescriptions", "strength", "period", "startTimeUTC", "gameScheduleState"
     };
     for(unsigned i=1;i<sizeof(names)/sizeof(names[0]);++i)if(same(names[i],s))return Key(i);
     return Other;
@@ -101,7 +120,7 @@ class NhlParser {
     current_=Game();
     skaters_[0]=skaters_[1]=-1;
     labelHome_=labelAway_=0;
-    badSituation_=situationSeen_=false;
+    badSituation_=situationSeen_=withdrawn_=false;
   }
 
   Strength strength() const {
@@ -122,6 +141,7 @@ class NhlParser {
   }
 
   bool endMatch(){
+    if(withdrawn_)return !landing_;
     Game& g=current_;
     if(!g.id||!g.home[0]||!g.away[0]||same(g.home,g.away))return false;
     g.isHome=same(g.home,team_);
@@ -130,7 +150,9 @@ class NhlParser {
     if((g.phase==Live||g.phase==Final)&&(g.awayScore<0||g.homeScore<0))return false;
     g.strength=strength();
     g.inferredEven=g.strength==Even && !situationSeen_;
-    if(priority(g.phase)>priority(best_.phase))best_=g;
+    const bool earlier=g.phase==Future&&best_.phase==Future&&g.startUTC[0]&&
+      (!best_.startUTC[0]||strcmp(g.startUTC,best_.startUTC)<0);
+    if(priority(g.phase)>priority(best_.phase)||earlier)best_=g;
     return true;
   }
 
@@ -153,7 +175,14 @@ class NhlParser {
           current_.id=n;break;
         case State:
           if(!quoted)return false;
+          if(withdrawn(s))withdrawn_=true;
           current_.phase=phase(s);break;
+        case ScheduleState:
+          if(quoted&&withdrawn(s))withdrawn_=true;
+          break;
+        case StartUtc:
+          if(quoted&&validStart(s))memcpy(current_.startUTC,s,sizeof(current_.startUTC));
+          break;
         case PeriodNum:
           if(!current_.period&&numeric&&integer(s,255,n))current_.period=uint8_t(n);
           break;

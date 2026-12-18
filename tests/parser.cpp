@@ -29,7 +29,41 @@ static string load(const char* path) {
   return string(std::istreambuf_iterator<char>(file),std::istreambuf_iterator<char>());
 }
 
+static void scheduleTests() {
+  Game g;
+  const string first=R"({"id":2026020558,"awayTeam":{"abbrev":"CAR"},"homeTeam":{"abbrev":"UTA"},)"
+    R"("gameState":"FUT","gameScheduleState":"OK","startTimeUTC":"2026-12-18T02:00:00Z"})";
+  const string later=R"({"id":2026020569,"awayTeam":{"abbrev":"UTA"},"homeTeam":{"abbrev":"EDM"},)"
+    R"("gameState":"FUT","startTimeUTC":"2026-12-19T20:30:00Z"})";
+  const auto games=[](const string& rows){return R"({"games":[)"+rows+"]}";};
+  for(const string& rows:{later+","+first,first+","+later}) {
+    assert(decode(games(rows),"UTA",false,g));
+    assert(g.id==2026020558 && g.phase==Future && g.isHome && string(g.away)=="CAR");
+    assert(g.homeScore==-1 && g.awayScore==-1 && string(g.startUTC)=="2026-12-18T02:00:00Z");
+  }
+  assert(decode(first,"UTA",true,g) && string(g.startUTC)=="2026-12-18T02:00:00Z");
+  for(const char* state:{"PPD","SUSP","CNCL","CANCELLED","CANCELED","POSTPONED","SUSPENDED"}) {
+    string skipped=first;
+    skipped.replace(skipped.find("OK"),2,state);
+    assert(decode(games(skipped+","+later),"UTA",false,g) && g.id==2026020569);
+    assert(decode(games(skipped),"UTA",false,g) && !g.id);
+    assert(!decode(skipped,"UTA",true,g));
+    assert(decode(games(match("",state)),"DAL",false,g) && !g.id);
+  }
+  for(const char* time:{"2026-02-29T02:00:00Z","2026-01-01T24:00:00Z","2026-01-01T12:61:00Z","TBD"}) {
+    string invalid=first;
+    invalid.replace(invalid.find("2026-12"),20,time);
+    assert(decode(invalid,"UTA",true,g) && !g.startUTC[0]);
+    assert(decode(games(invalid+","+later),"UTA",false,g) && g.id==2026020569);
+  }
+  const string future=match(R"(,"startTimeUTC":"2028-02-29T00:30:00Z")","FUT");
+  assert(decode(future,"DAL",true,g) && string(g.startUTC)=="2028-02-29T00:30:00Z");
+  assert(decode(games(future+","+match("","PRE")),"DAL",false,g) && g.phase==Pregame);
+  assert(decode(games(match()+","+future),"DAL",false,g) && g.phase==Live && !g.startUTC[0]);
+}
+
 int main(int argc,char** argv) {
+  scheduleTests();
   Game g;
   const string pp=R"(,"situation":{"secondsRemaining":99,"homeTeam":{"strength":4},)"
     R"("awayTeam":{"strength":5,"situationDescriptions":["PP"]},"situationCode":"1541"})";
@@ -90,7 +124,7 @@ int main(int argc,char** argv) {
     for(int i=1;i<=2;++i){
       assert(decode(load(argv[i]),argv[3],i==2,g));
       std::cout<<argv[i]<<" "<<g.id<<" "<<g.away<<" @ "<<g.home<<" "<<g.clock
-               <<" strength="<<int(g.strength)<<" ppSeconds="<<g.ppSeconds<<"\n";
+               <<" startUTC="<<g.startUTC<<" strength="<<int(g.strength)<<" ppSeconds="<<g.ppSeconds<<"\n";
     }
   }
 }
