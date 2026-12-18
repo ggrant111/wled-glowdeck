@@ -1,4 +1,4 @@
-# Building and testing GlowDeck
+# Building and testing GlowDeck 2.1.0 preview
 
 ## Standalone source
 
@@ -19,6 +19,12 @@ Choose the profile in [README.md](README.md) before building. The example is for
 - **.ota.bin** is the app alone for a matching existing controller via WLED's update page.
 
 The optional GitHub Actions workflow expects the contents of this folder at the repository root. Select **Actions → GlowDeck firmware → Run workflow** and choose one profile. It builds and tests the selected profile, then makes the two binaries available as a workflow artifact. It does not publish a release. Existing projects can place these files in a subdirectory and adjust the workflow's working directory and artifact path.
+
+## Automatic release builds
+
+Publishing a GitHub release or prerelease from a commit containing `.github/workflows/release.yml` starts the **Release firmware** workflow. It builds the two SuperMini profiles, original ESP32 4 MB, ESP32-S3 4 MB, S3 N8R8 and S3 N16R8. Each job checks both images and runs the host tests. Once all six pass, GitHub attaches 12 binaries and `SHA256SUMS.txt` to the triggering release. The downloads appear after the jobs finish.
+
+Prepare new tags from the intended code revision. Leave the generated filenames free. The workflow never replaces existing downloads. When a pull request changes the workflow, the same build and packaging jobs run with read-only access and publishing is skipped. The manual **GlowDeck firmware** workflow remains available for a single profile.
 
 ## Existing WLED checkout or complete source bundle
 
@@ -56,7 +62,11 @@ The main WLED loop applies lights, remembers the original scene in RAM and proce
 
 Persistent settings live in the `glowdeck` NVS namespace under `sports_v2`. Only an explicit Save writes them. The last six events, in-flight commands, delayed events and the lighting snapshot are volatile. No physical pins are reserved by the usermod.
 
-Each opt-in receiver adds a six-byte IPv4 and length record. The original 18-byte settings are still read with zero receivers. The primary reads rendered pixels during active effects and sends WLED DNRGB packets to the configured local IPv4 addresses on the primary UDP port. It starts at most 12 frames per second, sends up to 480 pixels per packet and spreads data packets over loop iterations. A dedicated socket uses a single transmit buffer. A zero-timeout packet releases each receiver when the effect ends. A two-second timeout covers packet loss. Receivers do not need matching presets.
+The 2.1 settings preserve the original 18-byte prefix and the 2.0.1 layout with four six-byte IPv4 and length slots. The extended record adds receiver names, MAC addresses and the team-color preference. Old settings load with team colors enabled and no stored identities. Detect and save the receivers to retain their identities after restart.
+
+During ordinary live play, the optional `matchup` scene paints the primary's existing pixel buffer through WLED's overlay hook. The away half comes first and the home half gets any odd pixel. The scene uses a secondary color to distinguish identical primaries. It follows TV delay, yields to game events and sends no UDP frames.
+
+During events the primary samples rendered pixels for each selected receiver. WLED DNRGB packets go to individual local IP addresses on the primary UDP port. A one-pixel target uses DRGB. A single transmit buffer carries up to 480 pixels per packet, at most one data packet per loop iteration and up to 12 frames per second. A zero-timeout packet releases each receiver at the end. A two-second timeout covers packet loss. Receivers do not need matching presets.
 
 ## Local API
 
@@ -70,15 +80,23 @@ Read `GET /json/info` and inspect its `glowdeck` object. Send JSON to `POST /jso
 {"glowdeck":{"cmd":"stop"}}
 ```
 
-A preview can include a team code, for example `{"glowdeck":{"cmd":"refresh","team":"UTA"}}`. A team change while stopped affects the in-memory selection only. The status includes `startUTC`, `http`, `updating`, `nodes`, `port`, `streaming` and `nodeError`. The node picker uses WLED's local `GET /json/nodes`.
+A preview can include a team code, for example `{"glowdeck":{"cmd":"refresh","team":"UTA"}}`. A team change while stopped affects the in-memory selection only. The status includes `startUTC`, `http`, `updating`, `nodes`, `port`, `streaming`, `nodeError`, `colors`, `identifying` and `temporary`. The latter compares runtime settings against the last saved configuration. Send `{"glowdeck":{"cmd":"revert"}}` while stopped to reload saved settings and refresh the schedule.
+
+For a five-second dim cyan test, send exactly one local receiver and a brightness limit of 1–255. The test caps brightness at 48, reports the target IP in `identifying` and leaves the local scene and receiver list unchanged. Stop cancels it early.
+
+```json
+{"glowdeck":{"cmd":"identify","limit":40,"nodes":[{"ip":"192.168.10.23","leds":120}]}}
+```
 
 Supply the complete configuration for `save`, `start` or `test`. The example shows a five-second power play test with all built-in effects.
 
 ```json
-{"glowdeck":{"cmd":"test","team":"UTA","delay":20,"limit":100,"presets":[0,0,0,0,0,0,0,0,0,0,0,0],"event":"power"}}
+{"glowdeck":{"cmd":"test","team":"UTA","delay":20,"limit":100,"colors":true,"presets":[0,0,0,0,0,0,0,0,0,0,0,0],"event":"power"}}
 ```
 
-For a group test, add `"nodes":[{"ip":"192.168.1.21","leds":120}]` inside `glowdeck` using your own receiver address. An omitted or empty list selects only the primary. Include the full list on each Start, Save and Test command. The dashboard does this automatically.
+Add `"nodes":[{"ip":"192.168.10.23","leds":120}]` inside `glowdeck` using your own receiver address. Each row accepts an optional `name` (31 bytes maximum) and `mac` (12 hexadecimal digits). Include all rows and `colors` on every Start, Save and group Test. Omitting the list selects only the primary. Omitting `colors` disables the live split for legacy API clients. Only Save persists the settings.
+
+The browser reads the primary's `/json/nodes` and queries local receivers via `/json/info`, `/json/cfg` and, for mapped displays, `/json/state`. It checks identity when a MAC is available and asks before applying a new IP. It derives the output span from the largest `start + len` in `hw.led.ins`. A matrix's logical dimensions can exceed this span. Detection never writes to receivers. The firmware does not verify MAC addresses for raw API commands or while monitoring without a browser.
 
 The `event` key is only needed for a test. Preset positions and event keys follow this order
 
@@ -91,9 +109,10 @@ pregame start goal against power kill intermission period overtime shootout win 
 1. Confirm USB recovery is available. Back up, install and set the correct pins, LED type, current limit and NTP. Verify that WLED responds and shows a sensible time.
    Check `uptime` in `/json/info` before and after enabling NTP with a hostname and pressing Save. Verify uptime keeps increasing, the box stays checked on reload and the controller still synchronizes after a manual restart.
 2. Start with a short strip or a low brightness limit. Run the five-second power play test, then a goal test using a known scene preset. Confirm that brightness, power and selected segments return to their prior values. Try Stop during the preview.
-   With sharing enabled, test receivers of different lengths. Verify a distinct idle scene on each, no packets during preview, the same TV delay on all strips and automatic recovery after disconnecting the sender.
+   Verify each receiver's detected count and individual test. Include a mapped display, then test all receivers together. Verify no UDP stream during schedule preview, the same event delay on all strips and automatic recovery after disconnecting the sender.
 3. Refresh NHL status and check free heap and uptime in /json/info before and after repeated requests. Confirm that a live game updates the score, clock and event log with the phone closed.
-4. During a real advantage, verify that a stoppage longer than 12 seconds keeps the effect. Check that a goal during a continuing advantage returns to the correct held scene. Check for restoration after confirmed even strength plus your TV delay.
+4. During live play, verify away and home colors on the primary only. Check that an advantage lasts through a stoppage longer than 12 seconds and resumes after a goal if still in effect. Confirm the split returns at even strength after your TV delay. Repeat with team colors disabled and verify the original scene returns.
 5. Check the two-minute data-loss safety release and recovery. Stop while an update is under way, then confirm no late lighting change. Restart the controller and confirm saved settings survive with monitoring off.
+6. With monitoring stopped, change one option and run a group test. Confirm Temporary survives a page refresh, Revert recovers the saved values, and a saved receiver that moves to another discoverable IP requires confirmation before use.
 
 If reporting a problem, record the board marking, profile, WLED version, free heap, team, game ID, game clock and displayed error. Keep private network credentials and complete configuration backups out of public reports.

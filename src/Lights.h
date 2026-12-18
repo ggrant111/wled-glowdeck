@@ -18,26 +18,20 @@ class Lights {
   const char* error() const { return error_; }
 
   bool show(uint8_t eventIndex, const char* team, uint8_t preset, uint8_t limit) {
-    busy_ = false;
-    if (eventIndex >= 12 || preset > 250 || !limit) return fail("Invalid light settings");
-    JSONBufferGuard guard;
-    if (!guard) { busy_=true; return fail("WLED JSON busy"); }
-    if (!ready()) return false;
-    const bool first = !captured();
-    if (first && !capture()) return false;
-    // A saved scene may change the selected segments and their bounds. Start
-    // the next effect from the captured geometry in the same WLED loop pass.
-    if (custom_ && !applyBackup()) return false;
-    pDoc->clear();
-    if (!(preset ? loadPreset(preset) : makeEffect(eventIndex, team, limit))) {
-      if (first) release();
-      return false;
-    }
-    applyDocument(preset);
-    custom_ = preset != 0;
-    pending_ = false;
-    error_ = "";
-    return true;
+    return scene(eventIndex, team, preset, limit, nullptr);
+  }
+
+  bool matchup(const char* away, const char* home, uint8_t limit) {
+    return scene(0, away, 0, limit, home ? home : "");
+  }
+
+  // Called from WLED's overlay hook after segment grouping/mirroring. Reuse
+  // the frame WLED already owns and never modify the user's segment layout.
+  void drawMatchup() const {
+    if (!awayColor_ || pending_ || realtimeMode || !bri) return;
+    const unsigned n = strip.getLengthTotal();
+    for (unsigned i = 0; i < n; ++i)
+      strip.setPixelColor(i, i < n/2 ? awayColor_ : homeColor_);
   }
 
   bool restore() {
@@ -48,6 +42,7 @@ class Lights {
     if (!guard) return fail("WLED JSON busy; retrying restore");
     if (!ready() || !applyBackup()) return false;
     release();
+    strip.trigger();
     error_ = "";
     return true;
   }
@@ -63,6 +58,35 @@ class Lights {
   uint8_t savedPreset_ = 0, savedCycle_ = 0, savedBri_ = 0;
   bool pending_ = false, custom_ = false, busy_ = false;
 
+  uint32_t awayColor_ = 0, homeColor_ = 0;
+
+  bool scene(uint8_t eventIndex, const char* team, uint8_t preset, uint8_t limit, const char* home) {
+    busy_ = false;
+    if (eventIndex >= 12 || preset > 250 || !limit) return fail("Invalid light settings");
+    JSONBufferGuard guard;
+    if (!guard) { busy_=true; return fail("WLED JSON busy"); }
+    if (!ready()) return false;
+    const bool first = !captured();
+    if (first && !capture()) return false;
+    // A saved scene may change the selected segments and their bounds. Start
+    // the next effect from the captured geometry in the same WLED loop pass.
+    // A partial preset should also start from the original scene, not the
+    // solid base used for the overlay.
+    if ((custom_ || (awayColor_ && preset)) && !applyBackup()) return false;
+    pDoc->clear();
+    if (!(preset ? loadPreset(preset) : makeEffect(eventIndex, team, limit, home))) {
+      if (first) release();
+      return false;
+    }
+    if (!home) awayColor_ = 0;
+    applyDocument(preset);
+    strip.trigger();
+    custom_ = preset != 0;
+    pending_ = false;
+    error_ = "";
+    return true;
+  }
+
   bool fail(const char* message) {
     error_ = message;
     return false;
@@ -71,6 +95,7 @@ class Lights {
   void release() {
     p_free(backup_);
     backup_ = nullptr;
+    awayColor_ = 0;
     custom_ = pending_ = false;
   }
 
@@ -160,8 +185,8 @@ class Lights {
     return !pDoc->overflowed() || fail("Preset too large");
   }
 
-  bool makeEffect(uint8_t eventIndex, const char* team, uint8_t limit) {
-    struct Colors { char abbr[4]; uint32_t primary, secondary; };
+  struct Colors { char abbr[4]; uint32_t primary, secondary; };
+  static const Colors* lookup(const char* team) {
     static const Colors teams[] = {
       {"ANA",0xFC4C02,0x111111},
       {"BOS",0xFFB81C,0x000000},
@@ -196,13 +221,28 @@ class Lights {
       {"WPG",0x041E42,0x004C97},
       {"WSH",0xC8102E,0x041E42},
     };
-    const Colors* t = nullptr;
-    if (team) for (const auto& c : teams) {
-      if (strcmp(team, c.abbr) == 0) { t = &c; break; }
-    }
+    if (team) for (const auto& c : teams)
+      if (strcmp(team, c.abbr) == 0) return &c;
+    return nullptr;
+  }
+
+  bool makeEffect(uint8_t eventIndex, const char* team, uint8_t limit, const char* home) {
+    const Colors* t = lookup(team);
     if (!t) return fail("Unknown NHL team");
+    uint32_t firstColor = t->primary, secondColor = t->secondary;
+    if (home) {
+      const Colors* h = lookup(home);
+      if (!h || h == t) return fail("Invalid NHL matchup");
+      secondColor = h->primary;
+      // Equal primaries would make both halves look like one team. Favor
+      // the away secondary unless it's black, then use the home secondary.
+      if (firstColor == secondColor) {
+        if (t->secondary && t->secondary != 0x111111) firstColor = t->secondary;
+        else secondColor = h->secondary;
+      }
+    }
     // Color indices: primary, secondary, white, amber, opponent pair, loss pair, black.
-    const uint32_t rgb[] = {t->primary, t->secondary, 0xFFFFFF, 0xC47B18, 0x9B2020,
+    const uint32_t rgb[] = {firstColor, secondColor, 0xFFFFFF, 0xC47B18, 0x9B2020,
                             0x080000, 0x242B34, 0x080B10, 0};
     struct Recipe { uint8_t fx, speed, intensity, level, colors[3]; };
     static const Recipe recipes[] = {
@@ -219,11 +259,14 @@ class Lights {
       {28,145,180,170,{0,1,2}},  // win
       {12, 28, 80, 30,{6,7,8}}   // loss
     };
-    const Recipe& r = recipes[eventIndex];
+    // A static, zero-transition base avoids running the previous effect
+    // underneath the scoreboard or allocating transition buffers.
+    static const Recipe split = {0,0,0,60,{0,1,8}};
+    const Recipe& r = home ? split : recipes[eventIndex];
     JsonObject root = pDoc->to<JsonObject>();
     root["on"] = true;
     root["bri"] = limit < r.level ? limit : r.level;
-    root["tt"] = 4;
+    root["tt"] = home ? 0 : 4;
     JsonObject seg = root.createNestedObject("seg");
     // Without "id", WLED applies one object to all selected segments.
     const uint8_t first = strip.getFirstSelectedSegId();
@@ -242,7 +285,12 @@ class Lights {
       row.add(uint8_t(color >> 8));
       row.add(uint8_t(color));
     }
-    return !pDoc->overflowed() || fail("Not enough WLED JSON space");
+    if (pDoc->overflowed()) return fail("Not enough WLED JSON space");
+    if (home) {
+      awayColor_ = firstColor;
+      homeColor_ = secondColor;
+    }
+    return true;
   }
 };
 

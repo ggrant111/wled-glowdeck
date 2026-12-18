@@ -39,6 +39,29 @@ struct Receiver {
   }
 };
 
+// Kept outside Receiver so 2.0.1's four packed address/length pairs remain
+// a byte-for-byte prefix of Settings. Identity is checked by the dashboard.
+struct Identity {
+  char name[32]={}, mac[13]={};
+  bool valid() const {
+    if(name[31] || mac[12])return false;
+    if(!mac[0])return true;
+    for(unsigned i=0;i<12;i++) {
+      const char c=mac[i];
+      if(!(c>='0'&&c<='9') && !(c>='a'&&c<='f') && !(c>='A'&&c<='F'))return false;
+    }
+    return true;
+  }
+  bool read(JsonVariant item) {
+    const char* n=item["name"]|"";
+    const char* m=item["mac"]|"";
+    if(strlen(n)>=sizeof(name) || strlen(m)>=sizeof(mac))return false;
+    strcpy(name,n);
+    strcpy(mac,m);
+    return valid();
+  }
+};
+
 struct Receivers {
   static constexpr unsigned maximum=4;
   Receiver list[maximum];
@@ -52,27 +75,31 @@ struct Receivers {
     }
     return true;
   }
-  bool read(JsonObject obj) {
+  bool read(JsonObject obj,Identity* ids=nullptr) {
     if(!obj.containsKey("nodes"))return true;
     JsonArray nodes=obj["nodes"].as<JsonArray>();
     if(nodes.isNull() || nodes.size()>maximum)return false;
     unsigned i=0;
     for(JsonVariant item:nodes) {
+      if(ids && !ids[i].read(item))return false;
       auto& r=list[i++];
       if(!item["leds"].is<uint16_t>() || !(r.leds=item["leds"].as<uint16_t>()) ||
          !r.parse(item["ip"].as<const char*>()) || !r.local())return false;
     }
     return valid();
   }
-  void write(JsonObject o) const {
+  void write(JsonObject o,const Identity* ids) const {
     JsonArray nodes=o.createNestedArray("nodes");
-    for(auto& r:list) {
+    for(unsigned i=0;i<maximum;i++) {
+      const auto& r=list[i];
       if(!r.leds)break;
       JsonObject entry=nodes.createNestedObject();
       char s[16];
       snprintf(s,sizeof(s),"%u.%u.%u.%u",r.addr[0],r.addr[1],r.addr[2],r.addr[3]);
       entry["ip"]=String(s);
       entry["leds"]=r.leds;
+      if(ids[i].name[0])entry["name"]=String(ids[i].name);
+      if(ids[i].mac[0])entry["mac"]=String(ids[i].mac);
     }
   }
 };
@@ -107,8 +134,8 @@ class Mirror {
 public:
   const char* error() const { return message; }
   bool streaming() const { return sent!=0 && !message[0]; }
-  void loop(const Receivers& targets,bool active,uint32_t now) {
-    if(!active || !targets.list[0].leds || realtimeMode || !strip.getLengthTotal()) {
+  void loop(const Receivers& targets,bool active,uint32_t now,uint8_t identify=0) {
+    if(!active || !targets.list[0].leds || (!identify && (realtimeMode || !strip.getLengthTotal()))) {
       stop(targets);
       return;
     }
@@ -122,12 +149,23 @@ public:
       failed=true;
       offset=dest.leds;
     } else {
-      udp.write(uint8_t(4)); udp.write(uint8_t(2));
-      udp.write(uint8_t(offset>>8)); udp.write(uint8_t(offset));
-      const unsigned end=dest.leds-offset>480 ? offset+480 : dest.leds;
+      // WLED 16 ignores a single-pixel DNRGB datagram. Use DRGB for
+      // a one-pixel device, and avoid a one-pixel trailing fragment.
+      udp.write(uint8_t(dest.leds==1?2:4)); udp.write(uint8_t(2));
+      if(dest.leds!=1) {
+        udp.write(uint8_t(offset>>8)); udp.write(uint8_t(offset));
+      }
+      const unsigned remain=dest.leds-offset;
+      const unsigned end=remain>480 ? offset+(remain==481?479:480) : dest.leds;
       const unsigned length=strip.getLengthTotal();
       const uint8_t level=strip.getBrightness();
       for(;offset<end;++offset) {
+        // Steady cyan on just the selected receiver, independent of local
+        // pixels, power state, saved settings and other receivers.
+        if(identify) {
+          udp.write(uint8_t(0)); udp.write(identify); udp.write(identify);
+          continue;
+        }
         const uint32_t color=strip.getPixelColor(uint32_t(offset)*length/dest.leds);
         const uint8_t white=color>>24;
         udp.write(channel(color>>16,white,level));

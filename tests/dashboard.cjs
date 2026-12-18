@@ -2,38 +2,81 @@ const {chromium}=require('playwright');
 const fs=require('fs'),assert=require('assert/strict');
 const path=require('node:path');
 const html=fs.readFileSync(path.join(__dirname,'../web/sports.htm'),'utf8');
-const info={name:'Hockey room',glowdeck:{version:'2.0',team:'UTA',delay:20,limit:100,presets:Array(12).fill(0),armed:false,testing:false,active:'',held:'',pending:0,feed:'No game',error:'',age:-1,state:'',away:'',home:'',as:-1,hs:-1,period:0,clock:'',inter:false,strength:'',log:[]}};
+const info={name:'Hockey room',glowdeck:{version:'2.1.0',team:'UTA',delay:20,limit:100,presets:Array(12).fill(0),armed:false,testing:false,active:'',held:'',pending:0,feed:'No game',error:'',age:-1,state:'',away:'',home:'',as:-1,hs:-1,period:0,clock:'',inter:false,strength:'',log:[]}};
 const g=info.glowdeck;
 info.ip='192.168.1.50';
 info.leds={count:120};
-Object.assign(g,{port:21325,nodes:[],streaming:false});
+Object.assign(g,{port:21325,mask:'255.255.255.0',gw:'192.168.1.1',nodes:[],streaming:false,colors:true,temporary:false,identifying:''});
+const config=()=>Object.fromEntries(['team','delay','limit','presets','nodes','colors'].map(k=>[k,g[k]]));
+let stored=config();
+const porch={ip:'192.168.1.23',name:'Porch',mac:'aabbccdd0023',leds:287};
+const matrix={ip:'192.168.1.26',name:'Chromance',mac:'aabbccdd0180',leds:560};
+const manual={ip:'192.168.1.24',leds:1440};
+function receiver({ip,name,mac,leds},mapped=false){
+  // A matrix can have holes in both the logical map and physical output range.
+  const count=mapped?5278:leds;
+  const ins=mapped?[{start:288,len:272},{start:0,len:256}]:[{start:0,len:leds}];
+  return {
+    info:{ip,name,mac,ver:'16.0.1',udpport:g.port,leds:{count,...(mapped&&{matrix:{w:91,h:58}})},
+      maps:mapped?[{id:0},{id:1,n:'ledmap1.json'}]:[{id:0}]},
+    cfg:{hw:{led:{total:count,ins}},if:{live:{en:true,mso:false,rlm:true,offset:0}}},
+    state:{ledmap:mapped?1:0}
+  };
+}
+const peers=new Map([[porch.ip,receiver(porch)],[matrix.ip,receiver(matrix,true)]]);
 (async()=>{
 const browser=await chromium.launch({executablePath:process.env.CHROMIUM || undefined,headless:true});
 try{
 const p=await browser.newPage({viewport:{width:390,height:844},timezoneId:'America/Denver',locale:'en-US'});
-const errors=[],writes=[],external=[];
+p.setDefaultTimeout(10000);
+const errors=[],writes=[],external=[],reads=[];
+const refreshUI=()=>p.evaluate(()=>poll());
+const waitValue=(selector,value)=>p.waitForFunction(([s,v])=>document.querySelector(s)?.value===v,[selector,value]);
+const waitText=(selector,part)=>p.waitForFunction(([s,v])=>document.querySelector(s)?.textContent.includes(v),[selector,part]);
+const ready=()=>p.locator('#start:enabled').waitFor();
+const finishTest=async()=>{
+  Object.assign(g,{testing:false,identifying:'',active:'',streaming:false});
+  await refreshUI();
+  await ready();
+};
 let fail=false,scans=0;
 p.on('pageerror',e=>errors.push(e.message));
 await p.route('**/*',async r=>{
  const req=r.request(),u=new URL(req.url());
- if(u.origin!=='http://wled.test') {external.push(req.url());return r.abort()}
+ if(u.origin!=='http://wled.test'){
+   // All traffic is intercepted. Only allow read-only WLED probes to fixtures.
+   const device=peers.get(u.hostname),key=u.pathname.match(/^\/json\/(info|cfg|state)$/)?.[1];
+   if((device||u.hostname===manual.ip)&&key&&req.method()==='GET'&&u.origin==='http://'+u.hostname){
+     reads.push(u.href);
+     if(!device)return r.abort();
+     return r.fulfill({json:device[key],headers:{'Access-Control-Allow-Origin':'*'}});
+   }
+   external.push(req.url());return r.abort();
+ }
  if(u.pathname==='/sports')return r.fulfill({body:html,contentType:'text/html'});
  if(fail)return r.abort();
  if(u.pathname==='/json/nodes'){
    scans++;
-   return r.fulfill({json:{nodes:[{name:'Self',ip:info.ip},{ip:'192.168.1.23',name:'Porch',age:5}]}});
+   const nodes=[...peers.values()].map(({info:{ip,name}})=>({ip,name,age:5}));
+   return r.fulfill({json:{nodes:[{name:'Self',ip:info.ip},...nodes]}});
  }
  if(u.pathname==='/json/info'&&req.method()==='GET')return r.fulfill({json:info});
  if(u.pathname==='/json/state'&&req.method()==='POST'){
    const cmd=req.postDataJSON().glowdeck;
    writes.push(cmd);
    const {cmd:kind,event,...cfg}=cmd;
-   Object.assign(g,cfg);
+   if(kind==='identify'){
+     Object.assign(g,{testing:true,identifying:cfg.nodes[0].ip,streaming:true});
+     return r.fulfill({json:{success:true}});
+   }
+   Object.assign(g,kind==='revert'?stored:cfg);
+   if(kind==='save')stored=config();
+   g.temporary=JSON.stringify(stored)!==JSON.stringify(config());
    if(kind==='refresh'&&g.team==='UTA'&&!g.armed){
     Object.assign(g,{state:'FUT',feed:'NHL connected',age:3,home:'UTA',away:'CAR',startUTC:'2026-12-18T02:00:00Z',http:200,updating:false});
    }else if(kind==='start'){
     Object.assign(g,{state:'LIVE',feed:'NHL connected',age:5,home:'UTA',away:'CGY',as:1,hs:3,armed:true,active:'power',held:'power',clock:'07:54',period:2,strength:'power',log:[['power','Started',23],['goal','Restored',96],['period','Finished',1203]]});
-   }else if(kind==='stop')Object.assign(g,{testing:false,active:'',held:'',armed:false});
+   }else if(kind==='stop')Object.assign(g,{testing:false,identifying:'',active:'',held:'',armed:false});
    else if(kind==='test')Object.assign(g,{testing:true,active:event});
    if(kind!=='refresh')g.streaming=!!g.active&&!!g.nodes.length;
    return r.fulfill({json:{success:true}});
@@ -55,6 +98,8 @@ assert.equal(await p.locator('#home').textContent(),'UTA');
 assert.equal(await p.locator('#date').textContent(),'Thu, Dec 17');
 assert.match(await p.locator('#clock').textContent(),/^7:00\sPM$/);
 assert.equal(await p.locator('#sync').isVisible(),false);
+assert.equal(await p.locator('#colors').isChecked(),true);
+assert.match(await p.locator('#mode').textContent(),/Saved/);
 await shot('idle');
 await p.reload();
 await p.locator('#start:enabled').waitFor();
@@ -65,7 +110,7 @@ await p.locator('#start:enabled').waitFor();
 assert.equal(writes.length,0); // Existing request.
 assert.match(await p.locator('#empty').textContent(),/Checking/);
 Object.assign(g,{updating:false,feed:'NHL HTTP error',http:503});
-await p.waitForFunction(()=>document.getElementById('feed').textContent.includes('HTTP 503'));
+await waitText('#feed','HTTP 503');
 assert.equal(await p.locator('#sync').isVisible(),false);
 assert.equal(await p.locator('#home').isVisible(),false);
 Object.assign(g,{feed:'Waiting for NTP clock sync',http:0});
@@ -80,23 +125,81 @@ await p.evaluate(()=>poll());
 assert.match(await p.locator('#empty').textContent(),/Schedule unavailable/);
 assert.equal(writes.length,0);
 assert.equal(scans,0);
+assert.deepEqual(reads,[]);
+Object.assign(g,{state:'FUT',feed:'NHL connected',http:200,age:5,home:'UTA',away:'CAR',startUTC:'2026-12-18T02:00:00Z'});
+await refreshUI();
 await p.locator('#settings summary').first().click();
 await p.locator('#peers summary').click();
 const found=p.locator('#found'),ips=p.locator('#targets input:not([type])'),sizes=p.locator('#targets input[type=number]');
+const remove=p.locator('#targets .remove'),identify=p.locator('#targets .identify');
+const hints=p.locator('#targets .hint'),use=p.locator('#targets .use'),detect=p.locator('#targets .check');
 await p.locator('#found option[value="192.168.1.23"]').waitFor({state:'attached'});
 assert.equal(await p.locator('#found option[value="192.168.1.50"]').count(),0);
-await found.selectOption('192.168.1.23');
-assert.equal(await sizes.first().inputValue(),'120');
+await found.selectOption(porch.ip);
+await waitValue('#targets input[type=number]',String(porch.leds));
 assert.equal(await p.locator('#targets b').textContent(),'Porch');
 assert.equal(await p.locator('#found option[value="192.168.1.23"]').isDisabled(),true);
 assert.equal(await p.locator('#port').textContent(),'21325');
+assert.equal(reads.some(url=>url.includes(matrix.ip)),false); // Discovery alone is local.
+assert.match(await p.locator('#mode').textContent(),/Unsaved/);
+// An explicit refresh may suggest a detected length but must never silently
+// replace the user's custom length.
+await sizes.first().fill('75');
+await detect.first().click();
+await use.first().waitFor();
+assert.equal(await sizes.first().inputValue(),'75');
+await use.first().click();
+await waitValue('#targets input[type=number]',String(porch.leds));
+await found.selectOption(matrix.ip);
+await waitValue('#targets > :last-child input[type=number]',String(matrix.leds));
+assert.match(await hints.last().textContent(),/91\s*[×x]\s*58/);
+assert.match(await hints.last().textContent(),/LED map 1 active/);
+assert.match(await hints.last().textContent(),/Respect LED Maps/i);
+assert.ok(reads.includes('http://'+matrix.ip+'/json/cfg'));
+assert.ok(reads.includes('http://'+matrix.ip+'/json/state'));
+assert.match(await p.locator('#lineup').textContent(),/Chromance/);
+await shot('matrix');
+assert.equal(await p.locator('#lineup button').count(),2);
+await p.locator('#settings summary').first().click();
+await shot('receivers');
+await p.locator('#settings summary').first().click();
+await p.locator('#delay').fill('33');
+await identify.last().click();
+await p.locator('#stop:enabled').waitFor();
+assert.deepEqual(writes.splice(0),[{cmd:'identify',limit:100,nodes:[matrix]}]);
+assert.deepEqual(g.nodes,[]);
+assert.equal(g.delay,20);
+assert.equal(await identify.first().isDisabled(),true);
+assert.match(await p.locator('#hold').textContent(),/192\.168\.1\.26/);
+assert.doesNotMatch(await p.locator('#sharing').textContent(),/Sending UDP to/);
+await finishTest();
+assert.equal(await p.locator('#delay').inputValue(),'33');
+assert.equal(await sizes.last().inputValue(),'560');
+assert.match(await p.locator('#mode').textContent(),/Unsaved/);
+await remove.last().click();
+assert.doesNotMatch(await p.locator('#lineup').textContent(),/Chromance/);
+// A configured non-matrix LED map still merits guidance. If its physical
+// outputs cannot be queried, require a manual value rather than 5,278.
+const custom=peers.get(matrix.ip);
+delete custom.info.leds.matrix;
+custom.cfg={};
+await found.selectOption(matrix.ip);
+await waitText('#targets > :last-child .hint','LED map 1 active');
+assert.equal(await sizes.last().inputValue(),'');
+assert.match(await hints.last().textContent(),/1,440/);
+await remove.last().click();
+peers.set(matrix.ip,receiver(matrix,true));
 await found.selectOption('manual');
-for(const ip of ['192.168.1.23',info.ip,'256.1.1.1']){
+assert.equal(await sizes.last().inputValue(),'');
+for(const ip of [porch.ip,info.ip,g.gw,'192.168.1.255','192.168.2.20','256.1.1.1']){
   await ips.last().fill(ip);
   await p.locator('#save').click();
   assert.equal(writes.length,0);
 }
-await ips.last().fill('192.168.1.24');
+await ips.last().fill(manual.ip);
+await ips.last().blur();
+await waitText('#targets > :last-child .hint','manually');
+assert.equal(await sizes.last().inputValue(),''); // No implicit fallback to the primary length.
 await sizes.last().fill('1441');
 await p.locator('#save').click();
 assert.equal(writes.length,0);
@@ -105,15 +208,17 @@ await found.selectOption('manual');
 await found.selectOption('manual');
 assert.equal(await found.isDisabled(),true);
 assert.equal(await p.locator('#count').textContent(),'4/4');
-await p.locator('#targets button').last().click();
-await p.locator('#targets button').last().click();
+await remove.last().click();
+await remove.last().click();
+const beforeScan=scans;
 await p.locator('#scan').click();
 await p.locator('#scan:enabled').waitFor();
-assert.equal(scans,2);
+assert.equal(scans,beforeScan+1);
 await p.evaluate(()=>poll());
 assert.equal(await sizes.last().inputValue(),'1440');
-const nodes=[{ip:'192.168.1.23',leds:120},{ip:'192.168.1.24',leds:1440}];
+const nodes=[porch,manual];
 await p.locator('#delay').fill('9');
+await p.locator('#colors').uncheck();
 await p.locator('#overrides summary').click();
 await p.locator('#r_power').fill('17');
 await p.locator('#limit').fill('260');
@@ -125,12 +230,19 @@ await p.locator('#save:enabled').waitFor();
 assert.equal(writes[0].presets[4],17);
 assert.equal(writes[0].delay,9);
 assert.equal(writes[0].limit,69);
+assert.equal(writes[0].colors,false);
 assert.deepEqual(writes[0].nodes,nodes);
+assert.match(await p.locator('#mode').textContent(),/Saved/);
 await p.locator('#settings summary').first().click();
+assert.equal(await p.locator('#lineup').isVisible(),true);
+assert.match(await p.locator('#lineup').textContent(),/Porch/);
+assert.match(await p.locator('#lineup').textContent(),/287/);
+assert.match(await p.locator('#lineup').textContent(),/192\.168\.1\.24/);
 await p.locator('#start').click();
 await p.locator('#stop:enabled').waitFor();
 assert.deepEqual(writes.map(x=>x.cmd),['save','start']);
 assert.deepEqual(writes[1].nodes,nodes);
+assert.equal(writes[1].colors,false);
 assert.equal(await found.isDisabled(),true);
 assert.equal(await sizes.first().isDisabled(),true);
 assert.match(await p.locator('#sharing').textContent(),/Sending UDP to 2/);
@@ -138,9 +250,16 @@ g.nodeError='UDP send failed';
 await p.evaluate(()=>poll());
 assert.match(await p.locator('#error').textContent(),/UDP send failed/);
 g.nodeError='';
+await refreshUI();
 assert.equal(await p.locator('#hold').textContent(),'Power play · Preset 17');
 assert.equal(await p.locator('#team').isDisabled(),true);
 await shot('live');
+Object.assign(g,{active:'matchup',held:'matchup',strength:'even',streaming:false,colors:true,log:[['power','Restored',7],['power','Started',155]]});
+await refreshUI();
+assert.match(await p.locator('#hold').textContent(),/Team colors · CGY \/ UTA/);
+await shot('colors');
+Object.assign(g,{active:'power',held:'power',strength:'power',streaming:true,colors:false,log:[['power','Started',23]]});
+await refreshUI();
 await p.setViewportSize({width:1024,height:768});
 await shot('desktop');
 await p.setViewportSize({width:320,height:765});
@@ -151,6 +270,8 @@ await p.locator('#stop:enabled').waitFor();
 assert.equal(writes.length,2);
 assert.equal(await p.locator('#r_power').inputValue(),'17');
 assert.equal(await ips.last().inputValue(),'192.168.1.24');
+assert.equal(await p.locator('#colors').isChecked(),false);
+assert.equal(await p.locator('#colors').isDisabled(),true);
 await p.locator('#refresh').click();
 await p.locator('#refresh:enabled').waitFor();
 assert.deepEqual(writes.pop(),{cmd:'refresh'});
@@ -169,8 +290,7 @@ await p.locator('#test').click();
 await p.locator('#stop:enabled').waitFor();
 assert.equal(await p.locator('#hold').textContent(),'Team goal · Built-in');
 assert.deepEqual(writes.at(-1).nodes,nodes);
-Object.assign(g,{testing:false,active:'',streaming:false});
-await p.locator('#start:enabled').waitFor();
+await finishTest();
 assert.deepEqual(writes.map(x=>x.cmd),['save','start','stop','test']);
 assert.equal(writes.at(-1).event,'goal');
 assert.equal(await p.locator('#team').isEnabled(),true);
@@ -188,12 +308,69 @@ assert.deepEqual(writes.at(-1),{cmd:'refresh',team:'VGK'});
 assert.equal(await p.locator('#delay').inputValue(),'42');
 assert.equal(await p.locator('#team').inputValue(),'VGK');
 assert.equal(await sizes.last().inputValue(),'41');
-await p.locator('#targets button').last().click();
-await p.locator('#targets button').last().click();
+await remove.last().click();
+await remove.last().click();
+await p.locator('#colors').check();
 await p.locator('#start').click();
 await p.locator('#stop:enabled').waitFor();
 assert.deepEqual(writes.at(-1).nodes,[]);
+assert.equal(writes.at(-1).colors,true);
 assert.equal(g.team,'VGK');
+assert.match(await p.locator('#mode').textContent(),/Temporary/);
+Object.assign(g,{active:'matchup',held:'',strength:'even',away:'VGK',streaming:false});
+await refreshUI();
+assert.match(await p.locator('#hold').textContent(),/Team colors/i);
+assert.doesNotMatch(await p.locator('#sharing').textContent(),/Sending/);
+await p.locator('#stop').click();
+await ready();
+await p.reload();
+await ready();
+assert.match(await p.locator('#mode').textContent(),/Temporary/);
+await p.locator('#settings summary').first().click();
+await p.locator('#revert').click();
+await ready();
+assert.deepEqual(writes.at(-1),{cmd:'revert'});
+assert.match(await p.locator('#mode').textContent(),/Saved/);
+assert.equal(await p.locator('#team').inputValue(),'UTA');
+assert.equal(await p.locator('#delay').inputValue(),'9');
+assert.equal(await p.locator('#colors').isChecked(),false);
+assert.equal(await ips.first().inputValue(),porch.ip);
+assert.equal(await sizes.last().inputValue(),String(manual.leds));
+
+// A previously verified receiver going offline should block testing its row.
+const beforeMove=writes.length;
+peers.set(porch.ip,{info:{}});
+await p.locator('#tests summary').click();
+await p.locator('#test').click();
+await waitText('#error','Check receiver addresses');
+await p.locator('#scan:enabled').waitFor();
+await waitText('#targets .hint','Cannot verify');
+assert.equal(writes.length,beforeMove);
+assert.equal(await use.first().isVisible(),false);
+
+// DHCP reassigns the saved IP to a different device. Suppress the command
+// until the user accepts the address of the original controller.
+const moved={...porch,ip:'192.168.1.25'};
+peers.set(porch.ip,receiver({...porch,mac:'777788889999'})); // Same name, wrong hardware.
+peers.set(moved.ip,receiver(moved));
+await p.locator('#start').click();
+await use.first().waitFor();
+assert.equal(writes.length,beforeMove);
+assert.match(await hints.first().textContent(),/192\.168\.1\.25/);
+assert.equal(await ips.first().inputValue(),porch.ip);
+await use.first().click();
+await waitValue('#targets input:not([type])',moved.ip);
+assert.match(await p.locator('#mode').textContent(),/Unsaved/);
+await p.locator('#lineup button').first().click();
+await p.locator('#stop:enabled').waitFor();
+assert.equal(await p.locator('#lineup button').count(),0);
+assert.deepEqual(writes.at(-1),{cmd:'identify',limit:69,nodes:[moved]});
+await finishTest();
+assert.deepEqual(stored.nodes,nodes);
+assert.equal(await ips.first().inputValue(),moved.ip);
+await p.locator('#save').click();
+await p.locator('#save:enabled').waitFor();
+assert.deepEqual(stored.nodes,[moved,manual]);
 assert.deepEqual(errors,[]);
 assert.deepEqual(external,[]);
 console.log('Mocked controller checks passed');
