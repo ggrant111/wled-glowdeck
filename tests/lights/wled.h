@@ -35,7 +35,18 @@ struct Strip {
   uint16_t getTransition() const { return transition; }
   uint8_t getFirstSelectedSegId() const { return 0; }
   uint8_t getBrightness() const { return bri; }
-  uint16_t getLengthTotal() const { return 60; }
+  uint16_t count = 60;
+  uint32_t pixels[60] = {};
+  unsigned triggers = 0, painted = 0;
+  uint16_t getLengthTotal() const { return count; }
+  void trigger() { ++triggers; }
+  bool framePending=false;
+  bool needsUpdate() const { return framePending; }
+  void setPixelColor(unsigned i, uint32_t color) {
+    assert(i < count && i < 60);
+    pixels[i] = color;
+    ++painted;
+  }
   uint32_t getPixelColor(unsigned i) const {
     assert(i<getLengthTotal());
     return 0x00FF0000u | (i<<8);

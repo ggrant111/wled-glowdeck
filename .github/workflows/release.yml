@@ -23,7 +23,9 @@ jobs:
           - gd_s3_supermini_4m
           - gd_c3_4m
           - gd_esp32_4m
+          - gd_esp32_8m
           - gd_s3_4m
+          - gd_s3_8m
           - gd_s3_n8r8
           - gd_s3_n16r8
     env:
@@ -66,12 +68,12 @@ jobs:
         run: |
           set -euo pipefail
           files=(gd_*.factory.bin)
-          test "${#files[@]}" -eq 6
+          test "${#files[@]}" -eq 8
           for file in "${files[@]}"; do
             test -s "$file"
             test -s "${file%.factory.bin}.ota.bin"
           done
-          test "$(find . -type f | wc -l)" -eq 12
+          test "$(find . -type f | wc -l)" -eq 16
           sha256sum *.bin > SHA256SUMS.txt
           sha256sum --check --strict SHA256SUMS.txt
       - uses: actions/upload-artifact@v4

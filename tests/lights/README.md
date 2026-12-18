@@ -9,4 +9,4 @@ g++ -std=c++17 -Wall -Wextra -Werror -Itests/lights \
 /tmp/gd-lights
 ```
 
-The host shim uses WLED's bundled ArduinoJson parser and mocks WLED globals, filesystem reads and hardware. It checks effects, preset validation, snapshots, busy handling and restoration. It cannot verify the physical output, real memory limits, firmware integration or segment rendering.
+The host shim uses WLED's bundled ArduinoJson parser and mocks WLED globals, filesystem reads and hardware. It checks effects, preset validation, snapshots, busy handling and restoration. The matchup tests capture overlay writes to verify the away and home halves, color collisions, brightness limits, realtime input, event overrides and restoration from an initially powered-off strip. Physical LED output, memory limits and WLED's segment rendering still require hardware checks.
