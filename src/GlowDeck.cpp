@@ -3,6 +3,7 @@
 #include "Engine.h"
 #include "Feed.h"
 #include "Lights.h"
+#include "Receivers.h"
 #include "Web.h"
 #include <nvs.h>
 
@@ -11,20 +12,28 @@ namespace gd {
 struct Settings {
   char team[4]="UTA";
   uint8_t delay=20, limit=100, presets[None]={};
-  bool valid() const {
+  Receivers receivers;
+  static bool validTeam(const char* team) {
     static const char teams[]="ANABOSBUFCARCBJCGYCHICOLDALEDMDETFLALAKMINMTLNJDNSHNYINYROTTPHIPITSEASJSSTLTBLTORUTAVANVGKWPGWSH";
-    if(!limit || delay>180 || team[3])return false;
-    for(auto p:presets)if(p>250)return false;
+    if(!team || strlen(team)!=3)return false;
     for(const char* t=teams;*t;t+=3)if(!memcmp(t,team,3))return true;
     return false;
+  }
+  bool valid() const {
+    if(!limit || delay>180 || team[3])return false;
+    for(auto p:presets)if(p>250)return false;
+    return validTeam(team) && receivers.valid();
   }
   bool store(bool write) {
     nvs_handle_t h;
     if(nvs_open("glowdeck",write?NVS_READWRITE:NVS_READONLY,&h)!=ESP_OK)return false;
     size_t n=sizeof(Settings);
-    Settings copy;
+    Settings copy{};
+    // The first beta stored only the team, TV delay, limit and 12 presets.
+    static_assert(offsetof(Settings,receivers)==18,"Keep the original GlowDeck settings prefix");
     bool ok=write ? nvs_set_blob(h,"sports_v2",this,n)==ESP_OK && nvs_commit(h)==ESP_OK
-                  : nvs_get_blob(h,"sports_v2",&copy,&n)==ESP_OK && n==sizeof(Settings) && copy.valid();
+                  : nvs_get_blob(h,"sports_v2",&copy,&n)==ESP_OK &&
+                    (n==sizeof(Settings) || n==offsetof(Settings,receivers)) && copy.valid();
     nvs_close(h);
     if(!write && ok)*this=copy;
     return ok;
@@ -45,7 +54,7 @@ struct Settings {
   }
 };
 
-enum Action : uint8_t { Invalid, Arm, Stop, Test, Save, Refresh, Locked };
+enum Action : uint8_t { Invalid, Arm, Stop, Test, Save, Refresh, Locked, BadNodes };
 struct Command {
   Action type=Invalid;
   Settings options;
@@ -59,7 +68,10 @@ struct Record {
 struct Status {
   Settings cfg;
   Game game;
-  bool armed=false, testing=false, seen=false;
+  bool armed=false, testing=false, seen=false, updating=false;
+  int http=0;
+  bool streaming=false;
+  const char* nodeError="";
   uint32_t updated=0;
   Effect active=None, held=None;
   uint8_t pending=0;
@@ -75,16 +87,20 @@ struct Status {
     static const char* const phases[]={"","FUT","PRE","LIVE","FINAL"};
     static const char* const strengths[]={"","even","power","kill"};
     JsonObject o=root.createNestedObject("glowdeck");
-    o["version"]="2.0";
+    o["version"]="2.0.1";
     // Copy character buffers. This snapshot goes out of scope before WLED sends JSON.
     o["team"]=String(cfg.team);
     o["delay"]=cfg.delay;
     o["limit"]=cfg.limit;
+    cfg.receivers.write(o);
+    o["port"]=udpPort; o["streaming"]=streaming; o["nodeError"]=nodeError;
     JsonArray ids=o.createNestedArray("presets");
     for(auto id:cfg.presets)ids.add(id);
     o["armed"]=armed; o["testing"]=testing;
     o["active"]=nameOf(active); o["held"]=nameOf(held); o["pending"]=pending;
     o["error"]=error; o["feed"]=feed;
+    o["http"]=http; o["updating"]=updating;
+    o["startUTC"]=String(game.startUTC);
     o["age"]=seen?int((now-updated)/1000):-1;
     o["state"]=phases[game.phase];
     o["away"]=String(game.away); o["home"]=String(game.home);
@@ -105,6 +121,7 @@ class Sports final : public Usermod {
   Engine engine;
   Feed network;
   Lights lights;
+  Mirror mirror;
   Status view;
   QueueHandle_t commands=nullptr, published=nullptr;
   uint32_t ticket=0, nextPoll=0, testEnd=0, lastPublish=0;
@@ -116,6 +133,9 @@ class Sports final : public Usermod {
   uint32_t retryAfter=0;
 
   void publish() {
+    view.updating=once || network.busy();
+    view.streaming=mirror.streaming();
+    view.nodeError=mirror.error();
     view.pending=engine.pending();
     view.held=engine.held();
     if(published)xQueueOverwrite(published,&view);
@@ -162,35 +182,47 @@ class Sports final : public Usermod {
       attempted=fx; // don't retry an invalid preset on every animation frame
     }
   }
+  void clearGame() {
+    view.game=Game(); view.seen=false; view.http=0;
+    for(auto& line:view.log)line=Record();
+    detailId=0; failures=0;
+  }
   void command(Command& c,uint32_t now) {
     if(c.type==Stop) {
       ++ticket; // discard any late reply
       view.armed=view.testing=once=false;
-      view.feed="Stopped"; view.error="";
+      view.feed="Stopped"; view.error=""; view.http=0;
       engine.reset();
       release();
       return;
     }
     if(c.type==Refresh) {
-      if(!view.testing && !network.busy()){once=true; nextPoll=now;}
+      if(view.testing || restoring)return;
+      if(!view.armed && c.options.team[0] && strcmp(c.options.team,view.cfg.team)) {
+        ++ticket; // A previous team's result may still be in flight.
+        clearGame();
+        memcpy(view.cfg.team,c.options.team,4);
+      } else if(network.busy())return;
+      if(!view.armed && now-view.updated>120000)detailId=0;
+      once=true; nextPoll=now;
+      view.feed="Updating NHL"; view.http=0;
       return;
     }
     if(view.armed || view.testing || restoring) { view.error="Stop and restore first"; return; }
     if(c.type==Locked){view.error="Unlock WLED settings before saving";return;}
+    if(c.type==BadNodes){view.error="Check node IPs, local subnet and LED counts";return;}
     if(c.type==Invalid){view.error="Invalid sports command or settings";return;}
     if(c.type==Save && !c.options.store(true)) {
       view.error="Could not save to NVS"; return;
     }
-    if(strcmp(c.options.team,view.cfg.team)) {
-      view.game=Game();view.seen=false;
-      for(auto& line:view.log)line=Record();
-    }
+    if(strcmp(c.options.team,view.cfg.team))clearGame();
     ++ticket;
     detailId=0; failures=0;
     once=false;
     view.cfg=c.options;
     view.error="";
     view.feed="Ready";
+    view.http=0;
     attempted=None;
     engine.reset();
     if(c.type==Arm) {
@@ -201,7 +233,10 @@ class Sports final : public Usermod {
       view.testing=true;
       show(c.effect);
       testEnd=millis()+5000;
-    } else view.note(None,"Settings saved");
+    } else {
+      view.note(None,"Settings saved");
+      once=true; nextPoll=now;
+    }
   }
   void failure(const char* msg,uint32_t now) {
     view.feed=msg;
@@ -212,6 +247,7 @@ class Sports final : public Usermod {
   void poll(uint32_t now) {
     Reply r;
     if(network.take(r) && r.ticket==ticket) {
+      view.http=r.status;
       if(r.error) failure(r.error,now);
       else {
         failures=0;
@@ -225,7 +261,7 @@ class Sports final : public Usermod {
           if(phase==Live && !r.game.inter && !r.game.so && engine.strength()!=Even)
             view.game.strength=engine.strength();
         }
-        view.feed=r.game.id?"NHL connected":"No game today";
+        view.feed=r.game.id?"NHL connected":"No game in the next 7 days";
         nextPoll=now+(phase==Live?10000UL:phase==Pregame?30000UL:phase==Future?60000UL:300000UL);
       }
       publish();
@@ -233,8 +269,9 @@ class Sports final : public Usermod {
     if((view.armed || once) && !network.busy() && due(now,nextPoll)) {
       once=false;
       const char* why=network.start(ticket,view.cfg.team,detailId);
-      if(why)failure(why,now);
+      if(why){view.http=0;failure(why,now);}
       else if(!view.seen || !view.armed)view.feed="Updating NHL";
+      publish();
     }
   }
 
@@ -276,6 +313,9 @@ public:
       engine.tick(now,view.cfg.delay);
       show(engine.visible());
     }
+    const bool playing=(view.armed || view.testing) && view.active!=None && !restoring;
+    mirror.loop(view.cfg.receivers,playing,now);
+    if(view.streaming!=mirror.streaming() || view.nodeError!=mirror.error())publish();
     if(now-lastPublish>=200)publish();
   }
   void readFromJsonState(JsonObject& root) override {
@@ -288,9 +328,17 @@ public:
       xQueueOverwrite(commands,&c);
       return;
     }
-    if(!strcmp(op,"refresh"))c.type=Refresh;
+    if(!strcmp(op,"refresh")) {
+      c.options.team[0]=0;
+      if(!obj.containsKey("team"))c.type=Refresh;
+      else if(Settings::validTeam(obj["team"].as<const char*>())) {
+        memcpy(c.options.team,obj["team"].as<const char*>(),4);
+        c.type=Refresh;
+      }
+    }
     else if(c.options.read(obj)) {
-      if(!strcmp(op,"start"))c.type=Arm;
+      if(!c.options.receivers.read(obj))c.type=BadNodes;
+      else if(!strcmp(op,"start"))c.type=Arm;
       else if(!strcmp(op,"save"))c.type=correctPIN?Save:Locked;
       else if(!strcmp(op,"test")) {
         const char* k=obj["event"]|"";

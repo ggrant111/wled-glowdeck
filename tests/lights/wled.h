@@ -34,6 +34,12 @@ struct Strip {
   void setTransition(uint16_t ms) { transition = ms; }
   uint16_t getTransition() const { return transition; }
   uint8_t getFirstSelectedSegId() const { return 0; }
+  uint8_t getBrightness() const { return bri; }
+  uint16_t getLengthTotal() const { return 60; }
+  uint32_t getPixelColor(unsigned i) const {
+    assert(i<getLengthTotal());
+    return 0x00FF0000u | (i<<8);
+  }
 } strip;
 
 DynamicJsonDocument doc(24000);
