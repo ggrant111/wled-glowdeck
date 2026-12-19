@@ -1,0 +1,59 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>GlowDeck · Interface manager</title>
+<style>
+*{box-sizing:border-box}body{background:#09121f;color:#eff5ff;font:16px/1.5 system-ui;margin:0 auto;padding:32px 18px;max-width:490px;color-scheme:dark}
+b{font:italic 900 19px Arial}span,a{color:#bbf763}h1{font-size:26px;margin:26px 0 4px}p,small{color:#afc1d6}
+section{margin:20px 0;padding:18px;background:#13263a;border-radius:18px;border:1px solid #27435b}
+input,button{font:inherit;width:100%;margin:8px 0}button,a{font-weight:650}button,input::file-selector-button{border:0;border-radius:10px;padding:13px;background:#bbf763;color:#12210c}
+input::file-selector-button,#back{background:#29445e;color:white}button:disabled{opacity:.48}nav{display:flex;gap:18px;flex-wrap:wrap}output{display:block;overflow-wrap:anywhere}a{padding:9px 0}
+</style>
+<b>/// GLOW<span>DECK</span></b>
+<h1>Interface manager</h1><small id="info">Reading controller…</small>
+<section>
+<label for="file">Choose the matching .gdu file</label>
+<input type="file" id="file" disabled>
+<button id="install" disabled>Install interface</button>
+<button id="back" hidden>Restore previous interface</button>
+<output id="msg" aria-live="polite"></output>
+</section>
+<nav><a id="open" hidden href="/?sliders">Open GlowDeck</a><a href="/settings">Settings</a><a href="/update">Firmware</a></nav>
+<p>Use only packages from a trusted GlowDeck build. Install .bin files under Firmware. If settings are locked, unlock them first.</p>
+<script>
+const $=id=>document.getElementById(id), file=$('file'),btn=$('install'),back=$('back'),msg=$('msg');
+let statusData,busy=false;
+async function refresh(){
+ const res=await fetch('/gd/status',{cache:'no-store'});
+ if(!res.ok)throw Error('Could not read controller.');
+ const s=await res.json().catch(()=>null);
+ if(!s||typeof s.board!=='string'||!Number.isFinite(s.room))throw Error('Invalid controller status. Check the firmware and reload.');
+ statusData=s;
+ file.disabled=busy;
+ $('info').textContent=s.board+' · '+(s.version?'UI '+s.version:'No valid UI')+' · '+Math.floor(s.room/1024)+' KiB available for updates';
+ back.hidden=!s.previous;back.textContent='Restore previous UI '+s.previous;
+ $('open').hidden=!s.version;
+ if(!s.version)msg.textContent='Install the UI package included with your firmware.';
+}
+file.onchange=async()=>{
+ btn.disabled=true;
+ const f=file.files[0];if(!f||!statusData)return;
+ const data=new Uint8Array(await f.slice(0,64).arrayBuffer());
+ const str=(a,b)=>new TextDecoder().decode(data.slice(a,b)).split('\0')[0];
+ if(str(0,8)!=='GDU2501!'||str(8,32)!==statusData.board){msg.textContent='Select a compatible GlowDeck package for this board.';return}
+ if(f.size>Math.min(statusData.room,163840)){msg.textContent='Insufficient storage for this update.';return}
+ msg.textContent='Ready to install '+str(32,56)+' · '+f.size+' bytes';btn.disabled=busy;
+};
+async function send(action,body){
+ if(busy)return;
+ busy=btn.disabled=file.disabled=back.disabled=true;
+ msg.textContent='Checking interface…';
+ try{
+ const res=await fetch('/gd/'+action,{method:'POST',headers:{'X-GlowDeck':'1','Content-Type':'application/octet-stream'},body});
+ const result=await res.text();
+ await refresh();msg.textContent=result;
+ }catch(e){msg.textContent='Connection interrupted. Reload this page to check the active UI.'}
+ finally{busy=file.disabled=back.disabled=false;file.value=''}
+}
+btn.onclick=()=>send('install',file.files[0]);
+back.onclick=()=>send('rollback');
+refresh().catch(e=>{$('info').textContent='Controller status unavailable';msg.textContent=e.message});
+</script></html>

@@ -4,7 +4,9 @@
 #include "Feed.h"
 #include "Lights.h"
 #include "Native.h"
+#ifndef GD_FILESYSTEM_UI
 #include "Web.h"
+#endif
 #include <nvs.h>
 
 namespace gd {
@@ -98,7 +100,7 @@ struct Status {
     static const char* const phases[]={"","FUT","PRE","LIVE","FINAL"};
     static const char* const strengths[]={"","even","power","kill"};
     JsonObject o=root.createNestedObject("glowdeck");
-    o["version"]="2.4.0";
+    o["version"]="2.5.0";
     o["colors"]=bool(cfg.colors);
     o["temporary"]=temporary;
     o["identifying"]=String(identifying);
@@ -331,12 +333,14 @@ public:
     view.cfg=saved;
     if(!commands)view.error="Could not allocate command queue";
     publish();
+#ifndef GD_FILESYSTEM_UI
     server.on("/sports",HTTP_GET,[](AsyncWebServerRequest* req){
       auto* res=req->beginResponse_P(200,"text/html; charset=utf-8",glowdeckPage,sizeof(glowdeckPage));
       res->addHeader("Content-Encoding","gzip");
       res->addHeader("Cache-Control","no-cache");
       req->send(res);
     });
+#endif
   }
   void loop() override {
     if(!commands || !published)return;

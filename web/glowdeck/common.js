@@ -21,7 +21,7 @@ var loc = false, locip, locproto = "http:";
 		d.head.appendChild(css);
 		var b = cE('div');
 		b.id = 'devBanner';
-		b.textContent = 'GlowDeck Sports 2.4.0 · WLED preview';
+		b.textContent = 'GlowDeck Sports 2.5.0 · WLED preview';
 		d.body.insertBefore(b, d.body.firstChild);
 	}
 	if (d.readyState === 'loading') d.addEventListener('DOMContentLoaded', add);

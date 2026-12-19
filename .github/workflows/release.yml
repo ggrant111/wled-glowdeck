@@ -52,6 +52,7 @@ jobs:
           path: |
             dist/${{ matrix.board }}.factory.bin
             dist/${{ matrix.board }}.ota.bin
+            dist/${{ matrix.board }}.gdu
 
   bundle:
     name: Check the full set and generate SHA-256 checksums
@@ -72,9 +73,10 @@ jobs:
           for file in "${files[@]}"; do
             test -s "$file"
             test -s "${file%.factory.bin}.ota.bin"
+            test -s "${file%.factory.bin}.gdu"
           done
-          test "$(find . -type f | wc -l)" -eq 16
-          sha256sum *.bin > SHA256SUMS.txt
+          test "$(find . -type f | wc -l)" -eq 24
+          sha256sum *.bin *.gdu > SHA256SUMS.txt
           sha256sum --check --strict SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
         with:
@@ -106,4 +108,4 @@ jobs:
           set -euo pipefail
           sha256sum --check --strict SHA256SUMS.txt
           gh api "repos/$GH_REPO/releases/$RELEASE_ID" | jq -e --arg tag "$TAG" '.tag_name == $tag and .draft == false'
-          gh release upload -- "$TAG" *.bin SHA256SUMS.txt
+          gh release upload -- "$TAG" *.bin *.gdu SHA256SUMS.txt

@@ -1,4 +1,5 @@
 """Build GlowDeck in its own pinned WLED checkout. Never uploads to a device."""
+from ui_package import prepare
 import argparse, re, shutil, subprocess, sys
 from verify import verify, ROOT, compact_page
 
@@ -34,6 +35,8 @@ dest.mkdir(exist_ok=True)
 shutil.copytree(ROOT/'src',dest/'src',dirs_exist_ok=True)
 shutil.copy2(ROOT/'library.json',dest)
 shutil.copy2(ROOT/'platformio_override.ini',checkout)
+module=dest/'src/GlowDeck.cpp'
+module.write_text('#define GD_FILESYSTEM_UI 1\n'+module.read_text())
 # Keep supporting assets from the pinned WLED checkout.
 for name in ('index.htm', 'index.css', 'index.js', 'common.js'):
     shutil.copyfile(ROOT / 'web' / 'glowdeck' / name, checkout / 'wled00' / 'data' / name)
@@ -49,17 +52,14 @@ if args.profile == 'gd_c3_4m':
     ui.write_text(js)
 run('npm', 'ci')
 run('node', str(ROOT/'tests/preview.cjs'),cwd=ROOT)
-if args.profile == 'gd_c3_4m':
-    # Pack the disposable flash copy only. Keep the source and manual build intact.
-    header = dest/'src/Web.h'
-    prefix = header.read_text().split('{', 1)[0]
-    header.write_text(prefix + '{' + ','.join(map(str,compact_page(checkout))) + '};\n')
-run('npm', 'run', 'build')
+run('npm', 'run', 'build', '--', '--force')
+prepare(checkout,args.profile,compact_page(checkout))
 run('pio','run','-e',args.profile,'-j',str(args.jobs))
 print('Final OTA bytes:', (checkout / '.pio' / 'build' / args.profile / 'firmware.bin').stat().st_size, flush=True)
 app, factory = verify(checkout, args.profile)
 out = ROOT / 'dist'
 out.mkdir(exist_ok=True)
+shutil.copy2(checkout/'glowdeck.gdu',out/(args.profile+'.gdu'))
 for kind, data in [('ota', app), ('factory', factory)]:
     artifact = out / (args.profile + '.' + kind + '.bin')
     artifact.write_bytes(data)
