@@ -1,6 +1,6 @@
-# GlowDeck Sports 2.5.0 for WLED
+# GlowDeck Sports 2.6.0 for WLED
 
-The ESP32 follows one NHL team, shows both clubs' colors on the primary strip and can trigger native effects on up to four other WLED controllers. Open **/sports** on the primary to set up the lights. Once **Monitoring** appears, you can close the browser or lock your phone. Keep the primary powered and connected to the internet.
+The ESP32 follows one team in the NHL, NBA, MLB, NFL, college football (FBS) or men's college basketball (Division I), shows both clubs' colors on the primary strip and can trigger native effects on up to four other WLED controllers. Open **/sports** on the primary to set up the lights. Once **Monitoring** appears, you can close the browser or lock your phone. Keep the primary powered and connected to the internet.
 
 This is a **preview build** based on [WLED 17.0.0-devV5 at c9fca5cb](https://github.com/wled/WLED/tree/c9fca5cb4be5200188babacb08d675ba0ff18340). It is a native firmware extension. Uploading an HTML file to WLED's file manager cannot install it. Host simulations and image verification do not prove operation on a physical controller. Test on a spare device first.
 
@@ -41,7 +41,7 @@ At **/gd**, Install stays disabled until you choose a file. The page then shows 
 
 ## Editing the interface
  
-Power sits in the GlowDeck header at every screen size. The ☰ menu holds Timer, Sync, Live preview, Info, Nodes and Settings, with switches showing which are on, plus the Files, Palettes and UI Update tools and the Light theme switch. UI Update opens /gd to install a new .gdu. The header shows Reconnecting… when the controller stops answering. Simplified mode keeps its original layout.
+Power sits in the GlowDeck header at every screen size. The ☰ menu holds Timer, Sync, Live preview, Info, Nodes and Settings, with switches showing which are on, plus the Files, Palettes and UI Update tools and the Light theme switch. UI Update opens /gd to install a new .gdu. The button at the end of the brightness row turns the live preview strip on and off. The header shows Reconnecting… when the controller stops answering. Simplified mode keeps its original layout.
 
 Screens 1024 px and wider use the wide layout: Colors, Effects, Segments and Presets side by side, with brightness in the header and a Lights / Sports switch next to the logo. Sports opens in the same page. Turn off Wide layout in the menu to use tabs instead.
 
@@ -51,7 +51,7 @@ Tapping an effect docks its speed and intensity controls at the bottom of the ef
 
 On the Colors tab, each color slot is named under its swatch (Main, Background, Accent, or the effect's own names), and the sliders under the wheel are labeled. The brightness slider shows a percentage.
 
-Search by name or filter by category in Effects. Tap a tile to apply its effect and adjust available controls. The dots simulate supported effect IDs at sample settings with synthetic audio for reactive effects. Copy Segment depends on the source segment. Tiles without a simulation show the name only. The controller renders the actual effect when selected. Favorites and the ten latest choices are stored in this browser for this controller. Simplified mode keeps its original selector.
+Search by name or filter by category in Effects. Tap a tile to apply its effect and adjust available controls. The dots simulate supported effect IDs at sample settings with synthetic audio for reactive effects. They use your selected colors: Color 1 for the effect and Color 2 for the background where the effect uses it. With a palette selected, effects that use palettes draw from it. Rainbow-style effects keep their hues until a palette is chosen. Copy Segment depends on the source segment. Tiles without a simulation show the name only. The controller renders the actual effect when selected. Favorites and the ten latest choices are stored in this browser for this controller. Simplified mode keeps its original selector.
 
 Segments shows the whole strip as colored sections. Drag a white boundary to resize the segments on both sides, or select a boundary and use the arrow keys (Shift moves 10). Tap a section or card to select that segment for Colors and Effects. Zoom in for long installations. The arrows show each segment's direction. Hatched gray marks unassigned LEDs and orange stripes mark overlaps. The warnings list gaps, overlaps, segments past the last LED and the controller's segment limit. Overlaps are allowed.
 
@@ -126,14 +126,14 @@ Only if the chip, memory configuration, bootloader and installed partition layou
 
 ## 3. Start game lights
 
-1. In WLED, open **Config → Time & Macros**, enable **Get time from NTP server** and save. Give the device time to sync. It needs DNS, a working clock and outbound HTTPS to `api-web.nhle.com`.
+1. In WLED, open **Config → Time & Macros**, enable **Get time from NTP server** and save. Give the device time to sync. It needs DNS, a working clock and outbound HTTPS to `api-web.nhle.com` (NHL) or `site.api.espn.com` (all other leagues).
 2. Set the normal lighting you want to return to. Stop any older browser-based GlowDeck monitor, playlist, realtime input or nightlight. Unfreeze segments and select the ones to animate.
-3. Open **http://<controller-IP>/sports** in a phone or desktop browser on the same network. Bookmark this address. Select one of 32 teams. The initial selection is Utah. Opening the page or changing teams previews the schedule without starting the lights. Pregame and upcoming times use your browser’s time zone.
+3. Open **http://<controller-IP>/sports** in a phone or desktop browser on the same network. Bookmark this address. Pick a league next to the team name, then a team. The initial selection is Utah in the NHL. Opening the page or changing teams previews the schedule without starting the lights. Pregame and upcoming times use your browser’s time zone.
 4. In **Settings**, set the TV delay from 0 to 180 seconds. The default is 20 seconds in addition to feed and polling delays. The built-in brightness limit ranges from 1 to 255 and starts at 100. Preset ID 0 uses a built-in effect. IDs 1–250 use saved WLED scenes with their own brightness on the primary. Receivers always run the built-in recipe for that event.
-5. Leave **Team colors** on to show the away club on the first half of the primary strip and the home club on the second during live play. A 48-LED strip shows 24 of each. The split follows TV delay and uses the lower of 60 or your brightness limit. Events take priority. Receivers keep their own lighting between events. Turn this option off to restore the primary's original scene between events.
+5. Leave **Team colors** on to show the away club on the first half of the primary strip and the home club on the second during live play. A 48-LED strip shows 24 of each. The split follows TV delay and uses the lower of 60 or your brightness limit. Events take priority. Receivers keep their own lighting between events. Turn this option off to restore the primary's original scene between events. To split the other WLED lights the same way, turn on **Team colors on other lights** under Game lights. Each receiver shows the away color on the first half and the home color on the second of every segment, using WLED's Percent effect. It works with the primary's option on or off, and you can switch it while monitoring. The change is temporary until you save.
 6. Check the receiver list and status under **Game lights**. **Unsaved** means there are edits on this page. **Temporary** means the ESP32 is using settings that differ from its last save. Start and group Test apply the current edits temporarily. **Save to controller** keeps them across restarts. Unlock WLED settings first if a PIN is configured. **Revert** reloads the last saved settings or the defaults.
 7. Use **Test lights** to preview a five-second effect and verify restoration. **The test ends after five seconds even for power plays.** A live power play follows game state.
-8. Press **Start game lights**. Wait for the NHL status, then close the page. **Stop & restore** cancels queued events and restores the captured lighting. Stop before editing settings. Monitoring starts disarmed after every reboot. It remains armed after a final until stopped or rebooted.
+8. Press **Start game lights**. Wait for the feed status, then close the page. **Stop & restore** cancels queued events and restores the captured lighting. Stop before editing settings. Monitoring starts disarmed after every reboot. It remains armed after a final until stopped or rebooted.
 
 ## 4. Include other WLED lights
 
@@ -164,6 +164,26 @@ GlowDeck supports up to 12 active segments per receiver and requires a valid WLE
 - If confirmation of an advantage is missing for roughly two minutes, the effect ends and the normal live scene can resume. If game updates stop entirely for roughly two minutes, the controller schedules a return to the original scene. Both follow the selected TV delay. Stop bypasses the delay. A power cut or reset loses the RAM snapshot.
 - There are 12 event choices in order. Pregame, puck drop, team goal, opponent goal, power play, penalty kill, intermission, period start, overtime, shootout, win and loss. Use ordinary scene presets. Playlists, macros, realtime streams and frozen pixel data cannot be reliably restored. Other automations or manual changes can interfere.
 
+### Other leagues
+
+Leagues other than the NHL use ESPN's public scoreboard. The controller reads the day's scoreboard for the league, then polls only the followed game. College teams are looked up by conference first to keep replies small. ESPN publishes no official API terms or guarantees, so a change on its side can stop updates until a firmware update.
+
+The 12 event slots keep their order, presets and recipes. Their names and triggers change with the sport:
+
+| Slot | Basketball | Football | Baseball |
+| --- | --- | --- | --- |
+| Puck drop | Tip-off | Kickoff | First pitch |
+| Team goal | Your team goes on an 8–0 run | Touchdown | Your team scores |
+| Opponent goal | Opponent goes on an 8–0 run | Opponent scores | Opponent scores |
+| Power play | Crunch time: final 2 minutes, within 5 points | Your red zone drive | Your runners in scoring position |
+| Penalty kill | Not used | Opponent red zone drive | Opponent runners in scoring position |
+| Intermission | Halftime and breaks | Halftime and breaks | Between innings |
+| Period start | Quarter or half start | Quarter start | New inning |
+| Overtime | Overtime | Overtime | Extra innings |
+| Shootout | Your team takes the lead | Your field goal | Your team takes the lead |
+
+Pregame, win and loss work as in hockey. Team colors come from ESPN. The page's team lists are refreshed with `python3 tools/espn_teams.py`.
+
 ## Troubleshooting and testing
 
 | Symptom | Check |
@@ -172,7 +192,7 @@ GlowDeck supports up to 12 active segments per receiver and requires a valid WLE
 | /sports returns 404 | Confirm the firmware includes GlowDeck. Look for `glowdeck` in /json/info. |
 | Waiting for NTP | Check WLED time settings, DNS and network access to the NTP server. |
 | Lights flash orange and NTP is unchecked after Save | Compare `uptime` in `/json/info` before and after Save. A drop indicates a reboot. On beta.1, try a trusted NTP server's numeric IPv4 address in the field below the checkbox to bypass the hostname lookup. Enable NTP, save and check again. Builds from this branch include the DNS fix. |
-| NHL connection error | Check internet access and time, then the NHL service. Certificate validation uses the SDK's trusted roots. Feed changes may require a firmware update. |
+| NHL or ESPN connection error | Check internet access and time, then the service status. Certificate validation uses the SDK's trusted roots. Feed changes may require a firmware update. |
 | Low heap or intermittent TLS errors | Check `freeheap` in /json/info. Reduce segments and LED load, stop concurrent clients and retry. TLS consumes internal memory even when PSRAM is available. |
 | Preset unavailable | Try 0, then re-save a plain scene. Check the preset exists on this controller. |
 | Receiver unavailable or skipped | Check the IP shown in Game lights. Open `/json/si` on that receiver, confirm it is the right device, stop conflicting effects, then Detect, Test and Save. |

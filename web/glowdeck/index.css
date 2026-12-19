@@ -1935,6 +1935,10 @@ dialog.gsSheet .btn.pick{width:100%;margin:0}
 #connind[data-s=r]::after{content:"Reconnecting…"}
 /* brightness percentage */
 #briwrap .slider{display:flex;align-items:center;justify-content:center}
+/* live preview on/off next to brightness */
+#gdLvTgl{flex:none;display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;margin-left:6px;padding:0;border:1px solid var(--c-4);border-radius:50%;background:none;color:var(--c-d);cursor:pointer}
+#gdLvTgl i{font-size:18px;margin:0}
+#gdLvTgl[aria-pressed=true]{background:#bbf763;border-color:#bbf763;color:#0b0f16}
 #gdBriPct{flex:none;min-width:3.2em;margin-left:6px;font:600 13px system-ui,sans-serif;color:var(--c-b);font-variant-numeric:tabular-nums;text-align:right}
 /* phone header power: 44px tap area around a 34px circle */
 .gdNavOn #devBanner #buttonPower{width:44px;height:44px;margin:-2px -6px -2px 0;background:radial-gradient(circle,#1b2432 16.5px,transparent 17px)!important}
