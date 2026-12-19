@@ -1,7 +1,7 @@
 name: GlowDeck firmware
 on:
   push:
-    branches: [feature/effects-2.4]
+    branches: [feature/filesystem-2.5]
   workflow_dispatch:
     inputs:
       profile:
@@ -39,5 +39,5 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: GlowDeck-${{ inputs.profile || 'gd_c3_4m' }}
-          path: dist/*.bin
+          path: dist/
           if-no-files-found: error

@@ -69,11 +69,12 @@ def verify(wled, target):
     page = bytes(map(int, re.findall(r'\d+', data)))
     if gzip.decompress(page) != (ROOT / 'web/sports.htm').read_bytes():
         raise ValueError('Stale sports header')
-    if target == 'gd_c3_4m' and page not in app:
-        page = compact_page(wled)
-    if (page not in app
-            or b'/sports\0' not in app or b'https://api-web.nhle.com' not in app):
-        raise ValueError('Wrong or missing GlowDeck code or dashboard')
+    from ui_package import unpack,recovery
+    main,sport=unpack((wled/'glowdeck.gdu').read_bytes(),target)
+    if sport!=compact_page(wled) or any(x in app for x in (page,sport,main)):
+        raise ValueError('Incorrect bundle or UI still in application')
+    if any(x not in app for x in (recovery(),b'/gd/install',b'/sports',b'https://api-web.nhle.com')):
+        raise ValueError('Missing recovery, routes or game engine')
     print(f'{target}  {len(app):,} bytes of {size:,}, {size-len(app):,} spare')
     print(hashlib.sha256(app).hexdigest(), target+'.ota.bin')
     print(hashlib.sha256(factory).hexdigest(), target+'.factory.bin')
