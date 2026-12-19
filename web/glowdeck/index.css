@@ -1722,6 +1722,8 @@ dialog.sheet[open] { animation: sheetin .22s ease-out; }
 dialog.sheet .staytop { top: 62px; background: var(--c-1); padding-bottom: 4px; }
 dialog.sheet .fnd { max-width: none; }
 dialog.sheet .lstI, dialog.sheet .lstI.selected, dialog.sheet .lstI.sticky { position: relative; top: auto !important; bottom: auto !important; box-shadow: none; }
+dialog.sheet .lstI { isolation: isolate; }
+dialog.sheet .lstIname { -webkit-filter: none; filter: none; }
 @media (min-width: 640px) { dialog.sheet { margin: auto; border-radius: 18px; } }
 @media (prefers-reduced-motion: reduce) { dialog.sheet[open] { animation: none; } }
 body{font-family:system-ui,sans-serif}
