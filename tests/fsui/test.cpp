@@ -141,13 +141,41 @@ int main(int argc,char** argv){
   b=a;
   b[32]='7';
   seal();
+  auto banks=[&](){return int(files.count(bank(0))+files.count(bank(1)));};
   upload(b,200);
-  assert(current(h)==1 && h.version[0]=='7');
-  server.routes.at("/gd/rollback")(&q);
-  assert(q.code==200 && current(h)==0);
-  files[bank(0)].back()^=1;
-  assert(current(h)==1);
+  // Only the new interface is kept.
+  assert(current(h)==1 && h.version[0]=='7' && banks()==1 && !files.count(bank(0)));
+  assert(!server.routes.count("/gd/rollback"));
+  server.get("/gd/status",&q);
+  assert(q.payload.find("previous")==String::npos && q.payload.find(R"("version":"7)")!=String::npos);
   upload(a,200);
-  assert(current(h)==0 && files["/presets.json"]==Bytes(4000,42));
+  assert(current(h)==0 && banks()==1 && files[bank(0)]==a && files["/presets.json"]==Bytes(4000,42));
+  // A failed install keeps the working interface.
+  upload(Bytes(a.begin(),a.end()-1),422);
+  assert(current(h)==0 && banks()==1);
+
+  // Older firmware kept the previous interface. Boot removes it and a corrupt one.
+  files[bank(1)]=b;
+  routes();
+  assert(current(h)==0 && banks()==1);
+  files[bank(1)]=b;
+  files[bank(0)].back()^=1;
+  routes();
+  assert(current(h)==1 && banks()==1);
+  files[bank(1)].back()^=1;
+  routes();
+  assert(current(h)==-1 && banks()==0 && !files.count(marker));
+  upload(a,200);
+  assert(current(h)==0 && banks()==1);
+
+  // 256 KiB filesystem with two legacy packages: the upload prunes the old one first.
+  files[bank(1)]=b;
+  WLED_FS.capacity=WLED_FS.usedBytes()+49152+a.size()-1;
+  upload(b,200);
+  assert(current(h)==1 && banks()==1 && files[bank(1)]==b);
+  // Without the legacy package there would only be room for one more, as on real 4 MB boards.
+  WLED_FS.capacity=WLED_FS.usedBytes()+49152+a.size();
+  upload(a,200);
+  assert(current(h)==0 && banks()==1);
   puts("Filesystem UI checks passed");
 }

@@ -1885,7 +1885,7 @@ dialog.gsSheet .btn.pick{width:100%;margin:0}
 .gdNavL{margin:10px 20px 0;font:600 12px system-ui;letter-spacing:.06em;text-transform:uppercase;color:var(--c-8)}
 #gdNavTools>div{position:relative;display:flex;align-items:center;gap:14px;min-height:48px;padding:0 12px;border-radius:12px}
 #gdNavTools .btn{width:26px;height:26px;min-width:0;margin:0;padding:0;border:0;background:none;position:static;box-shadow:none}
-#gdNavTools .btn:after{content:"";position:absolute;inset:0}
+#gdNavTools>div{cursor:pointer}
 #gdNavTools .btn-icon{font-size:22px;color:var(--c-e)}
 #gdNavTools .iconlabel{font:500 15px system-ui;color:var(--c-e)}
 @media (prefers-reduced-motion:reduce){#gdNav[open]{animation:none}}
@@ -1894,3 +1894,14 @@ dialog.gsSheet .btn.pick{width:100%;margin:0}
 #gdNavTools .iconlabel{margin:0}
 .gdUpd{display:block;margin:auto;color:var(--c-f)}
 #gdNavTools .gdUpd{width:22px;height:22px;color:var(--c-e)}
+
+/* AI: GlowDeck wide top bar: buttons and brightness share one row */
+@media(min-width:1024px){
+ #top .tab.top{display:flex;flex-wrap:wrap;align-items:center;gap:0 24px;padding:0 20px}
+ #top .btnwrap{flex:1 1 auto;justify-content:flex-start}
+ #top #briwrap{float:none;margin:0;min-width:0;width:300px;flex:none;display:flex;align-items:center}
+ #top #briwrap .hd{display:none!important}
+ #top #briwrap .slider{width:100%}
+ #top #liveview{flex:0 0 calc(100% + 40px);margin:0 -20px}
+}
+@media(min-width:1024px){#gdPanel iframe{top:var(--th);height:calc(100% - var(--th) - var(--bh))}}

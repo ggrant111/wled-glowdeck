@@ -1,5 +1,7 @@
 // GlowDeck UI ABI 1: 64-byte header, two gzip streams and a SHA-256 trailer.
 // All filesystem operations are serialized by the AsyncTCP server callbacks.
+// One interface is kept. Uploads alternate between two file names so the active package
+// stays usable until its replacement is verified, then the replaced file is deleted.
 #pragma once
 #include <mbedtls/md.h>
 #include "gd_recovery.h"
@@ -62,6 +64,15 @@ bool selectBank(int n){
   f.close();
   return WLED_FS.rename(temp,marker);
 }
+// Delete every package except the active one, including leftovers from older firmware that
+// kept a previous interface for rollback, from an interrupted install or from corruption.
+void prune(){
+  Header h{};
+  int n=current(h);
+  for(int i=0;i<2;i++)
+    if(i!=n && WLED_FS.exists(bank(i)))WLED_FS.remove(bank(i));
+  if(n<0 && WLED_FS.exists(marker))WLED_FS.remove(marker);
+}
 void recovery(Request* q){
   auto res=q->beginResponse_P(200,"text/html; charset=utf-8",gdRecovery,sizeof(gdRecovery));
   res->addHeader("Cache-Control","no-store");
@@ -109,7 +120,9 @@ void finish(Request* q){
 }
 void receive(Request* q,uint8_t* data,size_t len,size_t index,size_t total){
   if(!index){
-    if(writer || !allowed(q) || total<96 || total>maxSize || total>room())return;
+    if(writer || !allowed(q) || total<96 || total>maxSize)return;
+    prune();
+    if(total>room())return;
     writer=q;
     q->onDisconnect([q](){finish(q);});
     q->_tempFile=WLED_FS.open(staging,"w");
@@ -131,6 +144,7 @@ void install(Request* q){
     int dst=current(h)==0?1:0;
     ok=WLED_FS.rename(staging,bank(dst)) && readBank(dst,h) && selectBank(dst);
   }
+  prune();
   finish(q);
   q->send(ok?200:422,"text/plain",ok?"Interface installed.":"Check package, board and free space.");
 }
@@ -138,24 +152,17 @@ void routes(){
   // Reclaim partial uploads after a reset, before the first free-space check.
   if(WLED_FS.exists(staging))WLED_FS.remove(staging);
   if(WLED_FS.exists(temp))WLED_FS.remove(temp);
+  prune();
   server.on("/sports",HTTP_GET,[](Request* q){page(q,true);});
   server.on("/gd/status",HTTP_GET,[](Request* q){
-    Header h{},prev{};
+    Header h{};
     int n=current(h);
-    bool other=n>=0 && readBank(1-n,prev);
-    char out[240];
-    snprintf(out,sizeof(out),"{\"board\":\"%s\",\"version\":\"%s\",\"previous\":\"%s\",\"room\":%u}",
-      GD_BOARD,n<0?"":h.version,other?prev.version:"",unsigned(room()));
+    char out[160];
+    snprintf(out,sizeof(out),"{\"board\":\"%s\",\"version\":\"%s\",\"room\":%u}",
+      GD_BOARD,n<0?"":h.version,unsigned(room()));
     q->send(200,"application/json",out);
   });
   server.on("/gd/install",HTTP_POST,install,nullptr,receive);
-  server.on("/gd/rollback",HTTP_POST,[](Request* q){
-    if(!allowed(q)){q->send(403,"text/plain","Unlock WLED settings on your local network.");return;}
-    Header h{};
-    int n=current(h);
-    bool ok=!writer && n>=0 && readBank(1-n,h) && selectBank(1-n);
-    q->send(ok?200:409,"text/plain",ok?"Interface restored.":"No valid previous interface or upload busy.");
-  });
   // ESPAsyncWebServer matches subpaths too. Keep this after /gd/status.
   server.on("/gd",HTTP_GET,recovery);
 }

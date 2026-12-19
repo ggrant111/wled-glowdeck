@@ -353,7 +353,8 @@ function openTab(tabI, force = false)
             frame.title = 'GlowDeck Sports';
             frame.src = getURL('/sports');
             panel.appendChild(frame);
-            gId('top').inert = _C.inert = true;
+            _C.inert = true;
+            gId('top').inert = gdNavMq.matches; // wide screens keep the top bar above Sports
         }
         updateTablinks(4);
         window.location.hash = 'Sports';
@@ -4693,6 +4694,8 @@ function gdNavInit(){
 	dlg.innerHTML='<div class="gdNavH"><b>GLOW<span>DECK</span></b><button type="button" class="gdNavX" aria-label="Close menu">✕</button></div><div id="gdNavList"></div><p class="gdNavL">Tools</p><div id="gdNavTools"></div>';
 	d.body.append(dlg);
 	menu.onclick=()=>dlg.showModal();
+	// a tap anywhere on a tool row, including its label, opens that tool
+	gId('gdNavTools').addEventListener('click',e=>{let r=e.target.closest('#gdNavTools>div');if(r&&!e.target.closest('button'))r.querySelector('button').click()});
 	dlg.addEventListener('click',e=>{
 		if(e.target===dlg||e.target.closest('.gdNavX'))return dlg.close();
 		let b=e.target.closest('button');
@@ -4703,6 +4706,7 @@ function gdNavInit(){
 	gdNavPlace();
 }
 function gdNavPlace(){
+ gId('top').inert=!!gId('gdPanel').firstChild&&gdNavMq.matches;
 	if(!gdNav)return;
 	let n=gdNav,on=gdNavMq.matches&&!simplifiedUI;
 	if(on===n.on)return;

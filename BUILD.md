@@ -41,7 +41,7 @@ g++ -std=c++17 -Itests/fsui -I.build/WLED/wled00 tests/fsui/test.cpp -lcrypto -o
 
 With Playwright and Chromium installed, run `node tests/recovery.cjs .build/WLED/glowdeck.gdu` to check the mobile installer against a simulated controller.
 
-The test uses in-memory storage. On a spare board, verify first install, interrupted upload, restart, rollback and continued preset access before deploying broadly.
+The test uses in-memory storage. On a spare board, verify first install, a second install that removes the replaced package, interrupted upload, restart and continued preset access before deploying broadly.
 
 ## Existing WLED checkout or complete source bundle
 
