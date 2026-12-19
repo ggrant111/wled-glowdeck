@@ -1885,7 +1885,7 @@ dialog.gsSheet .btn.pick{width:100%;margin:0}
 .gdNavL{margin:10px 20px 0;font:600 12px system-ui;letter-spacing:.06em;text-transform:uppercase;color:var(--c-8)}
 #gdNavTools>div{position:relative;display:flex;align-items:center;gap:14px;min-height:48px;padding:0 12px;border-radius:12px}
 #gdNavTools .btn{width:26px;height:26px;min-width:0;margin:0;padding:0;border:0;background:none;position:static;box-shadow:none}
-#gdNavTools .btn:after{content:"";position:absolute;inset:0}
+#gdNavTools>div{cursor:pointer}
 #gdNavTools .btn-icon{font-size:22px;color:var(--c-e)}
 #gdNavTools .iconlabel{font:500 15px system-ui;color:var(--c-e)}
 @media (prefers-reduced-motion:reduce){#gdNav[open]{animation:none}}

@@ -4693,6 +4693,8 @@ function gdNavInit(){
 	dlg.innerHTML='<div class="gdNavH"><b>GLOW<span>DECK</span></b><button type="button" class="gdNavX" aria-label="Close menu">✕</button></div><div id="gdNavList"></div><p class="gdNavL">Tools</p><div id="gdNavTools"></div>';
 	d.body.append(dlg);
 	menu.onclick=()=>dlg.showModal();
+	// a tap anywhere on a tool row, including its label, opens that tool
+	gId('gdNavTools').addEventListener('click',e=>{let r=e.target.closest('#gdNavTools>div');if(r&&!e.target.closest('button'))r.querySelector('button').click()});
 	dlg.addEventListener('click',e=>{
 		if(e.target===dlg||e.target.closest('.gdNavX'))return dlg.close();
 		let b=e.target.closest('button');
