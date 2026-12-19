@@ -32,6 +32,8 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
   await select(bad);
   await page.getByText(/compatible GlowDeck/).waitFor();
   assert(await page.isDisabled('#install'));
+  assert(await page.isVisible('#sum'));
+  assert.equal(await page.getAttribute('#fb','class'),'no');
   state.room=data.length-1;
   await page.reload();
   await select(data);
@@ -41,6 +43,8 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
   await page.reload();
   for(let i=0;i<2;i++){
    await select(data);
+   assert.match(await page.textContent('#fb'),/matches this controller/);
+   assert.equal(await page.textContent('#fn'),'ui.gdu');
    await page.click('#install');
    await page.getByText('Done').waitFor();
   }

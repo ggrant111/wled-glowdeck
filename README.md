@@ -23,7 +23,9 @@ The 2.5 build helper and GitHub builds deliver three files per board. Back up co
 
 If the UI is missing or damaged, reopen **/gd** directly. Firmware update and settings remain available at **/update** and **/settings**. If storage is low, back up and remove unused custom files. Do not format LittleFS or upload a filesystem image. The updater reserves at least 48 KiB or the presets file size plus 16 KiB, whichever is larger. An update needs free space for the entire package next to the installed one. On 4 MB boards with a 256 KiB filesystem this leaves room for current packages, as long as other custom files stay small.
 
-The WLED settings, update and file pages use the GlowDeck header and colors from `web/glowdeck/style.css` and `web/glowdeck/common.js`. They are built into the firmware rather than the .gdu, so changes to them need a firmware update.
+The WLED settings, update and file pages use the GlowDeck header and colors from `web/glowdeck/style.css` and `web/glowdeck/common.js`. They are built into the firmware rather than the .gdu, so changes to them need a firmware update. On these pages each setting sits on its own row with the label on the left: text fields stack under their label on phones, and screens 768 px and wider show labels and fields in two columns. The settings menu shows an icon and a short description for each page, and an **Unsaved changes** marker appears next to Save once you edit a field.
+
+At **/gd**, Install stays disabled until you choose a file. The page then shows the file's name, size against the free space, the board it was built for and its version, and only enables Install when the package matches this controller and fits.
 
 ## Editing the interface
  

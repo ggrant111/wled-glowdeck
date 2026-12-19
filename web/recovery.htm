@@ -5,13 +5,15 @@
 b{font:italic 900 19px Arial}span,a{color:#bbf763}h1{font-size:26px;margin:26px 0 4px}p,small{color:#afc1d6}
 section{margin:20px 0;padding:18px;background:#13263a;border-radius:18px;border:1px solid #27435b}
 input,button{font:inherit;width:100%;margin:8px 0}button,a{font-weight:650}button,input::file-selector-button{border:0;border-radius:10px;padding:13px;background:#bbf763;color:#12210c}
-input::file-selector-button{background:#29445e;color:white}button:disabled{opacity:.48}nav{display:flex;gap:18px;flex-wrap:wrap}output{display:block;overflow-wrap:anywhere}a{padding:9px 0}
+input::file-selector-button{background:#29445e;color:white}button:disabled{background:#1f3449;color:#7f95ab;cursor:not-allowed}
+dl{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;margin:10px 0 4px;padding:12px 14px;background:#0d1b2a;border-radius:12px;font-size:15px}[hidden]{display:none!important}dt{color:#afc1d6}dd{margin:0;overflow-wrap:anywhere}.ok{color:#bbf763}.no{color:#ff8a7a}nav{display:flex;gap:18px;flex-wrap:wrap}output{display:block;overflow-wrap:anywhere}a{padding:9px 0}
 </style>
 <b>/// GLOW<span>DECK</span></b>
 <h1>Interface manager</h1><small id="info">Reading controller…</small>
 <section>
 <label for="file">Choose the matching .gdu file</label>
-<input type="file" id="file" disabled>
+<input type="file" id="file" accept=".gdu" disabled>
+<dl id="sum" hidden><dt>File</dt><dd id="fn"></dd><dt>Size</dt><dd id="fs"></dd><dt>Board</dt><dd id="fb"></dd><dt>Version</dt><dd id="fv"></dd></dl>
 <button id="install" disabled>Install interface</button>
 <output id="msg" aria-live="polite"></output>
 </section>
@@ -31,15 +33,21 @@ async function refresh(){
  $('open').hidden=!s.version;
  if(!s.version)msg.textContent='Install the UI package included with your firmware.';
 }
+const kib=n=>Math.ceil(n/1024)+' KiB',row=(id,t,ok)=>{$(id).textContent=t;$(id).className=ok?'ok':ok===0?'no':''};
 file.onchange=async()=>{
- btn.disabled=true;
- const f=file.files[0];if(!f||!statusData)return;
+ btn.disabled=true;msg.textContent='';
+ const f=file.files[0];$('sum').hidden=!f;if(!f||!statusData)return;
  const data=new Uint8Array(await f.slice(0,64).arrayBuffer());
  const str=(a,b)=>new TextDecoder().decode(data.slice(a,b)).split('\0')[0];
- if(str(0,8)!=='GDU2501!'||str(8,32)!==statusData.board){msg.textContent='Select a compatible GlowDeck package for this board.';return}
+ const gdu=str(0,8)==='GDU2501!',board=gdu&&str(8,32),fit=f.size<=163840&&f.size<=statusData.room;
+ row('fn',f.name);
+ row('fs',kib(f.size)+' \u00b7 '+Math.floor(statusData.room/1024)+' KiB free',fit||0);
+ row('fb',!gdu?'Not a GlowDeck package':board===statusData.board?'\u2713 '+board+' matches this controller':'\u2717 '+board+' (this controller is '+statusData.board+')',gdu&&board===statusData.board||0);
+ row('fv',gdu?str(32,56):'\u2014');
+ if(!gdu||board!==statusData.board){msg.textContent='Select a compatible GlowDeck package for this board.';return}
  if(f.size>163840){msg.textContent='This package is too large for GlowDeck.';return}
  if(f.size>statusData.room){msg.textContent='Insufficient storage: the package needs '+Math.ceil(f.size/1024)+' KiB and '+Math.floor(statusData.room/1024)+' KiB is free. Free up space on the controller, then try again.';return}
- msg.textContent='Ready to install '+str(32,56)+' · '+f.size+' bytes';btn.disabled=busy;
+ msg.textContent='Ready to install.';btn.disabled=busy;
 };
 async function send(action,body){
  if(busy)return;
@@ -50,7 +58,7 @@ async function send(action,body){
  const result=await res.text();
  await refresh();msg.textContent=result;
  }catch(e){msg.textContent='Connection interrupted. Reload this page to check the active UI.'}
- finally{busy=file.disabled=false;file.value=''}
+ finally{busy=file.disabled=false;file.value='';$('sum').hidden=true}
 }
 btn.onclick=()=>send('install',file.files[0]);
 refresh().catch(e=>{$('info').textContent='Controller status unavailable';msg.textContent=e.message});
