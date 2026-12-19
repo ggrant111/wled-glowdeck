@@ -10,7 +10,7 @@
 using String = std::string;
 constexpr int ESP_OK = 0, TOKI_TS_SEC = 1, HTTP_GET = 1;
 bool correctPIN = true, WLED_CONNECTED = true;
-uint16_t udpPort=21324;
+
 struct IPAddress {
   uint8_t octets[4]{};
   IPAddress()=default;
@@ -26,34 +26,6 @@ struct {
   IPAddress subnetMask() const { return {255,255,255,0}; }
   IPAddress gatewayIP() const { return {192,168,1,1}; }
 } WLEDNetwork;
-struct Datagram {
-  IPAddress ip;
-  uint16_t port;
-  std::vector<uint8_t> data;
-};
-std::vector<Datagram> datagrams;
-bool udpFailure=false;
-class WiFiUDP {
-  Datagram packet{};
- public:
-  int beginPacket(IPAddress ip,uint16_t port) {
-    if(udpFailure)return 0;
-    packet={ip,port,{}};
-    return 1;
-  }
-  size_t write(uint8_t b) {
-    assert(packet.port && packet.data.size()<1472);
-    packet.data.push_back(b);
-    return 1;
-  }
-  int endPacket() {
-    assert(packet.port);
-    datagrams.push_back(packet);
-    packet={};
-    return 1;
-  }
-  void stop() { packet={}; }
-};
 struct {
   unsigned getFreeHeap() const { return 200000; }
   unsigned getMaxAllocHeap() const { return 90000; }

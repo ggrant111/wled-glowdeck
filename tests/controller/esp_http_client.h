@@ -3,6 +3,9 @@
 #include <deque>
 
 using esp_err_t=int;
+enum Method { HTTP_METHOD_GET, HTTP_METHOD_POST };
+std::vector<std::pair<std::string,std::string>> posts;
+bool contentType=false;
 constexpr int HTTP_EVENT_ON_HEADER=4;
 struct esp_http_client_event_t {
   int event_id;
@@ -10,6 +13,7 @@ struct esp_http_client_event_t {
   char *header_key, *header_value;
 };
 struct esp_http_client_config_t {
+  Method method;
   const char *url, *user_agent;
   unsigned buffer_size, buffer_size_tx, timeout_ms;
   bool disable_auto_redirect;
@@ -29,7 +33,13 @@ esp_http_client_config_t client{};
 using esp_http_client_handle_t = MockResponse*;
 std::vector<std::string> urls;
 esp_http_client_handle_t esp_http_client_init(const esp_http_client_config_t* cfg) {
-  assert(cfg->crt_bundle_attach && cfg->disable_auto_redirect);
+  assert(cfg->disable_auto_redirect);
+  if(!cfg->crt_bundle_attach) {
+    assert(std::string(cfg->url).find("http://192.168.1.")==0);
+    assert(cfg->timeout_ms<=1500);
+    assert(std::string(cfg->url).find(cfg->method==HTTP_METHOD_GET?"/json/si":"/json/state")!=std::string::npos);
+  }
+  contentType=false;
   assert(!client.url && !responses.empty() && responses.front().url==cfg->url);
   client=*cfg;
   urls.emplace_back(cfg->url);
@@ -40,7 +50,14 @@ void esp_http_client_cleanup(MockResponse* r) {
   client={};
   responses.pop_front();
 }
-void esp_http_client_set_header(MockResponse*,const char*,const char*) {}
+void esp_http_client_set_header(MockResponse*,const char* name,const char* value) {
+  if(!strcmp(name,"Content-Type"))contentType=!strcmp(value,"application/json");
+}
+int esp_http_client_write(MockResponse*,const char* body,int size) {
+  assert(client.method==HTTP_METHOD_POST && contentType);
+  posts.emplace_back(client.url,std::string(body,size));
+  return size;
+}
 int esp_http_client_open(MockResponse*,int) { return ESP_OK; }
 int64_t esp_http_client_fetch_headers(MockResponse* r) {
   // The SDK only guarantees the header strings during the event callback.

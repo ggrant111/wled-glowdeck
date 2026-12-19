@@ -1,6 +1,6 @@
-# GlowDeck Sports 2.1.0 for WLED
+# GlowDeck Sports 2.2.0 for WLED
 
-The ESP32 follows one NHL team, shows both clubs' colors on the primary strip and can mirror game events to four other WLED controllers. Open **/sports** on the primary to set up the lights. Once **Monitoring** appears, you can close the browser or lock your phone. Keep the primary powered and connected to the internet.
+The ESP32 follows one NHL team, shows both clubs' colors on the primary strip and can trigger native effects on up to four other WLED controllers. Open **/sports** on the primary to set up the lights. Once **Monitoring** appears, you can close the browser or lock your phone. Keep the primary powered and connected to the internet.
 
 This is a **preview build** based on [WLED 17.0.0-devV5 at c9fca5cb](https://github.com/wled/WLED/tree/c9fca5cb4be5200188babacb08d675ba0ff18340). It is a native firmware extension. Uploading an HTML file to WLED's file manager cannot install it. Host simulations and image verification do not prove operation on a physical controller. Test on a spare device first.
 
@@ -68,14 +68,14 @@ Replace the port and image with the exact ones for your device. Stop if the dete
 
 Only if the chip, memory configuration, bootloader and installed partition layout already match, use WLED's **/update** page with the corresponding **.ota.bin**. OTA preserves the current partition table. Never put a factory image into /update, and never write an OTA image at offset zero. If unsure about the layout, use the documented USB process after backup.
 
-**Upgrading from GlowDeck 2.0 or 2.0.1** — Stop monitoring and record your Sports settings separately from WLED's backup. Update only the primary. Version 2.1 reads the earlier team, delay, brightness limit, presets and any saved receiver addresses and lengths. Reopen **/sports**, check the new **Team colors** option, then run **Detect** and **Test 5s** for each receiver before saving. Earlier firmware may not read settings saved by 2.1.
+**Upgrading from GlowDeck 2.0 through 2.1** — Stop monitoring and record your Sports settings separately from WLED's backup. Update only the primary. Version 2.2 reads the earlier team, delay, brightness limit, presets and any saved receiver addresses and lengths. Reopen **/sports**, check the new **Team colors** option, then run **Detect** and **Test 5s** for each receiver before saving. Earlier firmware may not read settings saved by 2.2.
 
 ## 3. Start game lights
 
 1. In WLED, open **Config → Time & Macros**, enable **Get time from NTP server** and save. Give the device time to sync. It needs DNS, a working clock and outbound HTTPS to `api-web.nhle.com`.
 2. Set the normal lighting you want to return to. Stop any older browser-based GlowDeck monitor, playlist, realtime input or nightlight. Unfreeze segments and select the ones to animate.
 3. Open **http://<controller-IP>/sports** in a phone or desktop browser on the same network. Bookmark this address. Select one of 32 teams. The initial selection is Utah. Opening the page or changing teams previews the schedule without starting the lights. Pregame and upcoming times use your browser’s time zone.
-4. In **Settings**, set the TV delay from 0 to 180 seconds. The default is 20 seconds in addition to feed and polling delays. The built-in brightness limit ranges from 1 to 255 and starts at 100. Preset ID 0 uses a built-in effect. IDs 1–250 use saved WLED scenes with their own brightness.
+4. In **Settings**, set the TV delay from 0 to 180 seconds. The default is 20 seconds in addition to feed and polling delays. The built-in brightness limit ranges from 1 to 255 and starts at 100. Preset ID 0 uses a built-in effect. IDs 1–250 use saved WLED scenes with their own brightness on the primary. Receivers always run the built-in recipe for that event.
 5. Leave **Team colors** on to show the away club on the first half of the primary strip and the home club on the second during live play. A 48-LED strip shows 24 of each. The split follows TV delay and uses the lower of 60 or your brightness limit. Events take priority. Receivers keep their own lighting between events. Turn this option off to restore the primary's original scene between events.
 6. Check the receiver list and status under **Game lights**. **Unsaved** means there are edits on this page. **Temporary** means the ESP32 is using settings that differ from its last save. Start and group Test apply the current edits temporarily. **Save to controller** keeps them across restarts. Unlock WLED settings first if a PIN is configured. **Revert** reloads the last saved settings or the defaults.
 7. Use **Test lights** to preview a five-second effect and verify restoration. **The test ends after five seconds even for power plays.** A live power play follows game state.
@@ -83,20 +83,24 @@ Only if the chip, memory configuration, bootloader and installed partition layou
 
 ## 4. Include other WLED lights
 
-The primary controller runs GlowDeck. Receivers can keep standard WLED firmware with UDP realtime support. Sharing is off until you add a receiver.
+Only the primary needs GlowDeck. Each selected receiver runs its own animation using stock WLED's local JSON API. You can leave **Receive UDP realtime** off. No matching presets or sync groups are required.
 
-1. On each receiver, open **Config → Sync Interfaces**. Enable **Receive UDP realtime**, use the same **UDP Port** as the primary (normally 21324) and save. Keep realtime override off. For a whole-strip preview, disable the main-segment-only option and set the realtime LED offset to zero. Check its current limit and start at a low brightness.
-2. On the primary, stop monitoring and open **/sports → Settings → Other WLED lights**. Pick a discovered device or **Enter IP manually**. Add up to four receivers on the same IPv4 subnet. Your browser checks the name, output lengths, matrix and LED maps. **Detect** repeats the check. Review any suggested change to an existing count. If detection is unavailable, enter the physical output span manually (1–1,440).
+1. Make sure the primary can reach each WLED controller on HTTP port 80. Use a trusted LAN. Set normal scenes and safe current limits. Stop playlists, live input and nightlights, and unfreeze all segments before testing.
+2. On the primary, stop monitoring and open **/sports → Settings → Other WLED lights**. Select up to four devices on the same IPv4 subnet or enter their IP addresses. Run **Detect** to check names, addresses, output lengths, matrices and maps. LED counts are optional and do not limit the effect.
 3. Tap **Test 5s** beside a receiver in Settings or on the main dashboard. Only that receiver should turn dim cyan for five seconds and return to its previous scene. This check leaves the primary, other receivers and saved settings alone.
 4. Press **Save to controller**. Try **Test lights → Team goal → Test** to preview the primary and all selected lights together. Check that each resumes its own scene after five seconds. Start monitoring only on the primary.
 
-**If only part of a display lights up**, check the receiver's **Config → Sync Interfaces → Realtime** settings. For a mapped display such as Chromance, try clearing **Respect LED Maps** and retest. This displays colors in physical wiring order without changing normal WLED effects. It affects other realtime streams too. A 91 × 58 matrix can report 5,278 positions even with far fewer physical LEDs. Calculate `start + length` for each output and use the largest result. GlowDeck can address only the first 1,440 positions per receiver.
+**Mapped displays such as Chromance** use their own WLED map and segment bounds. The realtime **Respect LED Maps** switch has no effect on these commands. If part of the display stays dark, try the same effect directly in WLED and check segment coverage, segment brightness, the active map and output configuration. GlowDeck targets every configured active segment, including switched-off and unselected segments. It preserves the layout and restores individual segment power states.
 
 **If a receiver moves**, open the list and run **Detect**. When the browser finds the saved MAC address at another advertised IP, confirm the suggested address, test the light and save. If verification fails, check that the device is online and accessible from your phone. The **IP only** label means GlowDeck has no saved hardware identity for that row. Check the address before use. For a replacement controller, remove the old row and add the new device. Reserve receiver IPs on your router because the ESP32 uses the selected addresses while the dashboard is closed.
 
 If discovery is empty, enable **Enable instance list** on the primary and **Make this instance discoverable** on the receiver, then refresh the list. Wi-Fi client isolation can block UDP even when the dashboard is accessible. Discovery is optional. Ordinary WLED sync groups are independent of this feature.
 
-GlowDeck sends an RGB preview of the primary strip, scaled to each receiver's length. Receiver brightness, gamma and current limits still affect the result. The sender reports outgoing packets without an acknowledgement from the receiver. A lost connection normally returns the receiver to local control after two seconds. Avoid simultaneous realtime streams, frozen segments or competing automations. To disable sharing, remove all receivers and save.
+**During an event** the primary reads each receiver's scene, checks its identity, and sends the effect, colors, brightness, speed, palette and intensity. WLED renders locally until the next change. The dashboard counts acknowledged commands. Expect small timing differences between devices. A receiver with a different WLED effect library may render a different animation. The primary asks WLED to suppress sync notifications for these commands.
+
+**Restoration depends on the primary.** When the event ends or you tap **Stop & restore**, keep the primary connected until restoration finishes. A goal during a power play uses the original snapshot across both events. WLED JSON scenes have no automatic timeout. If the primary reboots during a celebration or a receiver stays unreachable through the retries, reselect the affected light's normal scene in WLED. Avoid editing segments or running other automations during a game.
+
+GlowDeck supports up to 12 active segments per receiver and requires a valid WLED state and MAC in a `/json/si` response under 10 KiB. A failed check skips that receiver. To disable sharing, remove all receivers and save.
 
 ## What happens during a game
 
@@ -116,6 +120,7 @@ GlowDeck sends an RGB preview of the primary strip, scaled to each receiver's le
 | NHL connection error | Check internet access and time, then the NHL service. Certificate validation uses the SDK's trusted roots. Feed changes may require a firmware update. |
 | Low heap or intermittent TLS errors | Check `freeheap` in /json/info. Reduce segments and LED load, stop concurrent clients and retry. TLS consumes internal memory even when PSRAM is available. |
 | Preset unavailable | Try 0, then re-save a plain scene. Check the preset exists on this controller. |
+| Receiver unavailable or skipped | Check the IP shown in Game lights. Open `/json/si` on that receiver, confirm it is the right device, stop conflicting effects, then Detect, Test and Save. |
 | Unexpected restore | Check feed age and recent events, confirm it was a live event, and disable competing monitors, sync inputs and timers. |
 
 The dashboard is local HTTP. Use it on a trusted LAN and keep WLED off the public internet. A settings PIN protects saves according to WLED's lock state. Ordinary lighting controls and monitoring commands follow WLED's local control access.
