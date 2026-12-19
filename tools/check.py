@@ -33,3 +33,8 @@ with tempfile.TemporaryDirectory() as tmp:
             flags += ['-Itests/dns', '-I'+str(wled/'wled00')]
         subprocess.run([os.getenv('CXX','g++'),*flags,'-Wall','-Wextra','-Werror',src,'-o',str(exe)],cwd=root,check=True)
         subprocess.run([str(exe)],check=True)
+    if sys.platform.startswith('linux') and (wled/'glowdeck.gdu').exists():
+        exe=Path(tmp)/'store-test'
+        subprocess.run([os.getenv('CXX','g++'),'-std=c++17','-Itests/fsui','-I'+str(wled/'wled00'),
+                        'tests/fsui/test.cpp','-lcrypto','-o',str(exe)],cwd=root,check=True)
+        subprocess.run([str(exe),str(wled/'glowdeck.gdu')],check=True)

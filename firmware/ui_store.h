@@ -135,6 +135,9 @@ void install(Request* q){
   q->send(ok?200:422,"text/plain",ok?"Interface installed.":"Check package, board and free space.");
 }
 void routes(){
+  // Reclaim partial uploads after a reset, before the first free-space check.
+  if(WLED_FS.exists(staging))WLED_FS.remove(staging);
+  if(WLED_FS.exists(temp))WLED_FS.remove(temp);
   server.on("/gd",HTTP_GET,recovery);
   server.on("/sports",HTTP_GET,[](Request* q){page(q,true);});
   server.on("/gd/status",HTTP_GET,[](Request* q){

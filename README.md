@@ -1,4 +1,4 @@
-# GlowDeck Sports 2.4.0 for WLED
+# GlowDeck Sports 2.5.0 for WLED
 
 The ESP32 follows one NHL team, shows both clubs' colors on the primary strip and can trigger native effects on up to four other WLED controllers. Open **/sports** on the primary to set up the lights. Once **Monitoring** appears, you can close the browser or lock your phone. Keep the primary powered and connected to the internet.
 
@@ -12,6 +12,16 @@ This is a **preview build** based on [WLED 17.0.0-devV5 at c9fca5cb](https://git
 </details>
 
 **Build firmware** · Choose a board using the table below. This repository contains the usermod, configuration and build helper. Follow [BUILD.md](BUILD.md) to build locally or use the manual GitHub Actions workflow once available on your default branch.
+
+## Install the interface after flashing
+
+The 2.5 build helper and GitHub builds deliver three files per board. Back up configuration, presets, LED maps and other custom files first. Follow the firmware instructions below for **one** matching image. The existing partition layout stays the same for OTA.
+
+1. After reboot, connect to the controller's local network. Open `http://<controller-IP>/gd` in a browser and unlock WLED settings if needed.
+2. Choose the **.gdu** with the exact board name displayed, for example `gd_c3_4m.gdu`. Tap **Install interface**, then **Open GlowDeck**. Check Effects and Sports. Use only trusted builds. The SHA-256 check detects damage and does not authenticate the publisher.
+3. For compatible UI-only changes repeat step 2 at **/gd**. This updates the main screen and Sports together. Firmware changes still need an app update. The first install has no previous UI. After a second install, **Restore previous UI** switches between the two packages and leaves firmware and lighting settings alone.
+
+If the UI is missing or damaged, reopen **/gd** directly. Firmware update and settings remain available at **/update** and **/settings**. If storage is low, back up and remove unused custom files. Do not format LittleFS or upload a filesystem image. The updater reserves at least 48 KiB or the presets file size plus 16 KiB, whichever is larger. An update needs additional staging space for the entire package, even with two copies installed.
 
 ## Editing the interface
  
