@@ -1,4 +1,4 @@
-# GlowDeck Sports 2.6.0 for WLED
+# GlowDeck Sports 2.7.0 for WLED
 
 The ESP32 follows one team in the NHL, NBA, MLB, NFL, college football (FBS) or men's college basketball (Division I), shows both clubs' colors on the primary strip and can trigger native effects on up to four other WLED controllers. Open **/sports** on the primary to set up the lights. Once **Monitoring** appears, you can close the browser or lock your phone. Keep the primary powered and connected to the internet.
 
@@ -96,8 +96,9 @@ Connect one board with a USB data cable and disconnect any external power first.
 
 These are source profiles. The firmware bundle's START-HERE file lists the images actually built and verified. Never substitute a different chip, flash size, PSRAM type or flash mode. These generic builds do not include board-specific pin maps, Ethernet, relay setup or vendor extensions. For a specialized controller, integrate GlowDeck into the vendor's matching WLED environment.
 
-- All profiles use WLED's optional pioarduino 55.03.39 platform with the ESP-IDF HTTPS client and certificate bundle. GlowDeck replaces the default audio-reactive usermod.
-- 4 MB and 8 MB builds trim infrared, Alexa, Hue sync, Loxone, MQTT and DMX input. The 4 MB builds also trim PixelForge, 2D and particle effects. Keep a backup of presets that depend on these features.
+- All profiles use WLED's optional pioarduino 55.03.39 platform with the ESP-IDF HTTPS client and certificate bundle. WLED's Audio Reactive usermod is included on the original ESP32 (4 MB and 8 MB) and the 8 MB and 16 MB S3 profiles, but not on the C3, `gd_s3_4m` or the S3 SuperMini, where flash is too tight.
+- 4 MB and 8 MB builds trim infrared, Alexa, Hue sync, Loxone, MQTT and DMX input. The 4 MB builds also trim PixelForge, 2D effects and 2D particle effects. `gd_esp32_4m` keeps the 1D particle (PS) effects; the other 4 MB builds trim them too. Keep a backup of presets that depend on these features.
+- **Audio Reactive** is off until you enable it under Config → Usermods → AudioReactive. Choose a microphone type and pins to use a local mic. To follow another WLED controller's audio without a microphone, choose the microphone type **None - network receive only**, set Sync mode to **Receive** and use the same sync port as the sender, then reboot. When enabled it runs an audio task that takes roughly 15–25 KB of RAM. On boards without PSRAM, check `freeheap` in /json/info during a live game; Sports needs memory for HTTPS. Without Audio Reactive, the ♪ and ♫ effects run on WLED's simulated beat.
 - The C3 profile also disables GIF playback, ESP-NOW, and serial lighting protocols including Adalight. WebSockets are enabled for WLED Native. With the app connected, check for a positive `ws` count at `/json/info`. The main interface uses GlowDeck branding. The WLED base is still a preview. The sports dashboard uses HTTP. Check the final image size with the included verifier because PlatformIO's size summary can exclude sections that are present in the actual file.
 - **4 MB boards require WLED's larger app partition layout.** The stock 1.5 MiB OTA slots are too small. Each slot in `WLED_ESP32_4MB_256KB_FS.csv` is 0x1D0000 bytes, leaving a 256 KiB filesystem. Check that your presets, configuration and custom files will fit. Changing layouts requires USB.
 - The 8 MB and 16 MB profiles use WLED's `WLED_ESP32_8MB.csv` and `WLED_ESP32_16MB_9MB_FS.csv` respectively. Support for ESP8266, 2 MB boards, octal flash and other ESP32 variants is outside this release.

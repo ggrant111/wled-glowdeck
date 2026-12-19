@@ -1,6 +1,6 @@
 {
   "name":"GlowDeck",
-  "version":"2.6.0",
+  "version":"2.7.0",
   "build":{"libArchive":false},
   "frameworks":"arduino",
   "platforms":"espressif32"
