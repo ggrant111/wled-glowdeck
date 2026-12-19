@@ -11,7 +11,7 @@ input::file-selector-button,#back{background:#29445e;color:white}button:disabled
 <h1>Interface manager</h1><small id="info">Reading controller…</small>
 <section>
 <label for="file">Choose the matching .gdu file</label>
-<input type="file" id="file">
+<input type="file" id="file" disabled>
 <button id="install" disabled>Install interface</button>
 <button id="back" hidden>Restore previous interface</button>
 <output id="msg" aria-live="polite"></output>
@@ -24,7 +24,10 @@ let statusData,busy=false;
 async function refresh(){
  const res=await fetch('/gd/status',{cache:'no-store'});
  if(!res.ok)throw Error('Could not read controller.');
- const s=statusData=await res.json();
+ const s=await res.json().catch(()=>null);
+ if(!s||typeof s.board!=='string'||!Number.isFinite(s.room))throw Error('Invalid controller status. Check the firmware and reload.');
+ statusData=s;
+ file.disabled=busy;
  $('info').textContent=s.board+' · '+(s.version?'UI '+s.version:'No valid UI')+' · '+Math.floor(s.room/1024)+' KiB available for updates';
  back.hidden=!s.previous;back.textContent='Restore previous UI '+s.previous;
  $('open').hidden=!s.version;
@@ -52,5 +55,5 @@ async function send(action,body){
 }
 btn.onclick=()=>send('install',file.files[0]);
 back.onclick=()=>send('rollback');
-refresh().catch(e=>msg.textContent=e.message);
+refresh().catch(e=>{$('info').textContent='Controller status unavailable';msg.textContent=e.message});
 </script></html>

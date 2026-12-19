@@ -56,7 +56,8 @@ struct AsyncWebServerRequest {
   int remoteIP(){return 1;}
   size_t contentLength(){return total;}
   void onDisconnect(std::function<void()> cb){disconnect=cb;}
-  void send(int n,String,String){code=n;}
+  String mime,payload;
+  void send(int n,String type,String data){code=n;mime=type;payload=data;}
   void send(AsyncWebServerRequest*){}
   void addHeader(String,String){}
   auto beginResponse_P(int,String,const uint8_t*,size_t){body.clear();return this;}
@@ -72,7 +73,15 @@ struct AsyncWebServerRequest {
 };
 struct Server {
   std::map<String,std::function<void(AsyncWebServerRequest*)>> routes;
-  template<class F,class...Args> void on(String p,int,F f,Args...){routes[p]=f;}
+  std::vector<String> gets;
+  template<class F,class...Args> void on(String p,int method,F f,Args...){
+    if(method==0)gets.push_back(p);
+    routes[p]=f;
+  }
+  void get(String path,AsyncWebServerRequest* q){
+    for(auto& p:gets)if(path==p || path.find(p+"/")==0)return routes.at(p)(q);
+    assert(false);
+  }
 } server;
 struct Strip {void waitForBus(){}} strip;
 bool correctPIN=true;
@@ -95,6 +104,9 @@ int main(int argc,char** argv){
   assert(!files.count(staging));
   Header h{};
   Request q;
+  server.get("/gd/status",&q);
+  assert(q.mime=="application/json" && q.payload.find(GD_BOARD)!=String::npos);
+  assert(q.payload.find(R"("version":"")")!=String::npos);
   auto upload=[&](Bytes data,int code){
     q.total=data.size();
     for(size_t i=0;i<data.size();i+=523)

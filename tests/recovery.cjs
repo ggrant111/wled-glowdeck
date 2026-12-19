@@ -7,10 +7,12 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
   const data=fs.readFileSync(process.argv[2]);
   const board=data.toString('ascii',8,32).split('\0')[0];
   const state={board,room:200000,version:'',previous:''};
+  let broken=true;
   await page.route('**/*',async route=>{
    const request=route.request(),url=new URL(request.url());
    if(url.pathname==='/gd')return route.fulfill({contentType:'text/html',body:fs.readFileSync(__dirname+'/../web/recovery.htm')});
-   if(url.pathname==='/gd/status')return route.fulfill({json:state});
+   if(url.pathname==='/gd/status' && !broken)return route.fulfill({json:state});
+   if(url.pathname==='/gd/status')return route.fulfill({contentType:'text/html',body:'<html>Manager</html>'});
    assert.equal(request.headers()['x-glowdeck'],'1');
    assert.equal(request.headers().origin,url.origin);
    if(url.pathname==='/gd/install'){
@@ -24,6 +26,10 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
    return route.fulfill({body:'Done'});
   });
   await page.goto('http://controller.local/gd');
+  await page.getByText(/Invalid controller status/).waitFor();
+  assert(await page.isDisabled('#file'));
+  broken=false;
+  await page.reload();
   await page.getByText(/No valid UI/).waitFor();
   const select=buffer=>page.setInputFiles('#file',{name:'ui.gdu',mimeType:'application/octet-stream',buffer});
   const bad=Buffer.from(data);

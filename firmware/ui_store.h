@@ -138,7 +138,6 @@ void routes(){
   // Reclaim partial uploads after a reset, before the first free-space check.
   if(WLED_FS.exists(staging))WLED_FS.remove(staging);
   if(WLED_FS.exists(temp))WLED_FS.remove(temp);
-  server.on("/gd",HTTP_GET,recovery);
   server.on("/sports",HTTP_GET,[](Request* q){page(q,true);});
   server.on("/gd/status",HTTP_GET,[](Request* q){
     Header h{},prev{};
@@ -157,5 +156,7 @@ void routes(){
     bool ok=!writer && n>=0 && readBank(1-n,h) && selectBank(1-n);
     q->send(ok?200:409,"text/plain",ok?"Interface restored.":"No valid previous interface or upload busy.");
   });
+  // ESPAsyncWebServer matches subpaths too. Keep this after /gd/status.
+  server.on("/gd",HTTP_GET,recovery);
 }
 }
