@@ -23,8 +23,8 @@ if not checkout.exists():
 if subprocess.check_output(['git','rev-parse','HEAD'],cwd=checkout,text=True).strip()!=REVISION:
     sys.exit('Unexpected revision in .build/WLED. Move that directory aside before rebuilding.')
 # Apply once in the disposable dependency checkout. Stop if WLED no longer matches.
-for name in ('wled-lwip-dns.patch', 'wled-ui-theme.patch'):
-    patch = str(ROOT / 'patches' / name)
+for filename in ('wled-lwip-dns.patch',):
+    patch = str(ROOT / 'patches' / filename)
     if subprocess.run(['git', 'apply', '--reverse', '--check', patch], cwd=checkout,
                       stderr=subprocess.DEVNULL).returncode:
         run('git', 'apply', patch)
@@ -34,9 +34,13 @@ dest.mkdir(exist_ok=True)
 shutil.copytree(ROOT/'src',dest/'src',dirs_exist_ok=True)
 shutil.copy2(ROOT/'library.json',dest)
 shutil.copy2(ROOT/'platformio_override.ini',checkout)
+# Keep supporting assets from the pinned WLED checkout.
+for name in ('index.htm', 'index.css', 'index.js', 'common.js'):
+    shutil.copyfile(ROOT / 'web' / 'glowdeck' / name, checkout / 'wled00' / 'data' / name)
 run('npm', 'ci')
 run('npm', 'run', 'build')
 run('pio','run','-e',args.profile,'-j',str(args.jobs))
+print('Final OTA bytes:', (checkout / '.pio' / 'build' / args.profile / 'firmware.bin').stat().st_size, flush=True)
 app, factory = verify(checkout, args.profile)
 out = ROOT / 'dist'
 out.mkdir(exist_ok=True)
