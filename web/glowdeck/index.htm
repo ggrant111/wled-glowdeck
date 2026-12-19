@@ -12,7 +12,7 @@
 </head>
 <body>
 
-<div id="devBanner"><b>GLOW<span>DECK</span></b><button id="namelabel" onclick="if(!document.getElementById('gdPanel').firstChild)toggleNodes()"></button><div id="connind" aria-label="Connection"></div><button id="gdJump" onclick="openTab(4)">Sports ↗</button></div>
+<div id="devBanner"><b>GLOW<span>DECK</span></b><button id="namelabel" onclick="if(!document.getElementById('gdPanel').firstChild)toggleNodes()"></button><div id="connind" aria-label="Connection"></div><button id="gdJump" onclick="openTab(4)">Sports</button></div>
 <div id="cv" class="overlay">Loading WLED UI...</div>
 <noscript><div class="overlay" style="opacity:1;">Sorry, WLED UI needs JavaScript!</div></noscript>
 <div id="bg"></div>
@@ -23,21 +23,21 @@
 			<button id="buttonPower" onclick="togglePower()" class="tgl"><i class="icons">&#xe08f;</i><p class="tab-label">Power</p></button>
 			<button id="buttonNl" onclick="toggleNl()"><i class="icons">&#xe2a2;</i><p class="tab-label">Timer</p></button>
 			<button id="buttonSync" onclick="toggleSync()"><i class="icons">&#xe116;</i><p class="tab-label">Sync</p></button>
-			<button id="buttonSr" onclick="toggleLiveview()"><i class="icons">&#xe410;</i><p class="tab-label">Peek</p></button>
+			<button id="buttonSr" onclick="toggleLiveview()"><i class="icons">&#xe410;</i><p class="tab-label">Preview</p></button>
 			<button id="buttonI" onclick="toggleInfo()"><i class="icons">&#xe066;</i><p class="tab-label">Info</p></button>
 			<button id="buttonNodes" onclick="toggleNodes()"><i class="icons">&#xe22d;</i><p class="tab-label">Nodes</p></button>
-			<button onclick="window.location.href=getURL('/settings');"><i class="icons">&#xe0a2;</i><p class="tab-label">Config</p></button>
+			<button onclick="window.location.href=getURL('/settings');"><i class="icons">&#xe0a2;</i><p class="tab-label">Settings</p></button>
 			<button id="buttonPcm" onclick="togglePcMode(true)"><i class="icons">&#xe23d;</i><p class="tab-label">PC Mode</p></button>
 		</div>
 		<div id="briwrap">
 			<p class="hd">Brightness</p>
 			<div class="slider">
-				<i class="icons slider-icon" onclick="tglTheme()" style="transform: translateY(2px);">&#xe2a6;</i>
+				<i class="icons slider-icon" aria-hidden="true" style="transform: translateY(2px);">&#xe2a6;</i>
 				<div class="sliderwrap il">
-					<input id="sliderBri" onchange="setBri()" oninput="updateTrail(this)" max="255" min="1" type="range" value="128" />
+					<input id="sliderBri" onchange="setBri()" oninput="updateTrail(this)" max="255" min="1" type="range" value="128" aria-label="Brightness" />
 					<div class="sliderdisplay"></div>
 				</div>
-				<output class="sliderbubble"></output>
+				<span id="gdBriPct" aria-hidden="true"></span>
 			</div>
 		</div>
 		<iframe id="liveview" src="about:blank"></iframe>
@@ -114,7 +114,7 @@
 			<div class="qcs" onclick="pC('#0000ff');" style="background-color:#0000ff;"></div>
 			<div class="qcs" onclick="pC('#00ffc8');" style="background-color:#00ffc8;"></div>
 			<div class="qcs" onclick="pC('#08ff00');" style="background-color:#08ff00;"></div>
-			<div class="qcs" onclick="pC('rnd');" title="Random" style="background:linear-gradient(to right, red, orange, yellow, green, blue, purple);transform: translateY(-11px);">R</div>
+			<div class="qcs gdRnd" onclick="pC('rnd');" title="Random color" aria-label="Random color" role="button" style="background:linear-gradient(to right, red, orange, yellow, green, blue, purple);transform: translateY(-11px);"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h3c4 0 6 10 10 10h5m-3-3 3 3-3 3M3 17h3c1.6 0 2.8-1.6 3.9-3.5M14 8.6C14.8 7.6 15.6 7 16 7h5m-3-3 3 3-3 3"/></svg></div>
 		</div>
 		<div id="csl">
 			<button id="csl0" title="Select slot" class="btn" onclick="selectSlot(0);" data-r="0" data-g="0" data-b="0" data-w="0">1</button>

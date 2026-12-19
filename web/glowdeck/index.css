@@ -94,7 +94,7 @@ body {
 #gdPanel iframe{position:fixed;left:0;top:var(--dbh);height:calc(100% - var(--dbh) - var(--bh));width:100%;border:0;background:#0b0f16;z-index:3}
 #bot button{width:20%;font:600 12px system-ui}
 #bot button.active,#top .top button.active{color:#bbf763;background:#202e29!important;box-shadow:inset 0 2px #bbf763}
-#bot svg{display:block;margin:auto}
+#bot svg{display:block;margin:2px auto}
 #top,#bot{background:var(--c-2)}
 .top .btnwrap{display:flex;justify-content:center}
 .top .btnwrap button{font:500 12px system-ui;min-height:44px}
@@ -1861,7 +1861,7 @@ dialog.gsSheet .btn.pick{width:100%;margin:0}
 .gsPw i{color:inherit!important}
 /* AI: GlowDeck mobile menu */
 #gdMenu{display:none}
-.gdNavOn #gdMenu{display:flex;align-items:center;justify-content:center;width:38px;height:38px;margin-left:-8px;color:#f4f7fb}
+.gdMenuOn #gdMenu{display:flex;align-items:center;justify-content:center;width:38px;height:38px;margin-left:-8px;color:#f4f7fb}
 .gdNavOn #top .btnwrap{display:none}
 .gdNavOn #briwrap{padding-top:6px}
 .gdNavOn #devBanner #buttonPower{flex:none;width:34px;height:34px;min-height:0;min-width:0;padding:0;border-radius:50%;background:#1b2432;color:#8a97a8;box-shadow:none;display:flex;align-items:center;justify-content:center}
@@ -1876,11 +1876,11 @@ dialog.gsSheet .btn.pick{width:100%;margin:0}
 .gdNavH b{font:italic 900 17px Arial;letter-spacing:-.8px;color:#f4f7fb}
 .gdNavH span{color:#bbf763}
 .gdNavX{width:38px;height:38px;border:0;background:none;color:#c2cede;font-size:18px;cursor:pointer}
-#gdNavList,#gdNavTools{display:flex;flex-direction:column;padding:6px 8px}
-#gdNavList button{display:flex;align-items:center;gap:14px;width:100%;min-height:48px;padding:0 12px;margin:0;border:0;border-radius:12px;background:none;color:var(--c-e);font:500 15px system-ui;text-align:left;cursor:pointer}
-#gdNavList button .icons{margin:0;font-size:22px!important;width:26px;text-align:center}
-#gdNavList button .tab-label{margin:0;display:block}
-#gdNavList button:hover,#gdNavTools>div:hover{background:var(--c-2)}
+#gdNavList,#gdNavTools,#gdNavPrefs{display:flex;flex-direction:column;padding:6px 8px}
+#gdNavList button,#gdNavPrefs button{display:flex;align-items:center;gap:14px;width:100%;min-height:48px;padding:0 12px;margin:0;border:0;border-radius:12px;background:none;color:var(--c-e);font:500 15px system-ui;text-align:left;cursor:pointer}
+#gdNavList button .icons,#gdNavPrefs button .icons{margin:0;font-size:22px!important;width:26px;text-align:center}
+#gdNavList button .tab-label,#gdNavPrefs button .tab-label{margin:0;display:block}
+#gdNavList button:hover,#gdNavPrefs button:hover,#gdNavTools>div:hover{background:var(--c-2)}
 #gdNavList button.active{color:#bbf763;background:#202e29}
 .gdNavL{margin:10px 20px 0;font:600 12px system-ui;letter-spacing:.06em;text-transform:uppercase;color:var(--c-8)}
 #gdNavTools>div{position:relative;display:flex;align-items:center;gap:14px;min-height:48px;padding:0 12px;border-radius:12px}
@@ -1905,3 +1905,46 @@ dialog.gsSheet .btn.pick{width:100%;margin:0}
  #top #liveview{flex:0 0 calc(100% + 40px);margin:0 -20px}
 }
 @media(min-width:1024px){#gdPanel iframe{top:var(--th);height:calc(100% - var(--th) - var(--bh))}}
+
+/* AI: GlowDeck clarity pass: named color slots, labeled sliders, header status */
+#csl{padding-bottom:22px}
+#csl button{position:relative;vertical-align:top;overflow:visible!important}
+#csl button[data-name]::after{content:attr(data-name);position:absolute;top:100%;left:50%;transform:translateX(-50%);margin-top:5px;font:600 12px/1 system-ui,sans-serif;color:var(--c-b);white-space:nowrap;max-width:84px;overflow:hidden;text-overflow:ellipsis;text-shadow:none;pointer-events:none}
+#csl button.sl[data-name]::after{color:var(--c-f);margin-top:8px}
+.gdRnd{transform:none!important;display:inline-flex!important;align-items:center;justify-content:center}
+#hwrap::before{content:"Hue"}
+#swrap::before{content:"Saturation"}
+#vwrap::before{content:"Color brightness"}
+#kwrap::before{content:"White temperature"}
+#rwrap::before{content:"Red"}
+#gwrap::before{content:"Green"}
+#bwrap::before{content:"Blue"}
+#wwrap::before{content:"White"}
+#wbal::before{content:"White balance"}
+#Colors>.slider::before,#rgbwrap>.slider::before{display:block;font:600 12px/1 system-ui,sans-serif;color:var(--c-b);margin:10px 0 2px;text-align:center}
+#gdNavList:empty{display:none}
+/* on/off rows in the menu show a switch */
+#gdNavList #buttonNl,#gdNavList #buttonSync,#gdNavList #buttonSr,#gdNavPrefs #gdTheme{position:relative;padding-right:64px}
+#gdNavList #buttonNl::after,#gdNavList #buttonSync::after,#gdNavList #buttonSr::after,#gdTheme::after{content:"";position:absolute;right:14px;top:50%;width:38px;height:22px;margin-top:-11px;border-radius:11px;background:var(--c-4) radial-gradient(circle at 11px 50%,#c2cede 7px,transparent 7.5px);transition:background .2s}
+#gdNavList #buttonNl.active::after,#gdNavList #buttonSync.active::after,#gdNavList #buttonSr.active::after,#gdTheme[aria-checked=true]::after{background:#bbf763 radial-gradient(circle at 27px 50%,#0b0f16 7px,transparent 7.5px)}
+#gdNavList #buttonNl.active,#gdNavList #buttonSync.active,#gdNavList #buttonSr.active{color:var(--c-e);background:none}
+@media (prefers-reduced-motion:reduce){#gdNavList button::after,#gdTheme::after{transition:none}}
+/* connection status: words when the link drops */
+#connind[data-s=r]{width:auto;height:auto;background:none!important;border-radius:0;color:#ff6b5e;font:600 12px system-ui,sans-serif;white-space:nowrap;display:flex;align-items:center;gap:5px}
+#connind[data-s=r]::before{content:"";width:8px;height:8px;border-radius:50%;background:#ff6b5e}
+#connind[data-s=r]::after{content:"Reconnecting…"}
+/* brightness percentage */
+#briwrap .slider{display:flex;align-items:center;justify-content:center}
+#gdBriPct{flex:none;min-width:3.2em;margin-left:6px;font:600 13px system-ui,sans-serif;color:var(--c-b);font-variant-numeric:tabular-nums;text-align:right}
+/* phone header power: 44px tap area around a 34px circle */
+.gdNavOn #devBanner #buttonPower{width:44px;height:44px;margin:-2px -6px -2px 0;background:radial-gradient(circle,#1b2432 16.5px,transparent 17px)!important}
+.gdNavOn #devBanner #buttonPower.active{background:radial-gradient(circle,#bbf763 16.5px,transparent 17px)!important}
+/* desktop: larger labels */
+@media(min-width:1024px){
+ .top .btnwrap button{font-size:13px}
+ #bot button{font-size:13px}
+ #namelabel,#gdJump{font-size:14px!important}
+}
+#briwrap .slider-icon{position:static;flex:none;margin-right:6px;cursor:default}
+#devBanner b{flex:none}
+@media(max-width:1023px){#devBanner:has(#connind[data-s=r]) #namelabel{display:none}#devBanner:has(#connind[data-s=r]) #connind{margin-left:auto}}
