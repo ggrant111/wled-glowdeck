@@ -2,11 +2,11 @@ const {chromium}=require('playwright');
 const fs=require('fs'),assert=require('assert/strict');
 const path=require('node:path');
 const html=fs.readFileSync(path.join(__dirname,'../web/sports.htm'),'utf8');
-const info={name:'Hockey room',glowdeck:{version:'2.1.0',team:'UTA',delay:20,limit:100,presets:Array(12).fill(0),armed:false,testing:false,active:'',held:'',pending:0,feed:'No game',error:'',age:-1,state:'',away:'',home:'',as:-1,hs:-1,period:0,clock:'',inter:false,strength:'',log:[]}};
+const info={name:'Hockey room',glowdeck:{version:'2.2.0',team:'UTA',delay:20,limit:100,presets:Array(12).fill(0),armed:false,testing:false,active:'',held:'',pending:0,feed:'No game',error:'',age:-1,state:'',away:'',home:'',as:-1,hs:-1,period:0,clock:'',inter:false,strength:'',log:[]}};
 const g=info.glowdeck;
 info.ip='192.168.1.50';
 info.leds={count:120};
-Object.assign(g,{port:21325,mask:'255.255.255.0',gw:'192.168.1.1',nodes:[],streaming:false,colors:true,temporary:false,identifying:''});
+Object.assign(g,{mask:'255.255.255.0',gw:'192.168.1.1',nodes:[],receiversActive:0,colors:true,temporary:false,identifying:''});
 const config=()=>Object.fromEntries(['team','delay','limit','presets','nodes','colors'].map(k=>[k,g[k]]));
 let stored=config();
 const porch={ip:'192.168.1.23',name:'Porch',mac:'aabbccdd0023',leds:287};
@@ -17,7 +17,7 @@ function receiver({ip,name,mac,leds},mapped=false){
   const count=mapped?5278:leds;
   const ins=mapped?[{start:288,len:272},{start:0,len:256}]:[{start:0,len:leds}];
   return {
-    info:{ip,name,mac,ver:'16.0.1',udpport:g.port,leds:{count,...(mapped&&{matrix:{w:91,h:58}})},
+    info:{ip,name,mac,ver:'16.0.1',leds:{count,...(mapped&&{matrix:{w:91,h:58}})},
       maps:mapped?[{id:0},{id:1,n:'ledmap1.json'}]:[{id:0}]},
     cfg:{hw:{led:{total:count,ins}},if:{live:{en:true,mso:false,rlm:true,offset:0}}},
     state:{ledmap:mapped?1:0}
@@ -35,7 +35,7 @@ const waitValue=(selector,value)=>p.waitForFunction(([s,v])=>document.querySelec
 const waitText=(selector,part)=>p.waitForFunction(([s,v])=>document.querySelector(s)?.textContent.includes(v),[selector,part]);
 const ready=()=>p.locator('#start:enabled').waitFor();
 const finishTest=async()=>{
-  Object.assign(g,{testing:false,identifying:'',active:'',streaming:false});
+  Object.assign(g,{testing:false,identifying:'',active:'',receiversActive:0});
   await refreshUI();
   await ready();
 };
@@ -66,7 +66,7 @@ await p.route('**/*',async r=>{
    writes.push(cmd);
    const {cmd:kind,event,...cfg}=cmd;
    if(kind==='identify'){
-     Object.assign(g,{testing:true,identifying:cfg.nodes[0].ip,streaming:true});
+     Object.assign(g,{testing:true,identifying:cfg.nodes[0].ip,receiversActive:1});
      return r.fulfill({json:{success:true}});
    }
    Object.assign(g,kind==='revert'?stored:cfg);
@@ -78,7 +78,7 @@ await p.route('**/*',async r=>{
     Object.assign(g,{state:'LIVE',feed:'NHL connected',age:5,home:'UTA',away:'CGY',as:1,hs:3,armed:true,active:'power',held:'power',clock:'07:54',period:2,strength:'power',log:[['power','Started',23],['goal','Restored',96],['period','Finished',1203]]});
    }else if(kind==='stop')Object.assign(g,{testing:false,identifying:'',active:'',held:'',armed:false});
    else if(kind==='test')Object.assign(g,{testing:true,active:event});
-   if(kind!=='refresh')g.streaming=!!g.active&&!!g.nodes.length;
+   if(kind!=='refresh')g.receiversActive=g.active?g.nodes.length:0;
    return r.fulfill({json:{success:true}});
  }
  errors.push(req.url());return r.abort();
@@ -139,7 +139,7 @@ await found.selectOption(porch.ip);
 await waitValue('#targets input[type=number]',String(porch.leds));
 assert.equal(await p.locator('#targets b').textContent(),'Porch');
 assert.equal(await p.locator('#found option[value="192.168.1.23"]').isDisabled(),true);
-assert.equal(await p.locator('#port').textContent(),'21325');
+assert.doesNotMatch(html,/UDP|streaming|Respect LED Maps/);
 assert.equal(reads.some(url=>url.includes(matrix.ip)),false); // Discovery alone is local.
 assert.match(await p.locator('#mode').textContent(),/Unsaved/);
 // An explicit refresh may suggest a detected length but must never silently
@@ -154,7 +154,7 @@ await found.selectOption(matrix.ip);
 await waitValue('#targets > :last-child input[type=number]',String(matrix.leds));
 assert.match(await hints.last().textContent(),/91\s*[×x]\s*58/);
 assert.match(await hints.last().textContent(),/LED map 1 active/);
-assert.match(await hints.last().textContent(),/Respect LED Maps/i);
+assert.match(await hints.last().textContent(),/Native effects/i);
 assert.ok(reads.includes('http://'+matrix.ip+'/json/cfg'));
 assert.ok(reads.includes('http://'+matrix.ip+'/json/state'));
 assert.match(await p.locator('#lineup').textContent(),/Chromance/);
@@ -171,7 +171,7 @@ assert.deepEqual(g.nodes,[]);
 assert.equal(g.delay,20);
 assert.equal(await identify.first().isDisabled(),true);
 assert.match(await p.locator('#hold').textContent(),/192\.168\.1\.26/);
-assert.doesNotMatch(await p.locator('#sharing').textContent(),/Sending UDP to/);
+assert.doesNotMatch(await p.locator('#sharing').textContent(),/Native effects/);
 await finishTest();
 assert.equal(await p.locator('#delay').inputValue(),'33');
 assert.equal(await sizes.last().inputValue(),'560');
@@ -179,14 +179,14 @@ assert.match(await p.locator('#mode').textContent(),/Unsaved/);
 await remove.last().click();
 assert.doesNotMatch(await p.locator('#lineup').textContent(),/Chromance/);
 // A configured non-matrix LED map still merits guidance. If its physical
-// outputs cannot be queried, require a manual value rather than 5,278.
+// outputs cannot be queried, leave the optional value blank.
 const custom=peers.get(matrix.ip);
 delete custom.info.leds.matrix;
 custom.cfg={};
 await found.selectOption(matrix.ip);
 await waitText('#targets > :last-child .hint','LED map 1 active');
 assert.equal(await sizes.last().inputValue(),'');
-assert.match(await hints.last().textContent(),/1,440/);
+assert.match(await hints.last().textContent(),/count optional/);
 await remove.last().click();
 peers.set(matrix.ip,receiver(matrix,true));
 await found.selectOption('manual');
@@ -200,7 +200,7 @@ await ips.last().fill(manual.ip);
 await ips.last().blur();
 await waitText('#targets > :last-child .hint','manually');
 assert.equal(await sizes.last().inputValue(),''); // No implicit fallback to the primary length.
-await sizes.last().fill('1441');
+await sizes.last().fill('65535');
 await p.locator('#save').click();
 assert.equal(writes.length,0);
 await sizes.last().fill('1440');
@@ -245,20 +245,20 @@ assert.deepEqual(writes[1].nodes,nodes);
 assert.equal(writes[1].colors,false);
 assert.equal(await found.isDisabled(),true);
 assert.equal(await sizes.first().isDisabled(),true);
-assert.match(await p.locator('#sharing').textContent(),/Sending UDP to 2/);
-g.nodeError='UDP send failed';
+assert.match(await p.locator('#sharing').textContent(),/Native effects .*2 of 2/);
+g.nodeIP=porch.ip;g.nodeError='Receiver unavailable';
 await p.evaluate(()=>poll());
-assert.match(await p.locator('#error').textContent(),/UDP send failed/);
-g.nodeError='';
+assert.match(await p.locator('#error').textContent(),/192\.168\.1\.23 .*Receiver unavailable/);
+g.nodeIP='';g.nodeError='';
 await refreshUI();
 assert.equal(await p.locator('#hold').textContent(),'Power play · Preset 17');
 assert.equal(await p.locator('#team').isDisabled(),true);
 await shot('live');
-Object.assign(g,{active:'matchup',held:'matchup',strength:'even',streaming:false,colors:true,log:[['power','Restored',7],['power','Started',155]]});
+Object.assign(g,{active:'matchup',held:'matchup',strength:'even',receiversActive:0,colors:true,log:[['power','Restored',7],['power','Started',155]]});
 await refreshUI();
 assert.match(await p.locator('#hold').textContent(),/Team colors · CGY \/ UTA/);
 await shot('colors');
-Object.assign(g,{active:'power',held:'power',strength:'power',streaming:true,colors:false,log:[['power','Started',23]]});
+Object.assign(g,{active:'power',held:'power',strength:'power',receiversActive:1,colors:false,log:[['power','Started',23]]});
 await refreshUI();
 await p.setViewportSize({width:1024,height:768});
 await shot('desktop');
@@ -317,7 +317,7 @@ assert.deepEqual(writes.at(-1).nodes,[]);
 assert.equal(writes.at(-1).colors,true);
 assert.equal(g.team,'VGK');
 assert.match(await p.locator('#mode').textContent(),/Temporary/);
-Object.assign(g,{active:'matchup',held:'',strength:'even',away:'VGK',streaming:false});
+Object.assign(g,{active:'matchup',held:'',strength:'even',away:'VGK',receiversActive:0});
 await refreshUI();
 assert.match(await p.locator('#hold').textContent(),/Team colors/i);
 assert.doesNotMatch(await p.locator('#sharing').textContent(),/Sending/);

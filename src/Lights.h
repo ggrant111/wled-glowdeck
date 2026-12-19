@@ -226,13 +226,19 @@ class Lights {
     return nullptr;
   }
 
-  bool makeEffect(uint8_t eventIndex, const char* team, uint8_t limit, const char* home) {
+ public:
+  // The remote gets a native recipe, never a local preset number or pixel data.
+  struct Event {
+    uint8_t level, fx, speed, intensity, palette;
+    uint8_t colors[3][4];
+  };
+  static bool recipe(Event& out, uint8_t eventIndex, const char* team, uint8_t limit, const char* home) {
     const Colors* t = lookup(team);
-    if (!t) return fail("Unknown NHL team");
+    if (!t || eventIndex >= 12) return false;
     uint32_t firstColor = t->primary, secondColor = t->secondary;
     if (home) {
       const Colors* h = lookup(home);
-      if (!h || h == t) return fail("Invalid NHL matchup");
+      if (!h || h == t) return false;
       secondColor = h->primary;
       // Equal primaries would make both halves look like one team. Favor
       // the away secondary unless it's black, then use the home secondary.
@@ -263,9 +269,27 @@ class Lights {
     // underneath the scoreboard or allocating transition buffers.
     static const Recipe split = {0,0,0,60,{0,1,8}};
     const Recipe& r = home ? split : recipes[eventIndex];
+    out.level = limit < r.level ? limit : r.level;
+    out.fx = r.fx;
+    out.speed = r.speed;
+    out.intensity = r.intensity;
+    for (unsigned i=0; i<3; ++i) {
+      const uint32_t color = rgb[r.colors[i]];
+      out.colors[i][0] = uint8_t(color >> 16);
+      out.colors[i][1] = uint8_t(color >> 8);
+      out.colors[i][2] = uint8_t(color);
+      out.colors[i][3] = 0;
+    }
+    return true;
+  }
+ private:
+  bool makeEffect(uint8_t eventIndex, const char* team, uint8_t limit, const char* home) {
+    Event r{};
+    if (!recipe(r,eventIndex,team,limit,home))
+      return fail(home ? "Invalid NHL matchup" : "Unknown NHL team");
     JsonObject root = pDoc->to<JsonObject>();
     root["on"] = true;
-    root["bri"] = limit < r.level ? limit : r.level;
+    root["bri"] = r.level;
     root["tt"] = home ? 0 : 4;
     JsonObject seg = root.createNestedObject("seg");
     // Without "id", WLED applies one object to all selected segments.
@@ -278,17 +302,15 @@ class Lights {
     seg["ix"] = r.intensity;
     seg["pal"] = 0;
     JsonArray colors = seg.createNestedArray("col");
-    for (uint8_t index : r.colors) {
-      const uint32_t color = rgb[index];
+    for (auto& color : r.colors) {
       JsonArray row = colors.createNestedArray();
-      row.add(uint8_t(color >> 16));
-      row.add(uint8_t(color >> 8));
-      row.add(uint8_t(color));
+      for (unsigned i=0; i<3; ++i) row.add(color[i]);
     }
     if (pDoc->overflowed()) return fail("Not enough WLED JSON space");
     if (home) {
-      awayColor_ = firstColor;
-      homeColor_ = secondColor;
+      auto rgb=[](const uint8_t* c) { return uint32_t(c[0])<<16 | uint32_t(c[1])<<8 | c[2]; };
+      awayColor_ = rgb(r.colors[0]);
+      homeColor_ = rgb(r.colors[1]);
     }
     return true;
   }

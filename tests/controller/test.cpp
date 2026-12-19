@@ -281,7 +281,7 @@ static void nodeSettings() {
       R"([{"ip":"192.168.2.20","leds":10}])",
       R"([{"ip":"192.168.1.256","leds":10}])",
       R"([{"ip":"192.168.1.21","leds":0}])",
-      R"([{"ip":"192.168.1.21","leds":1441}])",
+      R"([{"ip":"192.168.1.21","leds":65535}])",
       R"([{"ip":"192.168.1.21","leds":1},{"ip":"192.168.1.21","leds":5}])",
       R"([{"ip":"192.168.1.21","leds":1},{"ip":"192.168.1.22","leds":1},{"ip":"192.168.1.23","leds":1},{"ip":"192.168.1.24","leds":1},{"ip":"192.168.1.25","leds":1}])"}) {
     send(app,"save","DAL",70,"power",0,invalid);
@@ -289,132 +289,222 @@ static void nodeSettings() {
     assert(!workerTask && commits==before && status(app)["team"]=="BOS");
     assert(status(app)["error"]=="Check node IPs, local subnet and LED counts");
   }
-  assert(datagrams.empty());
+  assert(posts.empty());
 }
-static void mirror() {
-  const char* nodes=R"([{"ip":"192.168.1.21","leds":120},{"ip":"192.168.1.22","leds":1440}])";
-  gd::Sports setup;
-  setup.setup();
-  send(setup,"save","DAL",70,"power",0,nodes);
-  tick(setup);
-  reply(setup,scores,schedule("1451"));
-  assert(datagrams.empty()); // Preview cannot stream, even for a live power play.
+static const char* nodes=R"([{"ip":"192.168.1.21","leds":120},{"ip":"192.168.1.22","leds":5278}])";
+static const char* one=R"([{"ip":"192.168.1.21","mac":"123456789ABC"}])";
+static string peer(int host,bool post=false) {
+  return "http://192.168.1."+std::to_string(host)+(post?"/json/state":"/json/si");
+}
+static string original(int host) {
+  const char* mac=host==21?"123456789abc":"fedcba987654";
+  return string(R"({"info":{"live":false,"mac":")")+mac+
+    R"("},"state":{"nl":{"on":false},"pl":-1,"ps":7,"on":false,"bri":)"+std::to_string(host)+
+    R"(,"udpn":{"send":true},"ledmap":3,"psave":2,"seg":[)"
+    R"({"id":0,"start":0,"stop":48,"on":true,"fx":1,"sx":27,"ix":64,"pal":2,"col":[[1,2,3,9],[4,5,6],[7,8,9]]},)"
+    R"({"id":3,"on":false,"sel":false,"fx":8,"sx":9,"ix":7,"pal":4,"col":[[9,8,7],[6,5,4],[3,2,1]]}]}})";
+}
+static JsonObject lastPost(int host) {
+  static DynamicJsonDocument body(8192);
+  assert(!posts.empty() && posts.back().first==peer(host,true));
+  assert(!deserializeJson(body,posts.back().second));
+  auto cmd=body.as<JsonObject>();
+  assert(cmd["udpn"]["nn"]==true && cmd["udpn"].size()==1 && cmd["tt"]==0);
+  for(auto key:{"ps","psave","ledmap","win","live","transition"})assert(!cmd.containsKey(key));
+  assert(cmd["seg"].size()==2 && cmd["seg"][0]["id"]==0 && cmd["seg"][1]["id"]==3);
+  for(JsonObject s:cmd["seg"].as<JsonArray>()) {
+    for(auto key:{"i","start","stop","sel","n","bri","grp","rev"})assert(!s.containsKey(key));
+  }
+  return cmd;
+}
+// A switch or restore reads the currently playing scene, never the original.
+static void exchange(gd::Sports& app,int host,int fx,int limit=70,bool restore=false) {
+  const auto n=posts.size();
+  string current=original(host);
+  if(restore || (fx==28 && currentPreset!=1 && limit==70))current.replace(current.find("[1,2,3,9]"),9,"[8,8,8,8]");
+  replies(app,{{peer(host),current,200,{},true}});
+  reply(app,peer(host,true),R"({"success":true})");
+  auto data=lastPost(host);
+  assert(posts.size()==n+1);
+  if(restore) {
+    assert(data["on"]==false && data["bri"]==host && data["pd"]==7);
+    assert(data["seg"][0]["fx"]==1 && data["seg"][0]["pal"]==2);
+    assert(data["seg"][0]["col"][0][3]==9 && data["seg"][0]["col"][1][3]==0);
+    assert(data["seg"][1]["on"]==false && data["seg"][1]["fx"]==8);
+  } else {
+    assert(data["on"]==true && data["bri"]==limit);
+    for(JsonObject seg:data["seg"].as<JsonArray>()) {
+      assert(seg["on"]==true && seg["fx"]==fx && seg["pal"]==0);
+      if(fx==12)assert(seg["sx"]==105 && seg["ix"]==170 && seg["col"][0][1]==104);
+      if(fx==0)assert(seg["col"][0][1]==255 && seg["col"][0][2]==255);
+    }
+  }
+}
+static void nativeEffects() {
   gd::Sports app;
   app.setup();
-  auto info=status(app);
-  assert(info["nodes"].size()==2 && info["port"]==21324);
-  assert(info["nodes"][0]["ip"]=="192.168.1.21" && info["nodes"][1]["leds"]==1440);
-  assert(info["streaming"]==false);
-
+  send(app,"save","DAL",70,"power",0,nodes);
+  tick(app);
+  reply(app,scores,schedule("1451"));
+  assert(!workerTask && posts.empty());
   send(app,"test","DAL",70,"power",0,nodes);
   tick(app);
-  for(int i=0;i<50;++i) {
-    const auto count=datagrams.size();
-    tick(app,10);
-    assert(datagrams.size()<=count+1); // One data packet per pass through WLED.
-  }
-  assert(status(app)["streaming"]==true && datagrams.size()>=4);
-  unsigned offsets=0;
-  for(const auto& packet:datagrams) {
-    const auto& b=packet.data;
-    assert(packet.port==21324 && packet.ip[0]==192 && packet.ip[1]==168 && packet.ip[2]==1);
-    assert(b.size()>=7 && b[0]==4 && b[1]==2 && b[4]==70 && b[6]==0);
-    const unsigned start=(b[2]<<8)|b[3];
-    if(packet.ip[3]==21) {
-      assert(!start && b.size()==4+3*120);
-      offsets|=8;
-    } else {
-      assert(packet.ip[3]==22 && !(start%480) && start<1440 && b.size()==4+3*480);
-      offsets|=1u<<(start/480);
-    }
-  }
-  assert(offsets==15);
-  auto released=[&]{
-    for(int i=0;i<30;++i)tick(app,10);
-    unsigned recipients=0;
-    for(const auto& p:datagrams) {
-      assert(p.data==std::vector<uint8_t>({4,0}));
-      recipients|=p.ip[3]==21 ? 1 : p.ip[3]==22 ? 2 : 0;
-    }
-    assert(recipients==3 && status(app)["streaming"]==false);
-    datagrams.clear();
-    tick(app,500);
-    assert(datagrams.empty() && bri==33);
-  };
-  datagrams.clear();
-  tick(app,4500); // End the original five-second test.
-  released();
+  exchange(app,21,12);
+  exchange(app,22,12);
+  assert(status(app)["receiversActive"]==2 && status(app)["nodes"][1]["leds"]==5278);
+  for(unsigned i=0;i<499;++i)tick(app,10);
+  assert(!workerTask && posts.size()==2);
+  tick(app,10);
+  assert(status(app)["recovering"]==true);
+  exchange(app,21,0,0,true);
+  exchange(app,22,0,0,true);
+  assert(!workerTask && status(app)["recovering"]==false && bri==33);
 
-  send(app,"start","DAL",70,"power",3,nodes);
+  send(app,"start","DAL",70,"power",3,one);
   tick(app);
   reply(app,scores,schedule("1451"));
   tick(app,2999);
-  assert(datagrams.empty()); // Obey the same TV delay as the local controller.
-  for(int i=0;i<50;++i)tick(app,10);
-  assert(datagrams.size()>=4 && status(app)["active"]=="power");
-  datagrams.clear();
+  assert(!workerTask);
+  tick(app,1);
+  exchange(app,21,12);
+  tick(app,7000);
+  reply(app,landing,game("1451"));
+  assert(!workerTask);
+  tick(app,10000);
+  reply(app,landing,game("1451",1));
+  tick(app,3000);
+  exchange(app,21,28);
+  tick(app,7000);
+  reply(app,landing,game("1451",1));
+  tick(app,5000);
+  exchange(app,21,12);
   send(app,"stop");
   tick(app);
-  released();
+  exchange(app,21,0,0,true);
+  assert(!workerTask && status(app)["receiversActive"]==0);
+  posts.clear();
+}
+static void failures() {
+  gd::Sports app;
+  app.setup();
+  auto play=[&]{
+    send(app,"test","DAL",70,"power",0,one);
+    tick(app);
+    assert(workerTask && status(app)["active"]=="power");
+  };
+  auto stop=[&]{send(app,"stop");tick(app);};
+  for(string bad:{original(22),string("{}"),string("{"),string(11000,' ')}) {
+    play();
+    reply(app,peer(21),bad);
+    assert(!workerTask && posts.empty() && status(app)["nodeError"]!="");
+    stop();
+  }
+  play();
+  stop(); // Stop before the GET completes must suppress the event entirely.
+  reply(app,peer(21),original(21));
+  assert(!workerTask && posts.empty());
+  play();
+  reply(app,peer(21),original(21));
+  stop(); // Stop after a POST has been scheduled must restore, even on a lost ACK.
+  reply(app,peer(21,true),"",503);
+  tick(app,1000);
+  exchange(app,21,0,0,true);
+  assert(!workerTask && posts.size()==2);
+  posts.clear();
 
-  // UDP trouble must leave local effects working. Check the smallest strip
-  // and ensure the sender recovers without another Test or Start command.
-  udpFailure=true;
-  send(app,"test","DAL",70,"goal",0,R"([{"ip":"192.168.1.21","leds":1}])");
+  play();
+  reply(app,peer(21),"",307);
+  assert(!workerTask && posts.empty());
+  tick(app,999);
+  assert(!workerTask);
+  tick(app,1);
+  exchange(app,21,12);
+  stop();
+  reply(app,peer(21),original(22)); // IP reused. Never write to another MAC.
+  tick(app,1000);
+  exchange(app,21,0,0,true);
+  assert(!workerTask && posts.size()==2 && status(app)["nodeError"]=="");
+  posts.clear();
+}
+static void isolatedFailures() {
+  gd::Sports app;
+  app.setup();
+  send(app,"test","DAL",70,"power",0,nodes);
   tick(app);
-  tick(app,250);
-  assert(datagrams.empty() && status(app)["streaming"]==false && status(app)["active"]=="goal");
-  assert(status(app)["nodeError"].as<string>().size()>0);
-  udpFailure=false;
-  tick(app,250);
-  assert(datagrams.size()==1 && datagrams[0].data.size()==5 && datagrams[0].data[0]==2);
-  assert(status(app)["streaming"]==true && status(app)["nodeError"]=="");
-  send(app,"stop");
+  reply(app,peer(21),"",503);
+  assert(status(app)["nodeIP"]=="192.168.1.21");
   tick(app);
-  assert(datagrams.back().data==std::vector<uint8_t>({4,0}));
-  datagrams.clear();
+  exchange(app,22,12);
+  tick(app,1000);
+  busy=true;
+  reply(app,peer(21),original(21));
+  assert(!workerTask && posts.size()==1);
+  busy=false;
+  tick(app);
+  reply(app,peer(21,true),R"({"success":false})");
+  assert(status(app)["receiversActive"]==1);
+  tick(app,2000);
+  exchange(app,21,12);
+  assert(status(app)["receiversActive"]==2);
+  tick(app,2000);
+  exchange(app,22,0,0,true);
+  for(unsigned attempt=0;attempt<6;attempt++) {
+    if(attempt)tick(app,1000u<<(attempt-1));
+    reply(app,peer(21),"",503);
+  }
+  tick(app,60000);
+  assert(!workerTask && status(app)["recovering"]==false && bri==33);
+  assert(status(app)["nodeIP"]=="192.168.1.21" && status(app)["nodeError"]=="Restore failed. Check receiver scenes");
+  posts.clear();
+
+  for(const char* field:{"live","frz","nl","pl","seg"}) {
+    DynamicJsonDocument doc(8192);
+    assert(!deserializeJson(doc,original(21)));
+    auto state=doc["state"].as<JsonObject>();
+    if(!strcmp(field,"live"))doc["info"]["live"]=true;
+    if(!strcmp(field,"frz"))state["seg"][0]["frz"]=true;
+    if(!strcmp(field,"nl"))state["nl"]["on"]=true;
+    if(!strcmp(field,"pl"))state["pl"]=1;
+    if(!strcmp(field,"seg"))state["seg"][1].remove("col");
+    string data;
+    serializeJson(doc,data);
+    send(app,"test","DAL",70,"power",0,one);
+    tick(app);
+    reply(app,peer(21),data);
+    assert(!workerTask && posts.empty() && status(app)["nodeError"]!="");
+    send(app,"stop");
+    tick(app);
+  }
+
+  // A local preset ID is meaningful only on the primary.
+  send(app,"test","DAL",70,"win",0,one);
+  tick(app);
+  assert(currentPreset==1);
+  exchange(app,21,28);
+  tick(app,5000);
+  exchange(app,21,0,0,true);
+  assert(!workerTask && currentPreset==13);
+  posts.clear();
 }
 static void scopedTest(gd::Sports& app) {
   const unsigned before=writes, saves=commits;
-  const char* one=R"([{"ip":"192.168.1.29","leds":481}])";
-  for(const auto* bad:{"[]",R"([{"ip":"192.168.1.29","leds":4},{"ip":"192.168.1.30","leds":4}])"}) {
+  for(const auto* bad:{"[]",nodes}) {
     send(app,"identify","DAL",20,"goal",0,bad);
     tick(app);
-    assert(datagrams.empty() && status(app)["testing"]==false);
+    assert(!workerTask && status(app)["testing"]==false);
   }
-  // Match the minimal command sent by the dashboard.
-  DynamicJsonDocument cmd(768);
-  assert(!deserializeJson(cmd,R"({"glowdeck":{"cmd":"identify","limit":100,"nodes":[{"ip":"192.168.1.29","leds":481}]}})"));
-  auto request=cmd.as<JsonObject>();
-  app.readFromJsonState(request);
+  const char* target=R"([{"ip":"192.168.1.29","leds":481}])";
+  send(app,"identify","DAL",100,"goal",0,target);
   tick(app);
-  tick(app,100);
+  exchange(app,29,0,48);
   auto info=status(app);
   assert(info["testing"]==true && info["identifying"]=="192.168.1.29");
   assert(info["nodes"][0]["ip"]=="192.168.1.21" && info["temporary"]==false);
-  assert(info["streaming"]==true && datagrams.size()==2 && writes==before);
-  unsigned n=0;
-  for(const auto& d:datagrams) {
-    assert(d.ip[3]==29 && d.port==21324 && d.data[0]==4);
-    assert(n==unsigned((d.data[2]<<8)|d.data[3]));
-    assert(d.data.size()>7);
-    for(size_t i=4;i<d.data.size();i+=3,n++)
-      assert(!d.data[i] && d.data[i+1]==48 && d.data[i+2]==48);
-  }
-  assert(n==481);
-  tick(app,4900);
-  assert(datagrams.size()==3 && datagrams.back().ip[3]==29);
-  assert(datagrams.back().data==std::vector<uint8_t>({4,0}));
+  tick(app,5000);
+  exchange(app,29,0,0,true);
   assert(status(app)["identifying"]=="" && status(app)["testing"]==false);
-  datagrams.clear();
-  send(app,"identify","DAL",15,"goal",0,one);
-  tick(app);
-  assert(datagrams[0].data[5]==15);
-  send(app,"stop");
-  tick(app);
-  assert(datagrams.size()==2 && datagrams.back().ip[3]==29 && datagrams.back().data.size()==2);
-  assert(writes==before && commits==saves && !workerTask);
-  datagrams.clear();
+  assert(posts.size()==2 && writes==before && commits==saves && !workerTask);
+  posts.clear();
 }
 static void phaseTwo() {
   // Version 2.0.1 stored the original 18 bytes plus four address/length pairs.
@@ -434,7 +524,7 @@ static void phaseTwo() {
   send(legacy,"save","DAL",75,"power",0,targets,true);
   tick(legacy);
   reply(legacy,scores,schedule("1551"));
-  assert(commits==before+1 && datagrams.empty());
+  assert(commits==before+1 && posts.empty());
   gd::Sports app;
   app.setup();
   assert(status(app)["nodes"][1]["name"]=="Matrix" && status(app)["nodes"][0]["mac"]=="123456789abc");
@@ -454,25 +544,23 @@ static void phaseTwo() {
   tick(app,250);
   app.handleOverlayDraw();
   assert(status(app)["active"]=="matchup" && status(app)["held"]=="matchup");
-  assert(datagrams.empty() && bri==60 && strip.pixels[0]==0xC8102E && strip.pixels[59]==0x006847);
+  assert(posts.empty() && bri==60 && strip.pixels[0]==0xC8102E && strip.pixels[59]==0x006847);
   tick(app,9750);
-  strip.framePending=true;
   reply(app,landing,game("1551",1));
-  assert(datagrams.empty());
-  strip.framePending=false;
-  for(unsigned n=0;n<4;n++)tick(app,100);
-  assert(status(app)["streaming"]==true && status(app)["active"]=="goal");
-  tick(app,9600);
+  exchange(app,21,28,75);
+  exchange(app,22,28,75);
+  assert(status(app)["receiversActive"]==2 && status(app)["active"]=="goal");
+  tick(app,10000);
   reply(app,landing,game("1551",1));
-  datagrams.clear();
   tick(app,2000);
-  assert(status(app)["streaming"]==false && status(app)["active"]=="matchup");
-  assert(datagrams.size()==2 && datagrams[0].data.size()==2 && datagrams[1].data.size()==2);
-  datagrams.clear();
+  exchange(app,21,0,0,true);
+  exchange(app,22,0,0,true);
+  assert(status(app)["receiversActive"]==0 && status(app)["active"]=="matchup");
+  posts.clear();
   send(app,"stop");
   tick(app);
   assert(status(app)["armed"]==false && bri==33 && currentPreset==13);
-  assert(datagrams.empty() && !workerTask && commits==before+1);
+  assert(posts.empty() && !workerTask && commits==before+1);
 }
 
 int main() {
@@ -485,7 +573,9 @@ int main() {
   refreshAndDelay(glowdeck);
   retryBusyJson(glowdeck);
   nodeSettings();
-  mirror();
+  nativeEffects();
+  failures();
+  isolatedFailures();
   phaseTwo();
   std::cout<<"GlowDeck controller tests passed ("<<urls.size()<<" requests, "
            <<writes<<" light writes)\n";

@@ -1,4 +1,4 @@
-# Building and testing GlowDeck 2.1.0 preview
+# Building and testing GlowDeck 2.2.0 preview
 
 ## Standalone source
 
@@ -62,11 +62,13 @@ The main WLED loop applies lights, remembers the original scene in RAM and proce
 
 Persistent settings live in the `glowdeck` NVS namespace under `sports_v2`. Only an explicit Save writes them. The last six events, in-flight commands, delayed events and the lighting snapshot are volatile. No physical pins are reserved by the usermod.
 
-The 2.1 settings preserve the original 18-byte prefix and the 2.0.1 layout with four six-byte IPv4 and length slots. The extended record adds receiver names, MAC addresses and the team-color preference. Old settings load with team colors enabled and no stored identities. Detect and save the receivers to retain their identities after restart.
+The 2.2 settings preserve the original 18-byte prefix and the 2.0.1 layout with four six-byte IPv4 and length slots. The extended record adds receiver names, MAC addresses and the team-color preference. Old settings load with team colors enabled and no stored identities. Detect and save the receivers to retain their identities after restart.
 
-During ordinary live play, the optional `matchup` scene paints the primary's existing pixel buffer through WLED's overlay hook. The away half comes first and the home half gets any odd pixel. The scene uses a secondary color to distinguish identical primaries. It follows TV delay, yields to game events and sends no UDP frames.
+During ordinary live play, the optional `matchup` scene paints the primary's existing pixel buffer through WLED's overlay hook. The away half comes first and the home half gets any odd pixel. The scene uses a secondary color to distinguish identical primaries. It follows TV delay, yields to game events and stays local to the primary.
 
-During events the primary samples rendered pixels for each selected receiver. WLED DNRGB packets go to individual local IP addresses on the primary UDP port. A one-pixel target uses DRGB. A single transmit buffer carries up to 480 pixels per packet, at most one data packet per loop iteration and up to 12 frames per second. A zero-timeout packet releases each receiver at the end. A two-second timeout covers packet loss. Receivers do not need matching presets.
+At each event change, including an individual cyan test or restoration, the primary reads `GET /json/si` on each selected local IP, then sends `POST /json/state` on port 80. Each POST sets `udpn.nn` to suppress WLED sync notifications for that request and requires a successful JSON acknowledgment. The sender never follows redirects. The WLED loop owns the JSON lock and per-receiver snapshots. A short-lived FreeRTOS worker with a 6 KiB stack handles one exchange at a time, reusing one 10 KiB buffer for a read/write pair. GlowDeck serializes receiver exchanges with NHL requests.
+
+The first read captures power, brightness, preset metadata and the segment fields that change, including RGBW colors. Only explicit segment IDs and scene fields go back. The receiver keeps its own layout. More than 12 active segments, a different MAC, incompatible state or an oversized reply prevents the write. The primary retries an event up to twice and a restore up to five times with exponential backoff. Stop cancels unsent effects. A POST that lost its acknowledgment still gets a restore attempt. If a restore fails permanently, the dashboard reports the error and affected IP. Snapshots are RAM-only. A primary reset requires manual recovery on affected receivers.
 
 ## Local API
 
@@ -80,7 +82,7 @@ Read `GET /json/info` and inspect its `glowdeck` object. Send JSON to `POST /jso
 {"glowdeck":{"cmd":"stop"}}
 ```
 
-A preview can include a team code, for example `{"glowdeck":{"cmd":"refresh","team":"UTA"}}`. A team change while stopped affects the in-memory selection only. The status includes `startUTC`, `http`, `updating`, `nodes`, `port`, `streaming`, `nodeError`, `colors`, `identifying` and `temporary`. The latter compares runtime settings against the last saved configuration. Send `{"glowdeck":{"cmd":"revert"}}` while stopped to reload saved settings and refresh the schedule.
+A preview can include a team code, for example `{"glowdeck":{"cmd":"refresh","team":"UTA"}}`. A team change while stopped affects the in-memory selection only. The status includes `startUTC`, `http`, `updating`, `nodes`, `receiversActive`, `recovering`, `nodeError`, `nodeIP` (on failure), `colors`, `identifying` and `temporary`. The latter compares runtime settings against the last saved configuration. Send `{"glowdeck":{"cmd":"revert"}}` while stopped to reload saved settings and refresh the schedule.
 
 For a five-second dim cyan test, send exactly one local receiver and a brightness limit of 1–255. The test caps brightness at 48, reports the target IP in `identifying` and leaves the local scene and receiver list unchanged. Stop cancels it early.
 
@@ -94,9 +96,9 @@ Supply the complete configuration for `save`, `start` or `test`. The example sho
 {"glowdeck":{"cmd":"test","team":"UTA","delay":20,"limit":100,"colors":true,"presets":[0,0,0,0,0,0,0,0,0,0,0,0],"event":"power"}}
 ```
 
-Add `"nodes":[{"ip":"192.168.10.23","leds":120}]` inside `glowdeck` using your own receiver address. Each row accepts an optional `name` (31 bytes maximum) and `mac` (12 hexadecimal digits). Include all rows and `colors` on every Start, Save and group Test. Omitting the list selects only the primary. Omitting `colors` disables the live split for legacy API clients. Only Save persists the settings.
+Add `"nodes":[{"ip":"192.168.10.23","leds":120}]` inside `glowdeck` using your own receiver address. Each row accepts optional `leds` (1–65534, display only), `name` (31 bytes maximum) and `mac` (12 hexadecimal digits). Include all rows and `colors` on every Start, Save and group Test. Omitting the list selects only the primary. Omitting `colors` disables the live split for legacy API clients. Only Save persists the settings.
 
-The browser reads the primary's `/json/nodes` and queries local receivers via `/json/info`, `/json/cfg` and, for mapped displays, `/json/state`. It checks identity when a MAC is available and asks before applying a new IP. It derives the output span from the largest `start + len` in `hw.led.ins`. A matrix's logical dimensions can exceed this span. Detection never writes to receivers. The firmware does not verify MAC addresses for raw API commands or while monitoring without a browser.
+The browser reads the primary's `/json/nodes` and queries local receivers via `/json/info`, `/json/cfg` and, for mapped displays, `/json/state`. It checks identity when a MAC is available and asks before applying a new IP. It derives the output span from the largest `start + len` in `hw.led.ins`. A matrix's logical dimensions can exceed this span. Detection never writes to receivers. The firmware verifies stored MAC addresses before writing, even with the browser closed. An IP-only entry uses the first valid MAC for that event and checks it again on subsequent changes and restore.
 
 The `event` key is only needed for a test. Preset positions and event keys follow this order
 
@@ -109,7 +111,7 @@ pregame start goal against power kill intermission period overtime shootout win 
 1. Confirm USB recovery is available. Back up, install and set the correct pins, LED type, current limit and NTP. Verify that WLED responds and shows a sensible time.
    Check `uptime` in `/json/info` before and after enabling NTP with a hostname and pressing Save. Verify uptime keeps increasing, the box stays checked on reload and the controller still synchronizes after a manual restart.
 2. Start with a short strip or a low brightness limit. Run the five-second power play test, then a goal test using a known scene preset. Confirm that brightness, power and selected segments return to their prior values. Try Stop during the preview.
-   Verify each receiver's detected count and individual test. Include a mapped display, then test all receivers together. Verify no UDP stream during schedule preview, the same event delay on all strips and automatic recovery after disconnecting the sender.
+   Verify each receiver's detected count and individual test. Include a mapped display, then test all receivers together. Verify no receiver writes during schedule preview, one JSON scene change per event per receiver, and no repeated writes while holding a power play. Disconnect one receiver during Stop, reconnect during backoff and confirm it restores without affecting the others.
 3. Refresh NHL status and check free heap and uptime in /json/info before and after repeated requests. Confirm that a live game updates the score, clock and event log with the phone closed.
 4. During live play, verify away and home colors on the primary only. Check that an advantage lasts through a stoppage longer than 12 seconds and resumes after a goal if still in effect. Confirm the split returns at even strength after your TV delay. Repeat with team colors disabled and verify the original scene returns.
 5. Check the two-minute data-loss safety release and recovery. Stop while an update is under way, then confirm no late lighting change. Restart the controller and confirm saved settings survive with monitoring off.

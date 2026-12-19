@@ -1,4 +1,4 @@
-<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>GlowDeck Sports 2.1.0</title>
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>GlowDeck Sports 2.2.0</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#0b0f16;color:#f4f7fb;font:15px/1.4 system-ui,sans-serif;color-scheme:dark;--green:#bbf763;--line:#2a3443}
@@ -126,7 +126,7 @@ footer{text-align:center}
 <input id="limit" type="number" inputmode="numeric" min="1" max="255" required disabled>
 <details id="peers">
 <summary>Other WLED lights <small id="count">0/4</small></summary>
-<small>On each receiver, enable Receive UDP realtime in Sync Interfaces and use UDP port <span id="port">21324</span>. Use zero offset and turn off “Use main segment only”. We check LED counts in your browser. You can also enter them manually (1–1,440).</small>
+<small>Each light runs the event on its own segments via the WLED JSON API. Keep HTTP port 80 reachable. LED counts are optional. If the primary loses power, reselect your normal scenes in WLED.</small>
 <div class="row">
 <select id="found" aria-label="Add a WLED light" disabled><option value="">Add a WLED light…</option><option value="manual">Enter IP manually</option></select>
 <button id="scan" aria-label="Refresh WLED lights" title="Refresh WLED lights">↻</button>
@@ -136,7 +136,7 @@ footer{text-align:center}
 <template id="target"><div class="item">
 <div class="row"><b></b><button class="remove" aria-label="Remove light">×</button></div>
 <input aria-label="Receiver IPv4 address" inputmode="decimal" placeholder="192.168.1.23" maxlength="15" required>
-<label class="row">LED count<input type="number" inputmode="numeric" min="1" max="1440" required></label>
+<label class="row">LED count<input type="number" inputmode="numeric" min="1" max="65534" placeholder="Optional"></label>
 <small class="hint" role="status"></small>
 <button class="use" hidden></button>
 <div class="row"><button class="check">Detect</button><button class="identify">Test 5s</button></div>
@@ -144,7 +144,7 @@ footer{text-align:center}
 </details>
 <details id="overrides">
 <summary>WLED presets</summary>
-<small>Use 0 for a built-in effect or enter a saved preset ID. Presets use their own brightness.</small>
+<small>Use 0 for a built-in effect or enter a saved preset ID. Presets apply to the primary only. Receivers use the built-in event colors and effects.</small>
 <div id="rules"></div>
 </details>
 <div class="row"><button id="save" class="primary" disabled>Save to controller</button><button id="revert" disabled>Revert</button></div>
@@ -152,7 +152,7 @@ footer{text-align:center}
 </details>
 </div>
 </article>
-<footer>GlowDeck Sports 2.1.0 · WLED usermod</footer>
+<footer>GlowDeck Sports 2.2.0 · WLED usermod</footer>
 </main>
 <script>
 'use strict';
@@ -172,7 +172,7 @@ for(const [id,name] of Object.entries(EVENTS)){
 $('event').value='goal';
 const fields=[$('delay'),$('limit'),...keys.map(k=>$('r_'+k))];
 let state,online=false,busy=false,dirty=false,timer,reader;
-const locked=()=>state&&(state.armed||state.testing||state.active);
+const locked=()=>state&&(state.armed||state.testing||state.active||state.recovering);
 const found=$('found'),targets=$('targets'),peers=$('peers');
 let local;
 const rows=()=>Array.from(targets.children);
@@ -193,7 +193,7 @@ function lineup(){
     line.className='row';
     const title=document.createElement('b');
     title.textContent=node.name||node.ip||'Enter address';
-    label.append(title,[node.name&&node.ip,node.leds?node.leds+' LEDs':'Set LED count'].filter(Boolean).join(' · '));
+    label.append(title,[node.name&&node.ip,node.leds?node.leds+' LEDs':'Native effects'].filter(Boolean).join(' · '));
     if(r.blocked){label.className='bad';label.append(' · Check address')}
     else if(node.ip&&!node.mac)label.append(' · IP only');
     line.append(label);
@@ -259,7 +259,7 @@ function addNode({ip,leds,name,mac}){
   mac=macOf(mac);
   address.value=ip;
   size.value=leds||'';
-  r.node=()=>({ip:address.value.trim(),leds:size.valueAsNumber,...(name&&{name}),...(mac&&{mac})});
+  r.node=()=>({ip:address.value.trim(),...(size.value&&{leds:size.valueAsNumber}),...(name&&{name}),...(mac&&{mac})});
   const title=()=>q('b').textContent=name||'WLED receiver';
   title();
   function message(s,bad=false){
@@ -296,7 +296,7 @@ function addNode({ip,leds,name,mac}){
     }
     if(r.blocked){r.blocked=false;use.hidden=true;message('Address verified.');lineup()}
     if(!info?.leds){
-      message('Detection unavailable. Check the IP and enter the count manually.',true);
+      message('Detection unavailable. Check the IP or enter the optional count manually.',true);
       return true;
     }
     const next=shortName(info.name)||name;
@@ -309,7 +309,7 @@ function addNode({ip,leds,name,mac}){
     const m=info.leds.matrix,custom=info.maps?.some?.(v=>v?.id>0);
     const map=(m||custom)?(await get(node.ip,'state'))?.ledmap:0;
     if(stale())return false;
-    const inputs=cfg?.hw?.led?.ins,live=cfg?.if?.live;
+    const inputs=cfg?.hw?.led?.ins;
     const outputs=Array.isArray(inputs)&&inputs.length&&inputs.every(o=>Number.isInteger(o.len)&&o.len>0&&Number.isInteger(o.start)&&o.start>=0);
     const count=outputs?Math.max(...inputs.map(o=>o.start+o.len)):m||custom?0:info.leds.count;
     const notes=[];
@@ -318,19 +318,14 @@ function addNode({ip,leds,name,mac}){
     const mapped=m||custom||map;
     if(count>0&&Number.isInteger(count)){
       notes.push(count+' LEDs detected.');
-      if(count>1440)notes.push('Only the first 1,440 addresses can be sent. Enter a smaller count.');
-      else if(!locked()){
+      if(count<65535&&!locked()){
         if(!size.value){size.value=count;changed()}
         else if(+size.value!==count)offer('Use '+count+' LEDs',()=>size.value=count);
       }
-    }else notes.push('Enter the physical output length manually.');
-    if(mapped&&info.leds.count>1440)notes.push('Map exceeds 1,440 addresses.');
-    if(mapped)notes.push(live?.rlm===false?'Respect LED Maps is off for realtime.':
-      'Partial display? In Sync Interfaces → Realtime, turn off Respect LED Maps for physical wiring order. This affects other realtime streams too.');
-    if(live?.en===false)notes.push('Enable Receive UDP realtime.');
-    if(live?.mso||live?.offset)notes.push('Use the full strip and zero offset.');
-    if(info.udpport&&info.udpport!==state.port)notes.push('Set UDP port to '+state.port+'.');
-    message(notes.join(' '),!count||count>1440||!!(mapped&&live?.rlm));
+    }else notes.push('LED count optional.');
+    if(mapped)notes.push('Native effects use this controller’s map and segment layout.');
+    if(info.live)notes.push('Stop realtime input before testing.');
+    message(notes.join(' '),!!info.live);
     return true;
   };
   r.check=(full=true)=>{
@@ -391,7 +386,7 @@ function controls(){
   const ips=Array.from(targets.querySelectorAll('input:not([type])'),e=>e.value.trim());
   for(const o of found.options)o.disabled=!!o.value&&o.value!=='manual'&&ips.includes(o.value);
   $('stop').hidden=!running;
-  $('stop').disabled=busy;
+  $('stop').disabled=busy||!!state?.recovering;
   $('start').hidden=running;
   $('refresh').disabled=busy;
   $('refresh').title=online?'Refresh game':'Reconnect to WLED';
@@ -453,7 +448,6 @@ function render(info){
   online=true;
   local=info.ip;
 
-  text('port',g.port||21324);
   if(!dirty||(locked()&&!g.identifying)){
     dirty=false;
     $('team').value=g.team;
@@ -473,15 +467,15 @@ function render(info){
   $('sync').hidden=!/ntp|clock sync/i.test(g.feed+' '+g.error);
   text('link','Connected');
   $('link').className='good';
-  text('lightstatus',g.testing?'Testing':g.armed?'Monitoring':g.active?'Active':'Stopped');
+  text('lightstatus',g.recovering?'Restoring receivers':g.testing?'Testing':g.armed?'Monitoring':g.active?'Active':'Stopped');
   $('lightstatus').className=locked()?'good':'';
   const preset=g.presets[keys.indexOf(g.active)];
   text('hold',g.identifying?'Testing '+g.identifying+' only':g.active==='matchup'?'Team colors · '+g.away+' / '+g.home:g.active?[EVENTS[g.active]||g.active,preset?'Preset '+preset:'Built-in'].join(' · '):'');
   const pending=g.pending?g.pending+' queued':'';
   const hold=g.held&&g.held!==g.active?(EVENTS[g.held]||'Team colors')+' paused':'';
   text('action',[hold,pending].filter(Boolean).join(' · '));
-  text('sharing',g.streaming&&!g.identifying?'Sending UDP to '+g.nodes.length+' other light'+(g.nodes.length===1?'':'s'):'');
-  text('error',[g.error,g.nodeError].filter(Boolean).join(' · '));
+  text('sharing',g.receiversActive&&!g.identifying&&!g.recovering?'Native effects · '+g.receiversActive+' of '+g.nodes.length+' active':'');
+  text('error',[g.error,g.nodeError&&[g.nodeIP,g.nodeError].filter(Boolean).join(' · ')].filter(Boolean).join(' · '));
   const log=$('eventlog');
   log.replaceChildren();
   for(const [key,status,age] of g.log||[]){
@@ -521,7 +515,7 @@ async function request(cmd){
 }
 function schedule(soon=false){
   clearTimeout(timer);
-  if(!document.hidden)timer=setTimeout(poll,!online?8000:state.testing?1800:soon||state.updating?2000:state.armed?5000:20000);
+  if(!document.hidden)timer=setTimeout(poll,!online?8000:state.recovering?800:state.testing?1800:soon||state.updating?2000:state.armed?5000:20000);
 }
 async function poll(){
   if(busy||reader)return;

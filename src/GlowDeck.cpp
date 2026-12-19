@@ -3,7 +3,7 @@
 #include "Engine.h"
 #include "Feed.h"
 #include "Lights.h"
-#include "Receivers.h"
+#include "Native.h"
 #include "Web.h"
 #include <nvs.h>
 
@@ -78,9 +78,11 @@ struct Status {
   Game game;
   bool armed=false, testing=false, seen=false, updating=false;
   int http=0;
-  bool streaming=false, temporary=false;
+  uint8_t receiversActive=0;
+  bool recovering=false, temporary=false;
   char identifying[16]={};
   const char* nodeError="";
+  Receiver failedNode;
   uint32_t updated=0;
   Effect active=None, held=None;
   uint8_t pending=0;
@@ -96,7 +98,7 @@ struct Status {
     static const char* const phases[]={"","FUT","PRE","LIVE","FINAL"};
     static const char* const strengths[]={"","even","power","kill"};
     JsonObject o=root.createNestedObject("glowdeck");
-    o["version"]="2.1.0";
+    o["version"]="2.2.0";
     o["colors"]=bool(cfg.colors);
     o["temporary"]=temporary;
     o["identifying"]=String(identifying);
@@ -107,7 +109,13 @@ struct Status {
     o["delay"]=cfg.delay;
     o["limit"]=cfg.limit;
     cfg.receivers.write(o,cfg.ids);
-    o["port"]=udpPort; o["streaming"]=streaming; o["nodeError"]=nodeError;
+    o["receiversActive"]=receiversActive;
+    o["recovering"]=recovering;
+    o["nodeError"]=nodeError;
+    if(*nodeError) {
+      const auto& a=failedNode.addr;
+      o["nodeIP"]=IPAddress(a[0],a[1],a[2],a[3]).toString();
+    }
     JsonArray ids=o.createNestedArray("presets");
     for(auto id:cfg.presets)ids.add(id);
     o["armed"]=armed; o["testing"]=testing;
@@ -135,10 +143,11 @@ class Sports final : public Usermod {
   Engine engine;
   Feed network;
   Lights lights;
-  Mirror mirror;
+  NativeReceivers remote;
   Status view;
   Settings saved;
   Receivers probe;
+  Identity probeId;
   uint8_t probeLevel=0;
   QueueHandle_t commands=nullptr, published=nullptr;
   uint32_t ticket=0, nextPoll=0, testEnd=0, lastPublish=0;
@@ -152,8 +161,10 @@ class Sports final : public Usermod {
   void publish() {
     view.temporary=memcmp(&view.cfg,&saved,sizeof(saved))!=0;
     view.updating=once || network.busy();
-    view.streaming=mirror.streaming();
-    view.nodeError=mirror.error();
+    view.receiversActive=remote.active();
+    view.recovering=!view.armed && !view.testing && remote.pending();
+    view.nodeError=remote.error();
+    view.failedNode=remote.failedNode();
     view.pending=engine.pending();
     view.held=engine.held();
     if(published)xQueueOverwrite(published,&view);
@@ -217,6 +228,9 @@ class Sports final : public Usermod {
       release();
       return;
     }
+    if(!view.armed && !view.testing && remote.pending()) {
+      return; // Keep the original targets until the final restore completes.
+    }
     if(c.type==Refresh) {
       if(view.testing || restoring)return;
       if(!view.armed && c.options.team[0] && strcmp(c.options.team,view.cfg.team)) {
@@ -235,6 +249,7 @@ class Sports final : public Usermod {
     if(c.type==Invalid){view.error="Invalid sports command or settings";return;}
     if(c.type==Identify) {
       probe=c.options.receivers;
+      probeId=c.options.ids[0];
       probeLevel=c.options.limit>48?48:c.options.limit;
       auto& a=probe.list[0].addr;
       snprintf(view.identifying,sizeof(view.identifying),"%u.%u.%u.%u",a[0],a[1],a[2],a[3]);
@@ -299,7 +314,7 @@ class Sports final : public Usermod {
       }
       publish();
     }
-    if((view.armed || once) && !network.busy() && due(now,nextPoll)) {
+    if(!view.testing && (view.armed || once) && !network.busy() && !remote.busy() && due(now,nextPoll)) {
       once=false;
       const char* why=network.start(ticket,view.cfg.team,detailId);
       if(why){view.http=0;failure(why,now);}
@@ -347,21 +362,18 @@ public:
       engine.tick(now,view.cfg.delay);
       show(engine.visible());
     }
-    if(probeLevel) {
-      // Keep the original probe target until its release packet has gone out.
-      mirror.loop(probe,view.testing,now,probeLevel);
-      if(!view.testing) {
-        probeLevel=0;
-        view.identifying[0]=0;
-        publish();
-      }
-    } else {
-      const bool playing=(view.armed || view.testing) && view.active!=None && view.active!=Matchup && !restoring;
-      // Wait for WLED to render the new scene. Otherwise the first UDP
-      // frame can leak the primary-only team colors into an event.
-      if(!playing || !strip.needsUpdate())mirror.loop(view.cfg.receivers,playing,now);
+    const bool identify=probeLevel!=0;
+    const bool playing=(view.armed || view.testing) && view.active<None && !restoring;
+    const Effect event=identify ? (view.testing?Before:None) : playing?view.active:None;
+    remote.loop(identify?probe:view.cfg.receivers, identify?&probeId:view.cfg.ids,
+                event,view.cfg.team,identify?probeLevel:view.cfg.limit,identify,now,network.busy());
+    if(identify && !view.testing && !remote.pending()) {
+      probeLevel=0;
+      view.identifying[0]=0;
+      publish();
     }
-    if(view.streaming!=mirror.streaming() || view.nodeError!=mirror.error())publish();
+    if(view.receiversActive!=remote.active() || view.nodeError!=remote.error() ||
+       view.recovering!=(!view.armed && !view.testing && remote.pending()))publish();
     if(now-lastPublish>=200)publish();
   }
   void readFromJsonState(JsonObject& root) override {
@@ -385,7 +397,7 @@ public:
     else if(!strcmp(op,"revert"))c.type=Revert;
     else if(!strcmp(op,"identify")) {
       if(!obj["limit"].is<uint8_t>() || !(c.options.limit=obj["limit"].as<uint8_t>()) ||
-         !c.options.receivers.read(obj) || obj["nodes"].size()!=1)c.type=BadNodes;
+         !c.options.receivers.read(obj,c.options.ids) || obj["nodes"].size()!=1)c.type=BadNodes;
       else c.type=Identify;
     }
     else if(c.options.read(obj)) {
