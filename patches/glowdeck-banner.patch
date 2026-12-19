@@ -1,0 +1,40 @@
+diff --git a/wled00/data/common.js b/wled00/data/common.js
+index d90e222..99dc2c3 100644
+--- a/wled00/data/common.js
++++ b/wled00/data/common.js
+@@ -14,5 +14,5 @@ var loc = false, locip, locproto = "http:";
+ 		css.textContent =
+ 			'#devBanner{position:fixed;top:0;left:0;right:0;height:24px;line-height:24px;'+
+-			'background:repeating-linear-gradient(45deg,#a90,#a90 10px,#222 10px,#222 20px);'+
++			'background:#133e42;'+
+ 			'color:#fff;font:bold 11px/24px Helvetica,Verdana,sans-serif;letter-spacing:.5px;'+
+ 			'text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;'+
+@@ -22,5 +22,5 @@ var loc = false, locip, locproto = "http:";
+ 		var b = cE('div');
+ 		b.id = 'devBanner';
+-		b.textContent = '⚠ DEVELOPMENT BUILD — WORK IN PROGRESS — NOT FOR PRODUCTION USE';
++		b.textContent = 'GlowDeck Sports 2.2.1 · WLED preview';
+ 		d.body.insertBefore(b, d.body.firstChild);
+ 	}
+diff --git a/wled00/data/index.css b/wled00/data/index.css
+index 41cb9b7..fa8e057 100644
+--- a/wled00/data/index.css
++++ b/wled00/data/index.css
+@@ -88,5 +88,5 @@ body {
+ 	height: var(--dbh);
+ 	line-height: var(--dbh);
+-	background: repeating-linear-gradient(45deg, #a90, #a90 10px, #222 10px, #222 20px);
++	background: #133e42;
+ 	color: #fff;
+ 	font: bold 11px/var(--dbh) Helvetica, Verdana, sans-serif;
+diff --git a/wled00/data/index.htm b/wled00/data/index.htm
+index 6b7853f..ae5c09c 100644
+--- a/wled00/data/index.htm
++++ b/wled00/data/index.htm
+@@ -13,5 +13,5 @@
+ <body>
+ 
+-<div id="devBanner">⚠ DEVELOPMENT BUILD — WORK IN PROGRESS — NOT FOR PRODUCTION USE</div>
++<div id="devBanner">GlowDeck Sports 2.2.1 · WLED preview</div>
+ <div id="cv" class="overlay">Loading WLED UI...</div>
+ <noscript><div class="overlay" style="opacity:1;">Sorry, WLED UI needs JavaScript!</div></noscript>
