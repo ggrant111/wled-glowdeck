@@ -353,7 +353,8 @@ function openTab(tabI, force = false)
             frame.title = 'GlowDeck Sports';
             frame.src = getURL('/sports');
             panel.appendChild(frame);
-            gId('top').inert = _C.inert = true;
+            _C.inert = true;
+            gId('top').inert = gdNavMq.matches; // wide screens keep the top bar above Sports
         }
         updateTablinks(4);
         window.location.hash = 'Sports';
@@ -4705,6 +4706,7 @@ function gdNavInit(){
 	gdNavPlace();
 }
 function gdNavPlace(){
+ gId('top').inert=!!gId('gdPanel').firstChild&&gdNavMq.matches;
 	if(!gdNav)return;
 	let n=gdNav,on=gdNavMq.matches&&!simplifiedUI;
 	if(on===n.on)return;
