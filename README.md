@@ -39,36 +39,25 @@ The WLED settings, update and file pages use the GlowDeck header and colors from
 
 At **/gd**, Install stays disabled until you choose a file. The page then shows the file's name, size against the free space, the board it was built for and its version, and only enables Install when the package matches this controller and fits.
 
-## Editing the interface
- 
-Power sits in the GlowDeck header at every screen size. The ☰ menu holds Timer, Sync, Live preview, Info, Nodes and Settings, with switches showing which are on, plus the Files, Palettes and UI Update tools and the Light theme switch. UI Update opens /gd to install a new .gdu.
+## The interface
 
-**Home screen:** in Safari on iPhone or iPad, open the controller's address, tap Share → **Add to Home Screen**. GlowDeck then opens full-screen with its own icon and name. Add **/sports** the same way for a separate GlowDeck Sports icon. It still needs your Wi-Fi and the controller; it doesn't work offline. Android browsers add a shortcut that opens in the browser, because installable web apps need HTTPS, which WLED doesn't serve.
- The button at the end of the brightness row turns the live preview strip on and off. The header shows Reconnecting… when the controller stops answering. Simplified mode keeps its original layout.
+The `.gdu` holds two self-contained pages from `web/app/`: the main screen (`index.htm`) and Sports (`sports.htm`). Both are written from scratch for phones first and need no other files.
 
-Screens 1024 px and wider use the wide layout: Colors, Effects, Segments and Presets side by side, with brightness in the header and a Lights / Sports switch next to the logo. Sports opens in the same page. Turn off Wide layout in the menu to use tabs instead.
+**Main screen.** The top of the page is always the same: a live LED strip that mirrors what the controller is showing, the power button, a large brightness fader and up to 12 preset chips (your quick-load presets if you set any). Tap the strip to switch live preview on or off; with it off, the strip shows segment colors. The page accent follows your main light color. Below that, four tabs on phones (all panels side by side on screens 1100 px and wider):
 
-Your presets appear as a row of chips under the brightness slider, in the same order as the Presets list (up to 12, or your quick-load presets if you set any). Tap one to load it; the active preset is highlighted. The row is hidden until you save a preset.
+- **Color** — color wheel, color level, white channel and white temperature when the LEDs support them, hex entry and quick colors. Slot names come from the selected effect (Main, Background, Accent or the effect's own names).
+- **Effects** — the selected effect's sliders and options, search, filters for palette, 2D, sound and favorites. Favorites are stored in this browser.
+- **Palettes** — gradient previews using your current colors. A note appears when the selected effect doesn't use a palette.
+- **Segments** — a map of the strip, then one card per segment. The checkbox chooses which segments receive color, effect and palette changes; tap a name to use only that segment. Each card has power, brightness and an editor for name, range, grouping, spacing, direction, mirror and freeze.
+- **Presets** — search, tap to apply, **Save** to store the current look, and ••• to replace or delete one.
 
-Tapping an effect docks its speed and intensity controls at the bottom of the effect list. The list stays scrollable, so you can try other effects while the controls stay open. Done or Esc closes them.
+The ☰ menu holds live preview, the sleep timer, sync send and receive, links to Settings, Sports, Interface (/gd), Firmware (/update) and Files (/edit), controller details with Restart, and other WLED lights on the network. The dot next to the logo turns red while the controller isn't answering. The page uses WLED's WebSocket for instant updates and falls back to polling `/json/si` on builds without it.
 
-On the Colors tab, each color slot is named under its swatch (Main, Background, Accent, or the effect's own names), and the sliders under the wheel are labeled. The brightness slider shows a percentage.
+**Sports** keeps the same controls as before in the new style: the scoreboard shows both clubs' colors, with Start, game lights, the event log, tests and settings below.
 
-Search by name or filter by category in Effects. Tap a tile to apply its effect and adjust available controls. The dots simulate supported effect IDs at sample settings with synthetic audio for reactive effects. They use your selected colors: Color 1 for the effect and Color 2 for the background where the effect uses it. With a palette selected, effects that use palettes draw from it. Rainbow-style effects keep their hues until a palette is chosen. Copy Segment depends on the source segment. The 1D particle (PS) effects have simulations too. Tiles without a simulation show the name only. The controller renders the actual effect when selected. Favorites and the ten latest choices are stored in this browser for this controller. Simplified mode keeps its original selector.
+**Home screen:** in Safari on iPhone or iPad, open the controller's address, tap Share → **Add to Home Screen**. GlowDeck then opens full-screen with its own icon. Add **/sports** the same way for a separate Sports icon. Both still need your Wi‑Fi and the controller; they don't work offline. Android browsers add a shortcut that opens in the browser, because installable web apps need HTTPS, which WLED doesn't serve.
 
-Segments shows the whole strip as colored sections. Drag a white boundary to resize the segments on both sides, or select a boundary and use the arrow keys (Shift moves 10). Tap a section or card to select that segment for Colors and Effects. Zoom in for long installations. The arrows show each segment's direction. Hatched gray marks unassigned LEDs and orange stripes mark overlaps. The warnings list gaps, overlaps, segments past the last LED and the controller's segment limit. Overlaps are allowed.
-
-Layout changes (adding, splitting, resizing, names, direction, grouping, spacing and offset) stay in the browser until you tap **Apply**. Use Undo, Redo or Discard to experiment safely. Power, brightness, effect, color, freeze, segment group, blend mode and sound simulation apply immediately to segments that already exist.
-
-- **Auto setup** creates equal sections, a fixed number of LEDs per section, custom lengths such as `45, 60, 30, 45`, one segment per LED output, sections from a physical length and LED density, center-out pairs or repeated copies of the selected segments. Options name segments, alternate or mirror directions and leave gaps. LEDs outside the chosen range keep their segments. Replaced segments keep their IDs and effects. New segments copy the main segment's effect and colors.
-- **Layouts** offers templates for Roofline, Chromance, Hockey sticks, Lightbox letters, Center hub and serpentine Matrix rows, and saves, exports and imports your own layouts. Saved layouts stay in this browser. Exported files can be imported on other controllers. Check the warnings when the LED count differs.
-- **Identify** dims the strip and lights the segment for six seconds, green on the first LED and red on the last. **Find LEDs on the strip**, in Edit, lights a single LED so you can set a segment's start or end where it physically sits. Both draw two temporary segments on top of your layout and delete them afterwards. They need two free segment slots for dimming, one at minimum. If the page closes during identification, GlowDeck removes the temporary segments the next time it loads.
-- **Select** enables bulk editing with shortcuts for all, odd, even, inverted, every third and group A–D. Color and Effect open those tabs for the selected segments. Direction and More apply alternating direction, power, copy and paste of settings, repeat and delete.
-
-Edit has Direction choices for Forward, Reverse, Center out (reverse and mirror) and Outside in (mirror). Advanced settings cover grouping, spacing, offset, freeze, group, blend mode and sound simulation. 2D matrix setups keep the classic segment editor with its matrix options.
-
-
-Edit the files under `web/glowdeck/` for the main screen, shared page helpers and settings stylesheet. The source is derived from WLED at the revision above. The build copies these files into the pinned checkout before bundling. Keep them in sync when upgrading WLED. The fifth tab opens `web/sports.htm` through the existing /sports route. In the wide layout use the Lights / Sports switch in the header; in simplified mode use Sports in the header. Closing the tab stops dashboard polling while the firmware continues monitoring.
+To change the interface, edit `web/app/index.htm` or `web/app/sports.htm` and run `python3 tools/build.py --ui-only`; only Python is needed. `node tests/app.cjs` drives the main screen against a simulated controller and `SPORTS_PAGE=web/app/sports.htm node tests/dashboard.cjs` checks Sports. The files under `web/glowdeck/` style WLED's built-in settings, update and file pages and are compiled into the firmware. `web/sports.htm` remains the Sports page embedded in builds without the filesystem interface.
 
 ## 1. Match the controller
 

@@ -42,7 +42,15 @@ jobs:
         env:
           BOARD: ${{ inputs.profile || 'gd_c3_4m' }}
         run: python tools/build.py "$BOARD" --jobs "$(nproc)"
-      - run: python tools/check.py .build/WLED
+      - if: inputs.profile != 'ui-only'
+        run: python tools/check.py .build/WLED
+      - name: Test the interface against a simulated controller
+        if: inputs.profile == 'ui-only'
+        run: |
+          npm install --no-save --package-lock=false playwright
+          npx playwright install --with-deps chromium
+          node tests/app.cjs
+          SPORTS_PAGE=web/app/sports.htm node tests/dashboard.cjs
       - uses: actions/upload-artifact@v4
         with:
           name: GlowDeck-${{ inputs.profile || 'gd_c3_4m' }}

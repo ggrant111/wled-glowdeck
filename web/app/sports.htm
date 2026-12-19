@@ -1,0 +1,803 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#15131f">
+<meta name="color-scheme" content="dark">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="GD Sports">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="icon" href="data:image/png;base64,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">
+<link rel="apple-touch-icon" href="data:image/png;base64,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">
+<link rel="manifest" id="manifest">
+<title>GlowDeck Sports</title>
+<style>
+:root{--bg:#15131f;--raise:#1d1a2a;--well:#100e18;--line:#2e2a40;--line2:#3d3754;--text:#f1eef8;--mute:#9a94ad;--faint:#6c6683;
+ --acc:#ffb347;--on-acc:#1a1625;--bad:#ff7a85;--ok:#6fe3b4;--r-s:8px;--r-m:14px;--r-l:22px;
+ --num:ui-rounded,"SF Pro Rounded","Nunito","Segoe UI Variable Display",system-ui,sans-serif;
+ --score:"DIN Alternate","DIN Condensed",Bahnschrift,"Roboto Condensed","Arial Narrow",sans-serif-condensed,var(--num);color-scheme:dark}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html{background:var(--bg)}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased}
+main{max-width:560px;margin:auto;padding:calc(env(safe-area-inset-top,0px) + 6px) 16px calc(env(safe-area-inset-bottom,0px) + 28px)}
+[hidden]{display:none!important}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.row{display:flex;align-items:center;justify-content:space-between;gap:10px}
+header{display:flex;align-items:center;gap:10px;min-height:56px}
+header a{display:flex;align-items:center;gap:4px;height:40px;padding:0 12px 0 6px;margin-left:-6px;border-radius:99px;color:var(--text);text-decoration:none;font-weight:600;font-size:14px}
+header a:hover{background:var(--raise)}
+h1{margin:0 0 0 auto;font:800 19px/1 var(--num);letter-spacing:-.2px}
+h1 span{color:var(--mute);font-weight:600}
+small,label{font-size:13px;color:var(--mute)}
+a{color:var(--text);text-underline-offset:3px}
+button,select,input{font:inherit;color:inherit;min-width:0;min-height:44px;border-radius:var(--r-s);border:1px solid var(--line2);background:var(--well);padding:9px 12px}
+button{font-weight:650;cursor:pointer;background:none;border-radius:99px;padding:9px 16px}
+button:hover:not(:disabled),select:hover:not(:disabled){border-color:var(--mute)}
+button:disabled,input:disabled,select:disabled{opacity:.45;cursor:default}
+.primary{background:var(--acc);color:var(--on-acc);border-color:transparent}
+.primary:hover:not(:disabled){filter:brightness(1.08)}
+section,details{background:var(--raise);border-radius:var(--r-l);padding:16px;margin-top:12px}
+strong,summary{font:750 17px/1.25 var(--num)}
+
+/* match picker */
+#match{background:none;padding:0;margin:0}
+.pick{display:flex;gap:6px;align-items:center;margin-bottom:10px}
+#league{flex:none;height:36px;min-height:0;padding:0 10px;border-radius:99px;font-weight:700;font-size:13px;background:var(--raise);border-color:var(--line)}
+#team{flex:1;height:40px;min-height:0;font:750 18px/1 var(--num);background:none;border:0;padding:0 4px;text-overflow:ellipsis}
+#refresh{flex:none;width:40px;height:40px;min-height:0;padding:0;display:grid;place-items:center;border:0}
+#live{flex:none}
+#live:not(:empty){font-size:12px;font-weight:700;color:#ffd5d9;padding:4px 10px;border-radius:99px;background:#ff5d6c33}
+
+/* scoreboard: two team-color fields meet in the middle */
+.score{position:relative;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;text-align:center;font-variant-numeric:tabular-nums;border-radius:var(--r-l) var(--r-l) 0 0;padding:26px 8px 22px;overflow:hidden;
+ background:linear-gradient(100deg,var(--a,#2b2740) 0 46%,var(--well) 46% 54%,var(--h,#2b2740) 54%);isolation:isolate}
+.score:before{content:"";position:absolute;inset:0;background:linear-gradient(#15131f00 30%,#100e18c0);z-index:-1}
+.score span{font:700 18px/1 var(--score);letter-spacing:1.5px}
+.score span:after{content:"";display:block;width:34px;height:4px;margin:7px auto 4px;border-radius:2px;background:linear-gradient(90deg,var(--x,#555) 60%,var(--y,#777) 0 82%,var(--z,#999) 0)}
+.score b{display:block;font:700 72px/.9 var(--score);text-shadow:0 2px 18px #0008}
+.mid{min-width:116px;padding:0 6px}
+#period,#date{display:block;color:#d9d4e6}
+#clock{font:700 30px/1.1 var(--score);letter-spacing:.5px}
+#clock.scheduled{font-size:24px}
+#strength:not(:empty){display:inline-block;margin-top:6px;border-radius:99px;padding:3px 10px;font-size:12px;font-weight:700;background:#ffffff1f;color:var(--text)}
+#empty:not(:empty){grid-column:1/-1;padding:34px 12px;font:650 16px/1.3 var(--num)}
+#empty:empty,#empty:not(:empty)~div{display:none}
+#strip{height:22px;background:var(--well);border-radius:0 0 var(--r-l) var(--r-l);padding:7px 14px;opacity:.5;transition:opacity .4s}
+#strip:before{content:"";display:block;height:8px;background:linear-gradient(90deg,var(--sa,#3d3754) 50%,var(--sh,#3d3754) 0);-webkit-mask:radial-gradient(circle,#000 3px,#0000 3.6px) 0 0/11px 8px;mask:radial-gradient(circle,#000 3px,#0000 3.6px) 0 0/11px 8px}
+#strip.on{opacity:1;filter:drop-shadow(0 0 5px var(--sa)) drop-shadow(0 0 5px var(--sh))}
+#strip.event{animation:glow 1.1s ease-in-out infinite alternate}
+@keyframes glow{to{opacity:.55}}
+.meta{min-height:40px;padding:6px 2px}
+#feed.bad{color:var(--bad)}
+#lag{white-space:nowrap}
+#start,#stop{width:100%;min-height:54px;font-size:17px}
+#stop{background:#ff7a851f;border-color:var(--bad);color:#ffd5d9}
+
+/* status */
+#lightstatus{font-weight:700;font-size:13px;padding:4px 10px;border-radius:99px;background:var(--line);color:var(--mute)}
+#lightstatus.good{background:#6fe3b41f;color:var(--ok)}
+#lightstatus.good:before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:currentColor;margin-right:6px;box-shadow:0 0 6px currentColor;vertical-align:1px}
+#hold:not(:empty),#error:not(:empty),#action:not(:empty),#sharing:not(:empty),#notice:not(:empty){display:block;margin-top:8px;overflow-wrap:anywhere}
+#hold{color:var(--text);font-weight:650;font-size:15px}
+.good{color:var(--ok)}
+.bad,#error{color:var(--bad)}
+.item{padding:12px 0 0;margin-top:12px;border-top:1px solid var(--line);font-size:15px;overflow-wrap:anywhere}
+.item small{flex-shrink:0}
+.item b{font-weight:650}
+#mode{padding:3px 9px;border-radius:99px;border:1px solid currentColor;font-weight:700;font-size:12px}
+#lineup .row{margin-top:10px}
+#lineup b{display:block;color:var(--text);font-size:15px;overflow-wrap:anywhere}
+#lineup small{display:block;overflow-wrap:anywhere}
+#lineup button{flex-shrink:0;font-size:14px;min-height:38px;padding:6px 14px}
+#sharerow{margin-top:12px}
+#more,#sync:not([hidden]){display:block;margin-top:12px}
+
+/* events */
+#eventlog{margin-top:6px;max-height:240px;overflow:auto;scrollbar-width:thin;color:var(--mute);font-size:14px}
+#eventlog b{color:var(--text)}
+#eventlog .item:first-child{border:0;margin-top:4px;padding-top:0}
+
+/* settings */
+details{padding:0 16px}
+summary{display:flex;align-items:center;min-height:58px;cursor:pointer;list-style:none;gap:8px}
+summary::-webkit-details-marker{display:none}
+summary:after{content:"";width:8px;height:8px;border:solid var(--mute);border-width:0 2px 2px 0;transform:rotate(45deg);margin:-4px 4px 0 auto;transition:transform .2s}
+details[open]>summary:after{transform:rotate(-135deg);margin-top:4px}
+details[open]{padding-bottom:16px}
+details details{background:var(--well);margin-top:12px;border-radius:var(--r-m);padding:0 14px}
+details details[open]{padding-bottom:14px}
+details details summary{font-size:15px;min-height:50px}
+#count{margin-left:4px;font:600 12px/1 system-ui,sans-serif}
+label,input{display:block;width:100%}
+label{margin:14px 0 6px;font-weight:600}
+label.row{color:var(--text);font-weight:500;font-size:15px}
+#rules label{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:8px 0;color:var(--text);font-weight:500;font-size:14px}
+#rules input{width:84px;flex:none}
+#rules label[hidden],#sharerow[hidden],#alertset label[hidden]{display:none}
+#alertset label{margin:6px 0}
+#alertset input{flex:none;width:22px;height:22px;min-height:0;padding:0;accent-color:var(--acc)}
+#tests .row{margin-bottom:8px}
+#tests select{flex:1}
+#peers .row{margin-top:8px}
+#peers select{flex:1}
+#peers .hint{display:block;margin-top:6px}
+#peers .use{margin-top:8px;border-color:var(--acc)}
+#peers .item>.row:first-child b{flex:1}
+#peers .remove{min-width:44px;padding:0}
+#peers .row input[type=number]{width:104px;flex:none}
+#scan{min-width:44px;padding:0}
+#ntfy{flex:1}
+#topic{display:block;overflow-wrap:anywhere;margin-top:6px}
+#colors,#share{appearance:none;-webkit-appearance:none;flex:none;width:46px;min-height:0;height:28px;padding:0;border-radius:99px;background:var(--line2);border:0;position:relative;cursor:pointer;transition:background .2s}
+#colors:before,#share:before{content:"";position:absolute;inset:3px auto 3px 3px;width:22px;border-radius:50%;background:var(--text);transition:transform .2s}
+#colors:checked,#share:checked{background:var(--acc)}
+#colors:checked:before,#share:checked:before{transform:translateX(18px);background:var(--on-acc)}
+#settings>.row:last-of-type{margin-top:18px;position:sticky;bottom:10px;background:var(--raise);padding:6px 0}
+#save{flex:1}
+#revert{flex:none}
+#offline{display:flex;align-items:center;gap:12px;margin:6px 0 12px;padding:12px 14px;border:1px solid var(--bad);border-radius:var(--r-m);background:#ff7a8514}
+#offline div{flex:1;min-width:0}
+#offline b{display:block;color:var(--bad)}
+#offline small{display:block;margin-top:2px}
+#retry{flex:none}
+footer{text-align:center;padding:22px 0 0;font-size:12px;color:var(--faint)}
+@media(min-width:900px){
+ main{max-width:1120px;padding-inline:28px}
+ article{display:grid;grid-template-columns:1.2fr 1fr;gap:24px;align-items:start}
+ article>div{min-width:0}
+ article>div:last-child>:first-child{margin-top:0}
+ .score{padding:40px 12px 32px}.score b{font-size:96px}#clock{font-size:36px}
+ #eventlog{max-height:360px}
+}
+@media(max-width:370px){main{padding-inline:12px}.score b{font-size:58px}.mid{min-width:96px}#clock{font-size:25px}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+<header><a href="/"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>Lights</a><h1>GlowDeck <span>Sports</span></h1></header>
+<div id="offline" role="alert" hidden><div><b>Can't reach game lights</b><small id="offmsg"></small></div><button id="retry" class="primary">Try again</button></div>
+<article>
+<div>
+<section id="match">
+<div class="pick"><select id="league" disabled aria-label="League"></select><select id="team" disabled required aria-label="Favorite team"></select><small id="live"></small><button id="refresh" aria-label="Refresh status" title="Refresh status"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M21 10a9 9 0 1 0 0 5M21 3v7h-7"/></svg></button></div>
+<div class="score" id="ice">
+<div id="empty">Loading schedule…</div>
+<div><span id="away">AWAY</span><b id="as">–</b></div>
+<div class="mid"><small id="period">Loading</small><div id="clock">--:--</div><small id="date"></small><small id="strength"></small></div>
+<div><span id="home">HOME</span><b id="hs">–</b></div>
+</div>
+<div id="strip" aria-hidden="true"></div>
+<div class="row meta"><small id="feed" role="status">Connecting to WLED…</small><small id="lag"></small></div>
+<button id="start" disabled class="primary">Start game lights</button><button id="stop" hidden>Stop &amp; restore</button>
+</section>
+<section>
+<div class="row"><strong>Game lights</strong><small id="lightstatus">Checking…</small></div>
+<small id="hold"></small><small id="action" role="status"></small><small id="sharing" role="status"></small><small id="error" class="bad" role="alert"></small>
+<div class="item row"><b id="device">WLED</b><small id="link"></small></div>
+<div class="item row"><b>Other WLED lights</b><small id="mode"></small></div>
+<div id="lineup"></div>
+<label class="row" id="sharerow">Team colors on other lights<input id="share" type="checkbox" disabled></label>
+<small id="more">Monitoring runs on the controller. Once it starts, you can close this page.</small>
+<small id="sync" hidden>Live scores need the correct time. Turn on “Get time from NTP server” in <a href="/settings/time">Time &amp; Macros</a>.</small>
+</section>
+</div>
+<div>
+<section>
+<div class="row"><strong>Game events</strong><small>Newest first</small></div>
+<div id="eventlog">Scoring and game changes appear here during a game.</div>
+</section>
+<details id="tests">
+<summary>Test lights</summary>
+<div class="row"><select id="event" aria-label="Test event"></select><button id="test" class="primary" disabled>Test</button></div>
+<small>Runs one effect on your lights for 5 seconds, then restores them.</small>
+</details>
+<details id="settings">
+<summary>Settings</summary>
+<small>Start and Test use your changes until restart. Save keeps them on the controller. Revert loads the last save.</small>
+<label class="row">Team colors<input id="colors" type="checkbox" disabled></label>
+<small>During live play, the strip shows away colors on the first half and home colors on the second. Game events take priority. Turn on <b>Team colors on other lights</b> under Game lights to split them the same way; you can change that while monitoring.</small>
+<label for="delay">TV delay in seconds</label>
+<input id="delay" type="number" inputmode="numeric" min="0" max="180" required disabled>
+<label for="limit">Brightness limit for built-in effects (1–255)</label>
+<input id="limit" type="number" inputmode="numeric" min="1" max="255" required disabled>
+<details id="peers">
+<summary>Other WLED lights <small id="count">0/4</small></summary>
+<small>Each light runs the event on its own segments through the WLED JSON API. Keep HTTP port 80 reachable. LED counts are optional. If this controller loses power, reselect your normal scenes on the other lights.</small>
+<div class="row">
+<select id="found" aria-label="Add a WLED light" disabled><option value="">Add a WLED light…</option><option value="manual">Enter IP manually</option></select>
+<button id="scan" aria-label="Refresh WLED lights" title="Refresh WLED lights">↻</button>
+</div>
+<small id="discovery" role="status"></small>
+<div id="targets"></div>
+<template id="target"><div class="item">
+<div class="row"><b></b><button class="remove" aria-label="Remove light">×</button></div>
+<input aria-label="Receiver IPv4 address" inputmode="decimal" placeholder="192.168.1.23" maxlength="15" required>
+<label class="row">LED count<input type="number" inputmode="numeric" min="1" max="65534" placeholder="Optional"></label>
+<small class="hint" role="status"></small>
+<button class="use" hidden></button>
+<div class="row"><button class="check">Detect</button><button class="identify">Test 5s</button></div>
+</div></template>
+</details>
+<details id="overrides">
+<summary>WLED presets</summary>
+<small>Use 0 for a built-in effect or enter a saved preset number. Presets apply to this controller only. Other lights use the built-in event colors and effects.</small>
+<div id="rules"></div>
+</details>
+<details id="phone">
+<summary>Phone alerts</summary>
+<small>Get notifications for game events through the free ntfy app. Tap <b>New topic</b>, install ntfy on your phone, subscribe to the topic shown below, then save. Alerts follow your TV delay. Anyone who knows the topic can read it, so keep it private.</small>
+<label for="ntfy">ntfy topic URL</label>
+<div class="row"><input id="ntfy" type="url" inputmode="url" autocomplete="off" spellcheck="false" maxlength="95" placeholder="Off" pattern="https://[a-z0-9.:\-]+/[A-Za-z0-9_\-]{1,64}" disabled><button id="newtopic" disabled>New topic</button></div>
+<small id="topic"></small>
+<div id="alertset"></div>
+<div class="row"><button id="testalert" disabled>Send test alert</button><small id="alertstate" role="status"></small></div>
+</details>
+<div class="row"><button id="save" class="primary" disabled>Save to controller</button><button id="revert" disabled>Revert</button></div>
+<small id="notice" role="status"></small>
+</details>
+</div>
+</article>
+<footer>GlowDeck Sports 2.9.1 for WLED</footer>
+</main>
+<script>
+if(window.self!==window.top){
+ document.querySelector('header').remove();
+ document.querySelector('main').style.paddingTop='12px';
+ document.querySelectorAll('a').forEach(a=>a.target='_top');
+}
+'use strict';
+const TEAMS={ANA:['Anaheim Ducks','FC4C02','111111','FFFFFF'],BOS:['Boston Bruins','FFB81C','000000','FFFFFF'],BUF:['Buffalo Sabres','003087','FFB81C','FFFFFF'],CAR:['Carolina Hurricanes','CC0000','111111','FFFFFF'],CBJ:['Columbus Blue Jackets','002654','CE1126','FFFFFF'],CGY:['Calgary Flames','C8102E','F1BE48','FFFFFF'],CHI:['Chicago Blackhawks','CF0A2C','111111','FFFFFF'],COL:['Colorado Avalanche','6F263D','236192','FFFFFF'],DAL:['Dallas Stars','006847','111111','FFFFFF'],DET:['Detroit Red Wings','CE1126','FFFFFF','FFFFFF'],EDM:['Edmonton Oilers','FF4C00','041E42','FFFFFF'],FLA:['Florida Panthers','C8102E','041E42','B9975B'],LAK:['Los Angeles Kings','111111','A2AAAD','FFFFFF'],MIN:['Minnesota Wild','154734','A6192E','EAAA00'],MTL:['Montreal Canadiens','AF1E2D','192168','FFFFFF'],NJD:['New Jersey Devils','CE1126','111111','FFFFFF'],NSH:['Nashville Predators','FFB81C','041E42','FFFFFF'],NYI:['New York Islanders','00539B','F47D30','FFFFFF'],NYR:['New York Rangers','0038A8','CE1126','FFFFFF'],OTT:['Ottawa Senators','C52032','111111','C69214'],PHI:['Philadelphia Flyers','F74902','111111','FFFFFF'],PIT:['Pittsburgh Penguins','FCB514','111111','FFFFFF'],SEA:['Seattle Kraken','99D9D9','001628','E9072B'],SJS:['San Jose Sharks','006D75','EA7200','111111'],STL:['St Louis Blues','002F87','FCB514','FFFFFF'],TBL:['Tampa Bay Lightning','002868','FFFFFF','FFFFFF'],TOR:['Toronto Maple Leafs','00205B','FFFFFF','FFFFFF'],UTA:['Utah Mammoth','71B5E8','111111','FFFFFF'],VAN:['Vancouver Canucks','00205B','00843D','FFFFFF'],VGK:['Vegas Golden Knights','B4975A','333F42','C8102E'],WPG:['Winnipeg Jets','041E42','004C97','AC162C'],WSH:['Washington Capitals','C8102E','041E42','FFFFFF']};
+const ESPN={"nba":"1,ATL,Atlanta Hawks,c8102e,fdb927;2,BOS,Boston Celtics,008348,ffffff;17,BKN,Brooklyn Nets,000000,ffffff;30,CHA,Charlotte Hornets,008ca8,1d1060;4,CHI,Chicago Bulls,ce1141,000000;5,CLE,Cleveland Cavaliers,860038,bc945c;6,DAL,Dallas Mavericks,0064b1,bbc4ca;7,DEN,Denver Nuggets,0e2240,fec524;8,DET,Detroit Pistons,1d428a,c8102e;9,GS,Golden State Warriors,fdb927,1d428a;10,HOU,Houston Rockets,ce0e2d,000000;11,IND,Indiana Pacers,0c2340,ffd520;12,LAC,LA Clippers,12173f,c8102e;13,LAL,Los Angeles Lakers,552583,fdb927;29,MEM,Memphis Grizzlies,5d76a9,12173f;14,MIA,Miami Heat,98002e,000000;15,MIL,Milwaukee Bucks,00471b,eee1c6;16,MIN,Minnesota Timberwolves,266092,79bc43;3,NO,New Orleans Pelicans,0a2240,b4975a;18,NY,New York Knicks,1d428a,f58426;25,OKC,Oklahoma City Thunder,007ac1,ef3b24;19,ORL,Orlando Magic,0150b5,9ca0a3;20,PHI,Philadelphia 76ers,1d428a,e01234;21,PHX,Phoenix Suns,29127a,e56020;22,POR,Portland Trail Blazers,e03a3e,000000;23,SAC,Sacramento Kings,5a2d81,6a7a82;24,SA,San Antonio Spurs,000000,c4ced4;28,TOR,Toronto Raptors,d91244,000000;26,UTAH,Utah Jazz,4e008e,79a3dc;27,WSH,Washington Wizards,e31837,002b5c","mlb":"29,ARI,Arizona Diamondbacks,aa182c,000000;11,ATH,Athletics,003831,efb21e;15,ATL,Atlanta Braves,0c2340,ba0c2f;1,BAL,Baltimore Orioles,df4601,000000;2,BOS,Boston Red Sox,0d2b56,bd3039;16,CHC,Chicago Cubs,0e3386,cc3433;4,CHW,Chicago White Sox,000000,c4ced4;17,CIN,Cincinnati Reds,c6011f,ffffff;5,CLE,Cleveland Guardians,002b5c,e31937;27,COL,Colorado Rockies,33006f,000000;6,DET,Detroit Tigers,0a2240,ff4713;18,HOU,Houston Astros,002d62,eb6e1f;7,KC,Kansas City Royals,004687,7ab2dd;3,LAA,Los Angeles Angels,ba0021,c4ced4;19,LAD,Los Angeles Dodgers,005a9c,ffffff;28,MIA,Miami Marlins,00a3e0,000000;8,MIL,Milwaukee Brewers,13294b,ffc72c;9,MIN,Minnesota Twins,031f40,e20e32;21,NYM,New York Mets,002d72,ff5910;10,NYY,New York Yankees,132448,c4ced4;22,PHI,Philadelphia Phillies,e81828,003278;23,PIT,Pittsburgh Pirates,000000,fdb827;25,SD,San Diego Padres,2f241d,ffc425;26,SF,San Francisco Giants,000000,fd5a1e;12,SEA,Seattle Mariners,005c5c,0c2c56;24,STL,St. Louis Cardinals,be0a14,001541;30,TB,Tampa Bay Rays,092c5c,8fbce6;13,TEX,Texas Rangers,003278,c0111f;14,TOR,Toronto Blue Jays,134a8e,6cace5;20,WSH,Washington Nationals,ab0003,11225b","nfl":"22,ARI,Arizona Cardinals,a40227,ffffff;1,ATL,Atlanta Falcons,a71930,000000;33,BAL,Baltimore Ravens,29126f,000000;2,BUF,Buffalo Bills,00338d,d50a0a;29,CAR,Carolina Panthers,0085ca,000000;3,CHI,Chicago Bears,0b1c3a,e64100;4,CIN,Cincinnati Bengals,fb4f14,000000;5,CLE,Cleveland Browns,472a08,ff3c00;6,DAL,Dallas Cowboys,002a5c,b0b7bc;7,DEN,Denver Broncos,0a2343,fc4c02;8,DET,Detroit Lions,0076b6,bbbbbb;9,GB,Green Bay Packers,204e32,ffb612;34,HOU,Houston Texans,021018,eb0028;11,IND,Indianapolis Colts,003b75,ffffff;30,JAX,Jacksonville Jaguars,007487,d7a22a;12,KC,Kansas City Chiefs,e31837,ffb612;13,LV,Las Vegas Raiders,000000,a5acaf;24,LAC,Los Angeles Chargers,0080c6,ffc20e;14,LAR,Los Angeles Rams,003594,ffd100;15,MIA,Miami Dolphins,008e97,fc4c02;16,MIN,Minnesota Vikings,4f2683,ffc62f;17,NE,New England Patriots,002a5c,c60c30;18,NO,New Orleans Saints,d3bc8d,000000;19,NYG,New York Giants,003c7f,c9243f;20,NYJ,New York Jets,115740,ffffff;21,PHI,Philadelphia Eagles,06424d,000000;23,PIT,Pittsburgh Steelers,000000,ffb612;25,SF,San Francisco 49ers,aa0000,b3995d;26,SEA,Seattle Seahawks,002a5c,69be28;27,TB,Tampa Bay Buccaneers,bd1c36,3e3a35;10,TEN,Tennessee Titans,4495d2,001532;28,WSH,Washington Commanders,5a1414,ffb612","ncaaf":"2005,AFA,Air Force Falcons,003594,ffffff;2006,AKR,Akron Zips,041e42,c5b783;333,ALA,Alabama Crimson Tide,9e1b32,ffffff;2026,APP,App State Mountaineers,000000,ffcd00;9,ASU,Arizona State Sun Devils,ffc627,8c1d40;12,ARIZ,Arizona Wildcats,cc0033,003366;8,ARK,Arkansas Razorbacks,a32136,ffffff;2032,ARST,Arkansas State Red Wolves,cc092f,000000;349,ARMY,Army Black Knights,000000,d3bc8d;2,AUB,Auburn Tigers,002b5c,f26522;2050,BALL,Ball State Cardinals,ba0c2f,ffffff;239,BAY,Baylor Bears,154734,ffb81c;68,BOIS,Boise State Broncos,0033a0,d64309;103,BC,Boston College Eagles,8c2232,dbcca6;189,BGSU,Bowling Green Falcons,fd5000,4f2c1d;2084,BUFF,Buffalo Bulls,005bbb,ffffff;252,BYU,BYU Cougars,0047ba,002e5d;25,CAL,California Golden Bears,041e42,ffc72c;2117,CMU,Central Michigan Chippewas,4c0027,fbab18;2429,CLT,Charlotte 49ers,005035,a49665;2132,CIN,Cincinnati Bearcats,000000,e00122;228,CLEM,Clemson Tigers,f56600,ffffff;324,CCU,Coastal Carolina Chanticleers,006f71,a27752;38,COLO,Colorado Buffaloes,cfb87c,000000;36,CSU,Colorado State Rams,004c23,c8c372;48,DEL,Delaware Blue Hens,00539f,ffd200;150,DUKE,Duke Blue Devils,00539b,ffffff;151,ECU,East Carolina Pirates,582c83,ffc72c;2199,EMU,Eastern Michigan Eagles,006938,ffffff;2226,FAU,Florida Atlantic Owls,003366,cc0000;57,FLA,Florida Gators,0021a5,fa4616;2229,FIU,Florida International Panthers,091f3f,c3993f;52,FSU,Florida State Seminoles,782f40,ceb888;278,FRES,Fresno State Bulldogs,b1102b,13284c;61,UGA,Georgia Bulldogs,ba0c2f,2c2a29;290,GASO,Georgia Southern Eagles,041e42,a3aaae;2247,GAST,Georgia State Panthers,0039a6,ffffff;59,GT,Georgia Tech Yellow Jackets,b3a369,ffffff;62,HAW,Hawai'i Rainbow Warriors,005737,000000;248,HOU,Houston Cougars,c8102e,ffffff;356,ILL,Illinois Fighting Illini,ff5f05,13294b;84,IU,Indiana Hoosiers,970310,ffffff;2294,IOWA,Iowa Hawkeyes,231f20,fcd116;66,ISU,Iowa State Cyclones,ae192d,ffc72a;55,JXST,Jacksonville State Gamecocks,cc0000,000000;256,JMU,James Madison Dukes,450084,cbb677;2305,KU,Kansas Jayhawks,0051ba,e8000d;2306,KSU,Kansas State Wildcats,330a57,e2e3e4;338,KENN,Kennesaw State Owls,fdbb30,0b1315;2309,KENT,Kent State Golden Flashes,002664,eaab00;96,UK,Kentucky Wildcats,0033a0,ffffff;2335,LIB,Liberty Flames,0a254e,b72025;309,UL,Louisiana Ragin' Cajuns,ce181e,000000;2348,LT,Louisiana Tech Bulldogs,003087,cb333b;97,LOU,Louisville Cardinals,c9001f,ffffff;99,LSU,LSU Tigers,461d76,fdd023;276,MRSH,Marshall Thundering Herd,00b140,000000;120,MD,Maryland Terrapins,ce1126,ffffff;113,MASS,Massachusetts Minutemen,881c1c,ffffff;235,MEM,Memphis Tigers,004991,8e908f;193,M-OH,Miami (OH) RedHawks,c41230,ffffff;2390,MIA,Miami Hurricanes,f47423,035131;127,MSU,Michigan State Spartans,173f35,ffffff;130,MICH,Michigan Wolverines,00274c,ffcb05;2393,MTSU,Middle Tennessee Blue Raiders,036eb7,ffffff;135,MINN,Minnesota Golden Gophers,5e0a2f,fab41c;344,MSST,Mississippi State Bulldogs,5d1725,c1c6c8;2623,MOST,Missouri State Bears,5e0009,ffffff;142,MIZ,Missouri Tigers,f1b82d,000000;2426,NAVY,Navy Midshipmen,00225b,b5a67c;152,NCSU,NC State Wolfpack,cc0000,ffffff;158,NEB,Nebraska Cornhuskers,e31937,ffffff;2440,NEV,Nevada Wolf Pack,041e42,8a8d8f;167,UNM,New Mexico Lobos,ba0c2f,a7a8aa;166,NMSU,New Mexico State Aggies,7e141b,231f20;153,UNC,North Carolina Tar Heels,7bafd4,13294b;2449,NDSU,North Dakota State Bison,01402a,ffffff;249,UNT,North Texas Mean Green,068f33,ffffff;2459,NIU,Northern Illinois Huskies,c8102e,000000;77,NU,Northwestern Wildcats,492f92,ffffff;87,ND,Notre Dame Fighting Irish,062340,c99700;195,OHIO,Ohio Bobcats,154734,ffffff;194,OSU,Ohio State Buckeyes,ba0c2f,a8adb4;201,OU,Oklahoma Sooners,990000,ffffff;197,OKST,Oklahoma State Cowboys,fe5c00,000000;295,ODU,Old Dominion Monarchs,003768,a1d2f1;145,MISS,Ole Miss Rebels,13294b,cf142b;2483,ORE,Oregon Ducks,00934b,fff41b;204,ORST,Oregon State Beavers,dc4405,000000;213,PSU,Penn State Nittany Lions,061440,ffffff;221,PITT,Pittsburgh Panthers,003594,ffb81c;2509,PUR,Purdue Boilermakers,ceb888,000000;242,RICE,Rice Owls,00205b,c1c6c8;164,RUTG,Rutgers Scarlet Knights,ce0e2d,ffffff;16,SAC,Sacramento State Hornets,00573c,cdb97d;2534,SHSU,Sam Houston Bearkats,f56423,ffffff;21,SDSU,San Diego State Aztecs,a6192e,000000;23,SJSU,San Jos\u00e9 State Spartans,0038a8,ffb81a;2567,SMU,SMU Mustangs,a80000,0033a1;6,USA,South Alabama Jaguars,00205b,bf0d3e;2579,SC,South Carolina Gamecocks,73000a,000000;58,USF,South Florida Bulls,006747,cfc493;2572,USM,Southern Miss Golden Eagles,ffc72c,231f20;24,STAN,Stanford Cardinal,8c1515,ffffff;183,SYR,Syracuse Orange,000e54,ff431b;2628,TCU,TCU Horned Frogs,4d1979,ffffff;218,TEM,Temple Owls,a41e35,ffffff;2633,TENN,Tennessee Volunteers,ff8200,ffffff;245,TA&M,Texas A&M Aggies,500000,ffffff;251,TEX,Texas Longhorns,af5c37,ffffff;326,TXST,Texas State Bobcats,501214,6a5638;2641,TTU,Texas Tech Red Raiders,da291c,000000;2649,TOL,Toledo Rockets,0b2240,ffcd00;2653,TROY,Troy Trojans,862633,b1b1b1;2655,TULN,Tulane Green Wave,006747,418fde;202,TLSA,Tulsa Golden Hurricane,003595,d0b787;5,UAB,UAB Blazers,1a5632,fdb913;2116,UCF,UCF Knights,000000,b4a169;26,UCLA,UCLA Bruins,2774ae,f2a900;41,CONN,UConn Huskies,0c2340,a2aaad;2433,ULM,UL Monroe Warhawks,840029,fdb913;2439,UNLV,UNLV Rebels,cf0a2c,cac8c8;30,USC,USC Trojans,9d2235,ffc72c;328,USU,Utah State Aggies,0f2439,ffffff;254,UTAH,Utah Utes,be0000,ffffff;2638,UTEP,UTEP Miners,ff8200,041e42;2636,UTSA,UTSA Roadrunners,0c2340,f15a22;238,VAN,Vanderbilt Commodores,000000,cfae70;258,UVA,Virginia Cavaliers,232d4b,f84c1e;259,VT,Virginia Tech Hokies,6a2c3e,cf4520;154,WAKE,Wake Forest Demon Deacons,ceb888,2c2a29;264,WASH,Washington Huskies,33006f,e8d3a2;265,WSU,Washington State Cougars,a60f2d,4d4d4d;277,WVU,West Virginia Mountaineers,eaaa00,002855;98,WKU,Western Kentucky Hilltoppers,e13a3e,ffffff;2711,WMU,Western Michigan Broncos,532e1f,f1c500;275,WIS,Wisconsin Badgers,a00000,ffffff;2751,WYO,Wyoming Cowboys,492f24,ffc425","ncaab":"2000,ACU,Abilene Christian Wildcats,592d82,b1b3b3;2005,AF,Air Force Falcons,003594,ffffff;2006,AKR,Akron Zips,041e42,c5b783;2010,AAMU,Alabama A&M Bulldogs,790000,ffffff;333,ALA,Alabama Crimson Tide,9e1b32,ffffff;2011,ALST,Alabama State Hornets,e9a900,0a0a0a;2016,ALCN,Alcorn State Braves,4b0058,46166a;44,AMER,American University Eagles,c41130,c8102e;2026,APP,App State Mountaineers,000000,ffcd00;9,ASU,Arizona State Sun Devils,ffc627,8c1d40;12,ARIZ,Arizona Wildcats,cc0033,003366;8,ARK,Arkansas Razorbacks,a32136,ffffff;2032,ARST,Arkansas State Red Wolves,cc092f,000000;2029,UAPB,Arkansas-Pine Bluff Golden Lions,e0aa0f,eaaa00;349,ARMY,Army Black Knights,000000,d3bc8d;2,AUB,Auburn Tigers,002b5c,f26522;2046,APSU,Austin Peay Governors,8e0b0b,ffffff;2050,BALL,Ball State Cardinals,ba0c2f,ffffff;239,BAY,Baylor Bears,154734,ffb81c;91,BELL,Bellarmine Knights,000000,ffffff;2057,BEL,Belmont Bruins,182142,c9262d;2065,BCU,Bethune-Cookman Wildcats,7b1831,e9aa12;2066,BING,Binghamton Bearcats,00614a,f0f0f0;68,BOIS,Boise State Broncos,0033a0,d64309;103,BC,Boston College Eagles,8c2232,dbcca6;104,BU,Boston University Terriers,cc0000,ffffff;189,BGSU,Bowling Green Falcons,fd5000,4f2c1d;71,BRAD,Bradley Braves,b70002,c0c0c0;225,BRWN,Brown Bears,411e09,949300;2803,BRY,Bryant Bulldogs,000000,9f8343;2083,BUCK,Bucknell Bison,000060,00316e;2084,BUF,Buffalo Bulls,005bbb,ffffff;2086,BTLR,Butler Bulldogs,0d1361,00a3e0;252,BYU,BYU Cougars,0047ba,002e5d;13,CP,Cal Poly Mustangs,1e4d2b,eed897;2934,CSUB,Cal State Bakersfield Roadrunners,003bab,ffffff;2239,CSUF,Cal State Fullerton Titans,003767,ff8300;2463,CSUN,Cal State Northridge Matadors,b50000,ffffff;2856,CBU,California Baptist Lancers,000080,ffffff;25,CAL,California Golden Bears,041e42,ffc72c;2097,CAM,Campbell Fighting Camels,000000,ffffff;2099,CAN,Canisius Golden Griffins,004a81,dda50f;2110,CARK,Central Arkansas Bears,a7a9ac,8e959a;2115,CCSU,Central Connecticut Blue Devils,1b49a2,d1d5d8;2117,CMU,Central Michigan Chippewas,4c0027,fbab18;232,COFC,Charleston Cougars,7a2531,9e8959;2127,CHSO,Charleston Southern Buccaneers,2e3192,ded090;2429,CLT,Charlotte 49ers,005035,a49665;236,UTC,Chattanooga Mocs,00386b,dca71d;2130,CHST,Chicago State Cougars,006700,ffffff;2132,CIN,Cincinnati Bearcats,000000,e00122;228,CLEM,Clemson Tigers,f56600,ffffff;325,CLE,Cleveland State Vikings,006633,231f20;324,CCU,Coastal Carolina Chanticleers,006f71,a27752;2142,COLG,Colgate Raiders,821019,ffffff;38,COLO,Colorado Buffaloes,cfb87c,000000;36,CSU,Colorado State Rams,004c23,c8c372;171,COLU,Columbia Lions,7ba4db,183863;2154,COPP,Coppin State Eagles,2e3192,ffd204;172,COR,Cornell Big Red,b31b1b,ffffff;156,CREI,Creighton Bluejays,005ca9,6cadde;159,DART,Dartmouth Big Green,005730,000000;2166,DAV,Davidson Wildcats,000000,e51837;2168,DAY,Dayton Flyers,004b8d,ffffff;48,DEL,Delaware Blue Hens,00539f,ffd200;2169,DSU,Delaware State Hornets,009cdb,d51c28;2172,DEN,Denver Pioneers,98002e,a8996e;305,DEP,DePaul Blue Demons,2d649c,ce1125;2174,DETM,Detroit Mercy Titans,165b9e,d31733;2181,DRKE,Drake Bulldogs,005596,bec0c2;2182,DREX,Drexel Dragons,020260,ffd65a;150,DUKE,Duke Blue Devils,00539b,ffffff;2184,DUQ,Duquesne Dukes,002d62,b90b2e;151,ECU,East Carolina Pirates,582c83,ffc72c;2193,ETSU,East Tennessee State Buccaneers,002d61,ffc423;2837,ETAM,East Texas A&M Lions,000000,ffffff;2197,EIU,Eastern Illinois Panthers,000000,bebab9;2198,EKU,Eastern Kentucky Colonels,660819,f0f0f0;2199,EMU,Eastern Michigan Eagles,006938,ffffff;331,EWU,Eastern Washington Eagles,a10022,abb4bc;2210,ELON,Elon Phoenix,020303,b59a57;339,EVAN,Evansville Purple Aces,663399,ef6f00;2217,FAIR,Fairfield Stags,000000,ebebeb;161,FDU,Fairleigh Dickinson Knights,72293c,28334a;50,FAMU,Florida A&M Rattlers,f89728,00843d;2226,FAU,Florida Atlantic Owls,003366,cc0000;57,FLA,Florida Gators,0021a5,fa4616;526,FGCU,Florida Gulf Coast Eagles,00885a,076c3b;2229,FIU,Florida International Panthers,091f3f,c3993f;52,FSU,Florida State Seminoles,782f40,ceb888;2230,FOR,Fordham Rams,830032,909090;278,FRES,Fresno State Bulldogs,b1102b,13284c;231,FUR,Furman Paladins,582c83,ffffff;2241,GWEB,Gardner-Webb Runnin' Bulldogs,c12535,909090;2244,GMU,George Mason Patriots,016600,ecb010;45,GW,George Washington Revolutionaries,002843,e8d2a1;46,GTWN,Georgetown Hoyas,110e42,001c58;61,UGA,Georgia Bulldogs,ba0c2f,2c2a29;290,GASO,Georgia Southern Eagles,041e42,a3aaae;2247,GAST,Georgia State Panthers,0039a6,ffffff;59,GT,Georgia Tech Yellow Jackets,b3a369,ffffff;2250,GONZ,Gonzaga Bulldogs,041e42,c8102e;2755,GRAM,Grambling Tigers,ee8601,ffd10a;2253,GCU,Grand Canyon Lopes,522398,ffffff;2739,GB,Green Bay Phoenix,006633,ffffff;2261,HAMP,Hampton Pirates,0067ac,ffffff;108,HARV,Harvard Crimson,990000,dbdbdb;62,HAW,Hawai'i Rainbow Warriors,005737,000000;2272,HPU,High Point Panthers,330072,ffffff;2275,HOF,Hofstra Pride,003594,ffc72c;107,HC,Holy Cross Crusaders,582c83,ffffff;2277,HCU,Houston Christian Huskies,00539c,ffffff;248,HOU,Houston Cougars,c8102e,ffffff;47,HOW,Howard Bison,003a63,e51937;304,IDST,Idaho State Bengals,ef8c00,e9a126;70,IDHO,Idaho Vandals,000000,8c6e4a;356,ILL,Illinois Fighting Illini,ff5f05,13294b;2287,ILST,Illinois State Redbirds,ce1126,ffe716;2916,UIW,Incarnate Word Cardinals,000000,080808;84,IU,Indiana Hoosiers,970310,ffffff;282,INST,Indiana State Sycamores,00669a,f0f0f0;314,IONA,Iona Gaels,6f2c3e,f0ab00;2294,IOWA,Iowa Hawkeyes,231f20,fcd116;66,ISU,Iowa State Cyclones,ae192d,ffc72a;85,IUIN,IU Indianapolis Jaguars,a81f30,d59f0f;2296,JKST,Jackson State Tigers,123297,b5b7ba;294,JAX,Jacksonville Dolphins,00523e,ffffff;55,JXST,Jacksonville State Gamecocks,cc0000,000000;256,JMU,James Madison Dukes,450084,cbb677;140,KC,Kansas City Roos,004b87,ffc72c;2305,KU,Kansas Jayhawks,0051ba,e8000d;2306,KSU,Kansas State Wildcats,330a57,e2e3e4;338,KENN,Kennesaw State Owls,fdbb30,0b1315;2309,KENT,Kent State Golden Flashes,002664,eaab00;96,UK,Kentucky Wildcats,0033a0,ffffff;2325,LAS,La Salle Explorers,003356,ffce00;322,LAF,Lafayette Leopards,790000,a59474;2320,LAM,Lamar Cardinals,000000,ebebeb;2330,LEM,Le Moyne Dolphins,516176,ffffff;2329,LEH,Lehigh Mountain Hawks,6c2b2a,b69e70;2335,LIB,Liberty Flames,0a254e,b72025;2815,LIN,Lindenwood Lions,000000,ffffff;288,LIP,Lipscomb Bisons,20366c,f6b734;2031,LR,Little Rock Trojans,ad0000,898d8f;299,LBSU,Long Beach State Beach,000000,f1f2f3;112358,LIU,Long Island University Sharks,50c9f7,ffbf00;2344,LONG,Longwood Lancers,003273,9ea2a3;309,UL,Louisiana Ragin' Cajuns,ce181e,000000;2348,LT,Louisiana Tech Bulldogs,003087,cb333b;97,LOU,Louisville Cardinals,c9001f,ffffff;2350,LUC,Loyola Chicago Ramblers,9d1244,ffffff;2352,L-MD,Loyola Maryland Greyhounds,76a7a0,c9cbca;2351,LMU,Loyola Marymount Lions,880029,00345b;2443,NOLA,LSU New Orleans Privateers,461d7c,fdd023;99,LSU,LSU Tigers,461d76,fdd023;311,ME,Maine Black Bears,127dbe,ffffff;2363,MAN,Manhattan Jaspers,4f8537,b5b7ba;2368,MRST,Marist Red Foxes,e53730,f0f0f0;269,MARQ,Marquette Golden Eagles,003366,ffcc00;276,MRSH,Marshall Thundering Herd,00b140,000000;2379,UMES,Maryland Eastern Shore Hawks,5c2301,b5b7ba;120,MD,Maryland Terrapins,ce1126,ffffff;113,MASS,Massachusetts Minutemen,881c1c,ffffff;2377,MCN,McNeese Cowboys,00529c,ffd204;235,MEM,Memphis Tigers,004991,8e908f;2382,MER,Mercer Bears,ff7f29,080808;2385,MERC,Mercyhurst Lakers,000000,ffffff;2771,MRMK,Merrimack Warriors,2f4f93,e8c535;193,M-OH,Miami (OH) RedHawks,c41230,ffffff;2390,MIA,Miami Hurricanes,f47423,035131;127,MSU,Michigan State Spartans,173f35,ffffff;130,MICH,Michigan Wolverines,00274c,ffcb05;2393,MTSU,Middle Tennessee Blue Raiders,036eb7,ffffff;270,MILW,Milwaukee Panthers,000000,ffc20e;135,MINN,Minnesota Golden Gophers,5e0a2f,fab41c;344,MSST,Mississippi State Bulldogs,5d1725,c1c6c8;2400,MVSU,Mississippi Valley State Delta Devils,005328,cf2d34;2623,MOST,Missouri State Bears,5e0009,ffffff;142,MIZ,Missouri Tigers,f1b82d,000000;2405,MONM,Monmouth Hawks,051844,ffffff;149,MONT,Montana Grizzlies,751d4a,666666;147,MTST,Montana State Bobcats,00205c,bc955c;2413,MORE,Morehead State Eagles,094fa3,fed91a;2415,MORG,Morgan State Bears,014786,f47937;116,MSM,Mount St. Mary's Mountaineers,005596,ebebeb;93,MUR,Murray State Racers,002148,000e00;2426,NAVY,Navy Midshipmen,00225b,b5a67c;152,NCSU,NC State Wolfpack,cc0000,ffffff;158,NEB,Nebraska Cornhuskers,e31937,ffffff;2440,NEV,Nevada Wolf Pack,041e42,8a8d8f;160,UNH,New Hampshire Wildcats,004990,c3c4c6;2441,NHVN,New Haven Chargers,041e42,ffc425;167,UNM,New Mexico Lobos,ba0c2f,a7a8aa;166,NMSU,New Mexico State Aggies,7e141b,231f20;315,NIA,Niagara Purple Eagles,69207e,f0f0f0;2447,NICH,Nicholls Colonels,c41230,f0f0f0;2885,NJIT,NJIT Highlanders,ee3024,df3e2e;2450,NORF,Norfolk State Spartans,0c8968,fdb813;2453,UNA,North Alabama Lions,663399,ffffff;2448,NCAT,North Carolina A&T Aggies,0505aa,004684;2428,NCCU,North Carolina Central Eagles,880023,c2c3c0;153,UNC,North Carolina Tar Heels,7bafd4,13294b;155,UND,North Dakota Fighting Hawks,00a26b,c2c3c0;2449,NDSU,North Dakota State Bison,01402a,ffffff;2454,UNF,North Florida Ospreys,004b8d,babcbe;249,UNT,North Texas Mean Green,068f33,ffffff;111,NE,Northeastern Huskies,cc0001,c2c3c0;2464,NAU,Northern Arizona Lumberjacks,003976,1b3069;2458,UNCO,Northern Colorado Bears,13558d,ffc533;2459,NIU,Northern Illinois Huskies,c8102e,000000;2460,UNI,Northern Iowa Panthers,473282,ffffff;94,NKU,Northern Kentucky Norse,ffc82e,000000;2466,NWST,Northwestern State Demons,492f91,ed6118;77,NU,Northwestern Wildcats,492f92,ffffff;87,ND,Notre Dame Fighting Irish,062340,c99700;2473,OAK,Oakland Golden Grizzlies,04091c,bc955c;195,OHIO,Ohio Bobcats,154734,ffffff;194,OSU,Ohio State Buckeyes,ba0c2f,a8adb4;201,OU,Oklahoma Sooners,990000,ffffff;197,OKST,Oklahoma State Cowboys,fe5c00,000000;295,ODU,Old Dominion Monarchs,003768,a1d2f1;145,MISS,Ole Miss Rebels,13294b,cf142b;2437,OMA,Omaha Mavericks,e3193e,474648;198,ORU,Oral Roberts Golden Eagles,002462,dac792;2483,ORE,Oregon Ducks,00934b,fff41b;204,ORST,Oregon State Beavers,dc4405,000000;279,PAC,Pacific Tigers,f47820,c2c3c0;213,PSU,Penn State Nittany Lions,061440,ffffff;219,PENN,Pennsylvania Quakers,082a74,a6163d;2492,PEPP,Pepperdine Waves,003a72,dc762f;221,PITT,Pittsburgh Panthers,003594,ffb81c;2501,PORT,Portland Pilots,330072,a8b3ba;2502,PRST,Portland State Vikings,00311e,ebebeb;2504,PV,Prairie View A&M Panthers,582c83,eaaa00;2506,PRES,Presbyterian Blue Hose,194896,990134;163,PRIN,Princeton Tigers,000000,ff6000;2507,PROV,Providence Friars,000000,a3a19e;2509,PUR,Purdue Boilermakers,ceb888,000000;2870,PFW,Purdue Fort Wayne Mastodons,cfb991,000000;2511,QUC,Queens University Royals,192c66,857040;2514,QUIN,Quinnipiac Bobcats,041b43,ffffff;2515,RAD,Radford Highlanders,bc1515,c2c3c0;227,URI,Rhode Island Rams,091f3f,5ab3e8;242,RICE,Rice Owls,00205b,c1c6c8;257,RICH,Richmond Spiders,9e0712,b90b2e;2520,RID,Rider Broncs,a80532,ebebeb;2523,RMU,Robert Morris Colonials,00214d,a21d2b;164,RUTG,Rutgers Scarlet Knights,ce0e2d,ffffff;16,SAC,Sacramento State Hornets,00573c,cdb97d;2529,SHU,Sacred Heart Pioneers,a40012,c29472;2603,JOES,Saint Joseph's Hawks,9e1b32,6c6f70;139,SLU,Saint Louis Billikens,00539c,ebebeb;2608,SMC,Saint Mary's Gaels,d80024,003057;2612,SPU,Saint Peter's Peacocks,004cc2,ffffff;2534,SHSU,Sam Houston Bearkats,f56423,ffffff;2535,SAM,Samford Bulldogs,005485,bc0023;21,SDSU,San Diego State Aztecs,a6192e,000000;301,USD,San Diego Toreros,2f99d4,2f99d4;2539,SF,San Francisco Dons,005a36,ffffff;23,SJSU,San Jos\u00e9 State Spartans,0038a8,ffb81a;2541,SCU,Santa Clara Broncos,690b0b,101010;2545,SELA,SE Louisiana Lions,215732,ffc72c;2547,SEA,Seattle U Redhawks,bf2e1a,c2c3c0;2550,HALL,Seton Hall Pirates,0857b1,8a8d8f;2561,SIE,Siena Saints,037961,eea60f;2565,SIUE,SIU Edwardsville Cougars,eb1c23,080808;2567,SMU,SMU Mustangs,a80000,0033a1;6,USA,South Alabama Jaguars,00205b,bf0d3e;2579,SC,South Carolina Gamecocks,73000a,000000;2569,SCST,South Carolina State Bulldogs,7d1315,104897;2908,UPST,South Carolina Upstate Spartans,008545,000000;233,SDAK,South Dakota Coyotes,cd1241,f0f0f0;2571,SDST,South Dakota State Jackrabbits,0033a0,ffd100;58,USF,South Florida Bulls,006747,cfc493;2546,SEMO,Southeast Missouri State Redhawks,c8102e,000000;79,SIU,Southern Illinois Salukis,85283d,c2c3c0;88,USI,Southern Indiana Screaming Eagles,516176,ffffff;2582,SOU,Southern Jaguars,004b97,ffc82d;2572,USM,Southern Miss Golden Eagles,ffc72c,231f20;253,SUU,Southern Utah Thunderbirds,c72026,000000;179,SBU,St. Bonaventure Bonnies,70261d,ffffff;2599,SJU,St. John's Red Storm,d10000,101010;2900,STMN,St. Thomas Tommies,000000,ffffff;24,STAN,Stanford Cardinal,8c1515,ffffff;2617,SFA,Stephen F. Austin Lumberjacks,393996,bec0c2;56,STET,Stetson Hatters,0a5640,56854e;284,STO,Stonehill Skyhawks,000000,ffffff;2619,STBK,Stony Brook Seawolves,990000,ffffff;183,SYR,Syracuse Orange,000e54,ff431b;2627,TAR,Tarleton State Texans,000000,ffffff;2628,TCU,TCU Horned Frogs,4d1979,ffffff;218,TEM,Temple Owls,a41e35,ffffff;2634,TNST,Tennessee State Tigers,171796,f0f0f0;2635,TNTC,Tennessee Tech Golden Eagles,5a4099,ffde00;2633,TENN,Tennessee Volunteers,ff8200,ffffff;245,TA&M,Texas A&M Aggies,500000,ffffff;357,AMCC,Texas A&M-Corpus Christi Islanders,0067c5,007f3e;251,TEX,Texas Longhorns,af5c37,ffffff;2640,TXSO,Texas Southern Tigers,860038,ffffff;326,TXST,Texas State Bobcats,501214,6a5638;2641,TTU,Texas Tech Red Raiders,da291c,000000;2643,CIT,The Citadel Bulldogs,7badd3,002856;2649,TOL,Toledo Rockets,0b2240,ffcd00;119,TOW,Towson Tigers,ffc229,ffffff;2653,TROY,Troy Trojans,862633,b1b1b1;2655,TULN,Tulane Green Wave,006747,418fde;202,TLSA,Tulsa Golden Hurricane,003595,d0b787;5,UAB,UAB Blazers,1a5632,fdb913;399,UALB,UAlbany Great Danes,3d2777,ffffff;302,UCD,UC Davis Aggies,002855,c3c4c6;300,UCI,UC Irvine Anteaters,002b5c,fec52e;27,UCR,UC Riverside Highlanders,14234f,ffffff;28,UCSD,UC San Diego Tritons,000000,ffcd00;2540,UCSB,UC Santa Barbara Gauchos,1e1840,febc11;2116,UCF,UCF Knights,000000,b4a169;26,UCLA,UCLA Bruins,2774ae,f2a900;41,CONN,UConn Huskies,0c2340,a2aaad;82,UIC,UIC Flames,001e62,d50032;2433,ULM,UL Monroe Warhawks,840029,fdb913;2349,UML,UMass Lowell River Hawks,00529c,cf1f2f;2378,UMBC,UMBC Retrievers,000000,ad860a;2427,UNCA,UNC Asheville Bulldogs,003da5,ffffff;2430,UNCG,UNC Greensboro Spartans,003559,ffd90a;350,UNCW,UNC Wilmington Seahawks,00665e,ffda00;2439,UNLV,UNLV Rebels,cf0a2c,cac8c8;30,USC,USC Trojans,9d2235,ffc72c;250,UTA,UT Arlington Mavericks,004b7c,f58024;2630,UTM,UT Martin Skyhawks,ff6700,102a5c;292,RGV,UT Rio Grande Valley Vaqueros,dc6000,e1732d;328,USU,Utah State Aggies,0f2439,ffffff;3101,UTU,Utah Tech Trailblazers,000000,ffffff;254,UTAH,Utah Utes,be0000,ffffff;3084,UVU,Utah Valley Wolverines,004812,e1c736;2638,UTEP,UTEP Miners,ff8200,041e42;2636,UTSA,UTSA Roadrunners,0c2340,f15a22;2674,VAL,Valparaiso Beacons,794500,ffffff;238,VAN,Vanderbilt Commodores,000000,cfae70;2670,VCU,VCU Rams,ffaf00,000000;261,UVM,Vermont Catamounts,154734,ffc72c;222,VILL,Villanova Wildcats,00205b,13b5ea;258,UVA,Virginia Cavaliers,232d4b,f84c1e;259,VT,Virginia Tech Hokies,6a2c3e,cf4520;2678,VMI,VMI Keydets,ae122a,000000;2681,WAG,Wagner Seahawks,00483a,ffffff;154,WAKE,Wake Forest Demon Deacons,ceb888,2c2a29;264,WASH,Washington Huskies,33006f,e8d3a2;265,WSU,Washington State Cougars,a60f2d,4d4d4d;2692,WEB,Weber State Wildcats,18005a,ebebeb;2697,UWF,West Florida Argonauts,087dc2,03b186;2698,WGA,West Georgia Wolves,0033a1,db1a21;277,WVU,West Virginia Mountaineers,eaaa00,002855;2717,WCU,Western Carolina Catamounts,492f91,bf9e70;2710,WIU,Western Illinois Leathernecks,4e1e8a,ffc90a;98,WKU,Western Kentucky Hilltoppers,e13a3e,ffffff;2711,WMU,Western Michigan Broncos,532e1f,f1c500;2724,WICH,Wichita State Shockers,ffcd00,27251f;2729,W&M,William & Mary Tribe,115740,f0b323;2737,WIN,Winthrop Eagles,9e0b0e,fdb41e;275,WIS,Wisconsin Badgers,a00000,ffffff;2747,WOF,Wofford Terriers,533b22,f0f0f0;2750,WRST,Wright State Raiders,cba052,cba052;2751,WYO,Wyoming Cowboys,492f24,ffc425;2752,XAV,Xavier Musketeers,21304e,a5a7a8;43,YALE,Yale Bulldogs,004a81,286dc0;2754,YSU,Youngstown State Penguins,e51935,690717"};
+const EVENTS={pregame:'Pregame',start:'Puck drop',goal:'Team goal',against:'Opponent goal',power:'Power play',kill:'Penalty kill',intermission:'Intermission',period:'Period start',overtime:'Overtime',shootout:'Shootout start',win:'Victory',loss:'Loss'};
+const LEAGUES={nhl:'NHL',nba:'NBA',mlb:'MLB',nfl:'NFL',ncaaf:'NCAAF',ncaab:'NCAAB'};
+const SPORTS={nhl:EVENTS,
+ nba:{pregame:'Pregame',start:'Tip-off',goal:'Scoring run (8–0)',against:'Opponent run',power:'Crunch time',kill:'',intermission:'Break',period:'Quarter start',overtime:'Overtime',shootout:'Take the lead',win:'Victory',loss:'Loss'},
+ nfl:{pregame:'Pregame',start:'Kickoff',goal:'Touchdown',against:'Opponent scores',power:'Red zone',kill:'Opponent red zone',intermission:'Break',period:'Quarter start',overtime:'Overtime',shootout:'Field goal',win:'Victory',loss:'Loss'},
+ mlb:{pregame:'Pregame',start:'First pitch',goal:'Team run',against:'Opponent run',power:'Runners in scoring position',kill:'Opponent threat',intermission:'Between innings',period:'New inning',overtime:'Extra innings',shootout:'Take the lead',win:'Victory',loss:'Loss'}};
+SPORTS.ncaaf=SPORTS.nfl;
+SPORTS.ncaab={...SPORTS.nba,period:'Half start'};
+const keys=Object.keys(EVENTS), $=id=>document.getElementById(id);
+let labels=EVENTS;
+const roster={},picked={};
+// ESPN rows: id,ABBR,Name,primary,alt. NHL rows keep the abbreviation as id.
+function teamsOf(league){
+  if(!roster[league])roster[league]=league==='nhl'?
+    Object.entries(TEAMS).map(([id,[name,a,b]])=>[id,id,name,a,b]).sort((x,y)=>x[2].localeCompare(y[2])):
+    ESPN[league].split(';').map(r=>r.split(','));
+  return roster[league];
+}
+const teamOf=(league,id)=>teamsOf(league).find(t=>t[0]===String(id));
+const byAbbr=(league,abbr)=>abbr&&teamsOf(league).find(t=>t[1]===abbr);
+function fillTeams(league){
+  const box=$('team');
+  if(box.dataset.league===league)return;
+  box.dataset.league=league;
+  box.replaceChildren(new Option('Choose a team',''));
+  box.options[0].disabled=true;
+  for(const [id,,name] of teamsOf(league))box.add(new Option(name,id));
+  box.value=picked[league]||'';
+}
+function relabel(league){
+  labels=SPORTS[league]||EVENTS;
+  for(const o of $('event').options)o.hidden=o.disabled=!(o.textContent=labels[o.value]);
+  if($('event').selectedOptions[0]?.disabled)$('event').value='goal';
+  for(const k of keys)for(const label of [$('r_'+k).parentNode,$('a_'+k).parentNode]){
+    label.firstChild.textContent=labels[k];
+    label.hidden=!labels[k];
+  }
+}
+const nameOf=k=>k==='matchup'?'Team colors':labels[k]||EVENTS[k]||k;
+const text=(id,value)=>{$(id).textContent=value};
+const ago=s=>s<0?'':s<60?s+'s ago':s<3600?Math.floor(s/60)+'m ago':Math.floor(s/3600)+'h ago';
+for(const [id,label] of Object.entries(LEAGUES))$('league').add(new Option(label,id));
+fillTeams('nhl');
+for(const [id,name] of Object.entries(EVENTS)){
+  $('event').add(new Option(name,id));
+  const label=document.createElement('label');
+  const field=Object.assign(document.createElement('input'),{type:'number',inputMode:'numeric',id:'r_'+id,min:0,max:250,required:true,disabled:true});
+  label.append(name,field);
+  $('rules').append(label);
+  const pick=document.createElement('label');
+  pick.className='row';
+  pick.append(name,Object.assign(document.createElement('input'),{type:'checkbox',id:'a_'+id,disabled:true}));
+  $('alertset').append(pick);
+}
+$('event').value='goal';
+const fields=[$('delay'),$('limit'),...keys.map(k=>$('r_'+k))];
+const alertBoxes=keys.map(k=>$('a_'+k));
+let state,online=false,busy=false,dirty=false,timer,reader;
+const locked=()=>state&&(state.armed||state.testing||state.active||state.recovering);
+const found=$('found'),targets=$('targets'),peers=$('peers');
+let local;
+const rows=()=>Array.from(targets.children);
+const macOf=v=>/^[a-f0-9]{12}$/.test(v=String(v).replace(/[:-]/g,'').toLowerCase())?v:'';
+function shortName(s){
+  let name='';
+  for(const ch of String(s||'').trim()){
+    if(new TextEncoder().encode(name+ch).length>31)break;
+    name+=ch;
+  }
+  return name;
+}
+function lineup(){
+  const box=$('lineup');
+  box.replaceChildren();
+  for(const r of rows()){
+    const node=r.node(),line=document.createElement('div'),label=document.createElement('small');
+    line.className='row';
+    const title=document.createElement('b');
+    title.textContent=node.name||node.ip||'Enter address';
+    label.append(title,[node.name&&node.ip,node.leds?node.leds+' LEDs':'Native effects'].filter(Boolean).join(' · '));
+    if(r.blocked){label.className='bad';label.append(' · Check address')}
+    else if(node.ip&&!node.mac)label.append(' · IP only');
+    line.append(label);
+    if(!locked()){
+      const button=document.createElement('button');
+      button.textContent='Test 5s';
+      button.setAttribute('aria-label','Test '+title.textContent+' for 5 seconds');
+      button.disabled=busy||!online;
+      button.onclick=()=>command('identify',r);
+      line.append(button);
+    }
+    box.append(line);
+  }
+  if(!box.firstChild)box.append(Object.assign(document.createElement('small'),{textContent:'Primary only'}));
+  text('mode',dirty?'Unsaved':state?.temporary?'Temporary':'Saved');
+  $('mode').className=dirty||state?.temporary?'bad':'good';
+  $('revert').disabled=busy||!!locked()||!online||!(dirty||state?.temporary);
+}
+function changed(){
+  dirty=true;
+  text('notice','Unsaved changes. Start and Test will use them temporarily.');
+  lineup();
+}
+function validIP(ip){
+  const a=ip.split('.'),b=String(local).split('.'),m=(state?.mask||'255.255.255.0').split('.');
+  if(!local||!+m[0]||a.length!==4||ip===local||ip===state.gw||ip===location.hostname||+a[0]<1||+a[0]>=224||+a[0]===127)return false;
+  return a.every((n,i)=>/^\d{1,3}$/.test(n)&&+n<=255&&String(+n)===n&&!((n^b[i])&m[i]))&&
+    a.some((n,i)=>n&~m[i])&&a.some((n,i)=>(n|m[i])!==255);
+}
+// Query only local WLED addresses selected or advertised by this controller.
+// The browser does the setup work. Never send receiver configuration to WLED.
+const fetching=new Map();
+function get(ip,path){
+  if(ip&&!validIP(ip))return Promise.resolve();
+  const url=(ip?'http://'+ip:'')+'/json/'+path;
+  if(!fetching.has(url)){
+    const abort=new AbortController(),timer=setTimeout(()=>abort.abort(),2800);
+    fetching.set(url,fetch(url,{cache:'no-store',credentials:'omit',redirect:'error',signal:abort.signal})
+      .then(r=>r.ok?r.json():undefined).catch(()=>{}).finally(()=>{clearTimeout(timer);fetching.delete(url)}));
+  }
+  return fetching.get(url);
+}
+async function known(){
+  const list=(await get('','nodes'))?.nodes;
+  return Array.isArray(list)?list.filter(n=>validIP(String(n?.ip))):[];
+}
+async function findMove(node){
+  const choices=(await known()).filter(n=>n.ip!==node.ip)
+    .sort((a,b)=>(b.name===node.name)-(a.name===node.name)).slice(0,16);
+  for(let i=0;i<choices.length;i+=4){
+    const part=choices.slice(i,i+4);
+    const data=await Promise.all(part.map(n=>get(n.ip,'info')));
+    const match=part.find((n,j)=>macOf(data[j]?.mac)===node.mac);
+    if(match)return match.ip;
+  }
+}
+function addNode({ip,leds,name,mac}){
+  const r=$('target').content.firstElementChild.cloneNode(true);
+  const [address,size]=r.querySelectorAll('input'),q=s=>r.querySelector(s);
+  const hint=q('.hint'),use=q('.use');
+  let seq=0;
+  name=shortName(name);
+  mac=macOf(mac);
+  address.value=ip;
+  size.value=leds||'';
+  r.node=()=>({ip:address.value.trim(),...(size.value&&{leds:size.valueAsNumber}),...(name&&{name}),...(mac&&{mac})});
+  const title=()=>q('b').textContent=name||'WLED receiver';
+  title();
+  function message(s,bad=false){
+    hint.textContent=s;
+    hint.className='hint'+(bad?' bad':'');
+  }
+  function offer(label,fn){
+    use.hidden=false;
+    use.textContent=label;
+    use.onclick=()=>{use.hidden=true;fn();changed();controls()};
+  }
+  // A late reply must never change a removed, edited or replaced selection.
+  const probe=async(full)=>{
+    const node=r.node(),id=++seq;
+    const stale=()=>id!==seq||!r.isConnected;
+    if(!validIP(node.ip)){message('Enter an address on this network.',true);return false}
+    if(rows().some(other=>other!==r&&other.node().ip===node.ip)){message('Already selected.',true);return false}
+    if(full){message('Checking receiver…');use.hidden=true}
+    const info=await get(node.ip,'info');
+    if(stale())return false;
+    const actual=macOf(info?.mac);
+    if(mac&&mac!==actual){
+      r.blocked=true;
+      use.hidden=true;
+      message('Checking for a new address…',true);
+      const moved=await findMove(node);
+      if(stale())return false;
+      message(moved?'Device moved to '+moved+'. Confirm to update.':
+        actual?'Different device at this address. Check the IP or remove and re-add.':
+        'Cannot verify device. Reconnect or check its address.',true);
+      if(moved)offer('Use '+moved,()=>{address.value=moved;r.check()});
+      lineup();
+      return false;
+    }
+    if(r.blocked){r.blocked=false;use.hidden=true;message('Address verified.');lineup()}
+    if(!info?.leds){
+      message('Detection unavailable. Check the IP or enter the optional count manually.',true);
+      return true;
+    }
+    const next=shortName(info.name)||name;
+    if(!locked()&&(next!==name||actual&&!mac)){
+      mac=actual||mac;name=next;title();changed();
+    }
+    if(!full)return true;
+    const cfg=await get(node.ip,'cfg');
+    if(stale())return false;
+    const m=info.leds.matrix,custom=info.maps?.some?.(v=>v?.id>0);
+    const map=(m||custom)?(await get(node.ip,'state'))?.ledmap:0;
+    if(stale())return false;
+    const inputs=cfg?.hw?.led?.ins;
+    const outputs=Array.isArray(inputs)&&inputs.length&&inputs.every(o=>Number.isInteger(o.len)&&o.len>0&&Number.isInteger(o.start)&&o.start>=0);
+    const count=outputs?Math.max(...inputs.map(o=>o.start+o.len)):m||custom?0:info.leds.count;
+    const notes=[];
+    if(m)notes.push('Matrix '+m.w+' × '+m.h+'.');
+    if(map||custom)notes.push(map?'LED map '+map+' active.':'Custom maps available.');
+    const mapped=m||custom||map;
+    if(count>0&&Number.isInteger(count)){
+      notes.push(count+' LEDs detected.');
+      if(count<65535&&!locked()){
+        if(!size.value){size.value=count;changed()}
+        else if(+size.value!==count)offer('Use '+count+' LEDs',()=>size.value=count);
+      }
+    }else notes.push('LED count optional.');
+    if(mapped)notes.push('Native effects use this controller’s map and segment layout.');
+    if(info.live)notes.push('Stop realtime input before testing.');
+    message(notes.join(' '),!!info.live);
+    return true;
+  };
+  r.check=(full=true)=>{
+    if(!full&&r.probe)return r.probe;
+    const task=probe(full).catch(()=>{message('Check receiver settings.',true);return false})
+      .finally(()=>{if(r.probe===task)r.probe=null});
+    return r.probe=task;
+  };
+  address.oninput=()=>{
+    ++seq;r.probe=null;use.hidden=true;message('');
+    if(!mac){name='';title()}
+    changed();controls();
+  };
+  address.onchange=()=>r.check();
+  size.oninput=()=>{use.hidden=true;changed()};
+  q('.remove').onclick=()=>{r.remove();changed();controls()};
+  q('.check').onclick=()=>r.check();
+  q('.identify').onclick=()=>command('identify',r);
+  targets.append(r);
+  return r;
+}
+found.onchange=()=>{
+  const ip=found.value==='manual'?'':found.value;
+  const name=ip?found.selectedOptions[0].dataset.name:'';
+  found.selectedIndex=0;
+  if(targets.childElementCount>=4)return;
+  const row=addNode({ip,name});
+  changed();controls();
+  if(ip)row.check();else row.querySelector('input').focus();
+};
+let scanning=false;
+async function discover(){
+  if(scanning||busy)return;
+  scanning=true;
+  $('scan').disabled=true;
+  text('discovery','Checking WLED nodes…');
+  found.length=2;
+  const list=await known();
+  for(const {ip,name} of list){
+    const o=new Option((name||'WLED')+' · '+ip,ip);
+    o.dataset.name=name||'';
+    found.add(o);
+  }
+  text('discovery',list.length?'':'No lights found. Choose Enter IP manually.');
+  if(!busy)await Promise.all(rows().filter(r=>validIP(r.node().ip)).map(r=>r.check()));
+  scanning=false;controls();
+}
+peers.ontoggle=()=>{if(peers.open)discover()};
+$('scan').onclick=discover;
+function controls(){
+  const running=!!locked(),disabled=running||busy||!online;
+  for(const e of [...fields,...alertBoxes,$('ntfy'),$('newtopic'),$('colors'),$('league'),$('team'),$('save'),$('test'),$('event'),$('start')])e.disabled=disabled;
+  $('testalert').disabled=busy||!online||!$('ntfy').value||!$('ntfy').checkValidity();
+  lineup();
+  $('scan').disabled=scanning||busy||!online;
+  text('count',targets.childElementCount+'/4');
+  found.disabled=disabled||targets.childElementCount>=4;
+  for(const e of targets.querySelectorAll('input,button'))e.disabled=disabled;
+  const ips=Array.from(targets.querySelectorAll('input:not([type])'),e=>e.value.trim());
+  for(const o of found.options)o.disabled=!!o.value&&o.value!=='manual'&&ips.includes(o.value);
+  $('share').disabled=busy||!online||!targets.childElementCount;
+  $('sharerow').hidden=!targets.childElementCount;
+  $('stop').hidden=!running;
+  $('stop').disabled=busy||!!state?.recovering;
+  $('start').hidden=running;
+  $('refresh').disabled=busy;
+  $('refresh').title=online?'Refresh game':'Reconnect to WLED';
+  $('refresh').setAttribute('aria-label',$('refresh').title);
+}
+function readSettings(single){
+  for(const field of single?[$('limit')]:fields){
+    if(field.checkValidity())continue;
+    $('settings').open=true;
+    if(field.id.startsWith('r_'))$('overrides').open=true;
+    field.reportValidity();
+    return;
+  }
+  if(!single&&!$('team').value){$('team').focus();text('error','Choose a team first.');return}
+  if(!single&&!$('ntfy').checkValidity()){$('settings').open=$('phone').open=true;$('ntfy').reportValidity();return}
+  const [delay,limit,...presets]=fields.map(e=>e.valueAsNumber);
+  const nodes=[];
+  for(const row of single?[single]:rows()){
+    const [address,size]=row.querySelectorAll('input'),ip=address.value.trim();
+    address.setCustomValidity(!validIP(ip)?'Enter another WLED controller’s IPv4 address.':nodes.some(n=>n.ip===ip)?'Already selected.':'');
+    for(const e of [address,size])if(!e.checkValidity()){
+      $('settings').open=peers.open=true;
+      e.reportValidity();return;
+    }
+    nodes.push(row.node());
+  }
+  return single?{limit,nodes}:{...choice(),delay,limit,presets,nodes,colors:$('colors').checked,share:$('share').checked,
+    ntfy:$('ntfy').value.trim(),alerts:alertBoxes.reduce((m,e,i)=>e.checked?m|1<<i:m,0)};
+}
+// The controller keeps an NHL team for legacy clients, plus the ESPN id and colors.
+function choice(){
+  const league=$('league').value,id=$('team').value;
+  if(league==='nhl')return {team:id,league};
+  const t=teamOf(league,id);
+  return {team:picked.nhl||'TOR',league,teamId:+id,tint:[parseInt(t[3],16),parseInt(t[4],16)]};
+}
+const current=g=>(g.league||'nhl')==='nhl'?g.team:String(g.teamId||'');
+function palette(g,side){
+  const league=g.league||'nhl',abbr=g[side];
+  if(league==='nhl')return TEAMS[abbr]?.slice(1);
+  const t=byAbbr(league,abbr),feed=g[side[0]+'c'];
+  const main=feed?feed.toString(16).padStart(6,'0'):t?.[3];
+  return main&&[main,t?.[4]||'ffffff','ffffff'];
+}
+const dark=hex=>{const n=parseInt(hex,16);return((n>>16)*299+((n>>8)&255)*587+(n&255)*114)/1000<40};
+function phaseOf(g){
+  const n=g.period,league=g.league||'nhl';
+  if(g.so)return 'Shootout';
+  if(league==='nhl')return g.inter?'Intermission':g.ot?'Overtime':'Period '+n;
+  if(league==='mlb')return g.inter?'Between innings':g.ot?'Extra innings':'Inning '+n;
+  if(g.ot)return 'Overtime';
+  const half=league==='ncaab';
+  if(g.inter)return n===(half?1:2)?'Halftime':'Break';
+  return (half?'Half ':'Quarter ')+n;
+}
+function renderScore(g){
+  const changed=$('league').value!==(g.league||'nhl')||$('team').value!==current(g);
+  const live=!changed&&['LIVE','CRIT'].includes(g.state);
+  const stale=g.age>120;
+  const phase=live?phaseOf(g):
+    ({PRE:'Pregame',FUT:'Upcoming',FINAL:'Final',OFF:'Final'}[g.state]||g.state);
+  const start=['FUT','PRE'].includes(g.state)&&g.startUTC&&new Date(g.startUTC);
+  const timed=!!start&&Number.isFinite(+start);
+  const loading=changed||g.updating||/^Updating/.test(g.feed);
+  const empty=!$('team').value?'Choose a team':loading?'Checking schedule…':/^No (game|upcoming)/.test(g.feed)?'No upcoming game':'Schedule unavailable';
+  text('empty',changed||!g.state?empty:'');
+  text('period',phase);
+  $('clock').classList.toggle('scheduled',timed);
+  text('clock',timed?start.toLocaleTimeString([],{hour:'numeric',minute:'2-digit'}):g.clock||'–');
+  text('date',timed?start.toLocaleDateString([],{weekday:'short',month:'short',day:'numeric'}):'');
+  text('live',live&&!stale?'● Live':'');
+  text('strength',live&&!g.inter&&!g.so&&!stale?(g.strength==='even'?g.league==='nhl'?'Even strength':'':labels[g.strength]||''):'');
+  for(const side of ['away','home']){
+    const team=!changed&&g[side],score=g[side[0]+'s'];
+    text(side,team||side.toUpperCase());
+    text(side[0]+'s',team&&score>=0?score:'–');
+    const colors=(team&&palette(g,side))||['516176','74859B','90A3B7'],main='#'+(dark(colors[0])?colors[1]:colors[0]);
+    $('ice').style.setProperty('--'+side[0],main+'4d');
+    $('strip').style.setProperty('--s'+side[0],main);
+    colors.forEach((hex,i)=>$(side).style.setProperty('--'+'xyz'[i],'#'+hex));
+  }
+  const source=$('league').value==='nhl'?'NHL':'ESPN';
+  const feed=g.http>=300?(g.league==='nhl'?'NHL':'ESPN')+' HTTP '+g.http:g.feed;
+  text('feed',changed?$('team').value?'Updating '+source:'Choose a team':[feed,ago(g.age)].filter(Boolean).join(' · '));
+  $('feed').className=!changed&&!loading&&(g.http>=300||(!g.state&&g.age<0))?'bad':'';
+  text('lag',($('delay').value||0)+'s TV delay');
+}
+function render(info){
+  const g=state=info.glowdeck;
+  online=true;
+  $('offline').hidden=true;
+  local=info.ip;
+
+  if(!dirty||(locked()&&!g.identifying)){
+    dirty=false;
+    const league=g.league||'nhl';
+    picked.nhl=g.team;
+    if(league!=='nhl')picked[league]=current(g);
+    $('league').value=league;
+    fillTeams(league);
+    $('team').value=current(g);
+    relabel(league);
+    [g.delay,g.limit,...g.presets].forEach((n,i)=>fields[i].value=n);
+    $('colors').checked=g.colors!==false;
+    $('share').checked=!!g.share;
+    $('ntfy').value=g.ntfy||'';
+    alertBoxes.forEach((e,i)=>e.checked=!!((g.alerts??3086)>>i&1));
+    showTopic();
+    const nodes=g.nodes||[];
+    if(nodes.length!==rows().length||rows().some((r,i)=>{
+      const a=r.node(),b=nodes[i];
+      return a.ip!==b.ip||a.leds!==b.leds||(a.name||'')!==(b.name||'')||(a.mac||'')!==macOf(b.mac);
+    })){
+      targets.replaceChildren();
+      nodes.forEach(addNode);
+    }
+  }
+  renderScore(g);
+  text('device',info.name||location.hostname);
+  $('sync').hidden=!/ntp|clock sync/i.test(g.feed+' '+g.error);
+  text('link','Connected');
+  $('link').className='good';
+  $('strip').className=g.active?g.active==='matchup'?'on':'on event':'';
+  text('lightstatus',g.recovering?'Restoring receivers':g.testing?'Testing':g.armed?'Monitoring':g.active?'Active':'Stopped');
+  $('lightstatus').className=locked()?'good':'';
+  const preset=g.presets[keys.indexOf(g.active)];
+  text('hold',g.identifying?'Testing '+g.identifying+' only':g.active==='matchup'?'Team colors · '+g.away+' / '+g.home:g.active?[nameOf(g.active),preset?'Preset '+preset:'Built-in'].join(' · '):'');
+  const pending=g.pending?g.pending+' queued':'';
+  const hold=g.held&&g.held!==g.active?nameOf(g.held)+' paused':'';
+  text('action',[hold,pending].filter(Boolean).join(' · '));
+  text('sharing',g.receiversActive&&!g.identifying&&!g.recovering?'Native effects · '+g.receiversActive+' of '+g.nodes.length+' active':'');
+  text('alertstate',g.alertError||(g.alertAge>=0?'Last alert delivered '+ago(g.alertAge):''));
+  $('alertstate').className=g.alertError?'bad':'';
+  text('error',[g.error,g.nodeError&&[g.nodeIP,g.nodeError].filter(Boolean).join(' · ')].filter(Boolean).join(' · '));
+  const log=$('eventlog');
+  log.replaceChildren();
+  for(const [key,status,age] of g.log||[]){
+    const row=document.createElement('div'),what=document.createElement('b'),when=document.createElement('small');
+    row.className='item row';
+    what.textContent=[nameOf(key),status].filter(Boolean).join(' · ');
+    when.textContent=ago(age);
+    row.append(what,when);
+    log.append(row);
+  }
+  if(!log.childElementCount)log.textContent='Scoring and game changes appear here during a game.';
+}
+function offline(msg){
+  online=false;
+  text('live','');
+  $('strip').className='';
+  // one message with one fix instead of a red status on every row
+  for(const id of ['link','lightstatus','feed','hold','sharing','action','error'])text(id,'');
+  $('link').className=$('lightstatus').className='';
+  text('offmsg',msg);
+  $('offline').hidden=false;
+}
+async function request(cmd){
+  const abort=new AbortController(),timeout=setTimeout(()=>abort.abort(),7500);
+  if(!cmd)reader=abort;
+  try{
+    const r=await fetch(cmd?'/json/state':'/json/info',{cache:'no-store',signal:abort.signal,...(cmd&&{
+      method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({glowdeck:cmd})})});
+    if(!r.ok)throw Error('WLED returned HTTP '+r.status);
+    const json=await r.json();
+    if(cmd&&(!json.success||json.error))throw Error('WLED rejected the command.');
+    return json;
+  } finally {clearTimeout(timeout);if(reader===abort)reader=null}
+}
+function schedule(soon=false){
+  clearTimeout(timer);
+  if(!document.hidden)timer=setTimeout(poll,!online?8000:state.recovering?800:state.testing?1800:soon||state.updating?2000:state.armed?5000:20000);
+}
+async function poll(){
+  if(busy||reader)return;
+  try{
+    const info=await request();
+    if(busy)return;
+    if(info.glowdeck?.presets?.length!==keys.length)return offline('This controller\'s firmware doesn\'t include GlowDeck Sports. Install a GlowDeck firmware build.');
+    const first=!state;
+    render(info);
+    if(first&&!locked()&&!state.updating&&(state.age<0||state.age>=300))await command('refresh');
+  }catch(e){
+    if(!busy)offline('The controller isn\'t answering. GlowDeck keeps retrying; check that it\'s powered and on Wi‑Fi.');
+  }finally{controls();schedule()}
+}
+async function command(cmd,single){
+  if(busy)return;
+  if(cmd==='refresh'&&!online)return poll();
+  const data={cmd};
+  if(cmd==='share')data.share=$('share').checked;
+  if(cmd==='alert')data.ntfy=$('ntfy').value.trim();
+  if(cmd==='refresh'&&!locked()){
+    if(!$('team').value)return;
+    Object.assign(data,choice());
+  }
+  const edit=['test','start','save','identify'].includes(cmd);
+  if(edit&&!readSettings(single))return;
+  clearTimeout(timer);
+  busy=true;
+  reader?.abort();
+  controls();
+  if(cmd!=='refresh')text('notice','');
+  text('error','');
+  text('action',cmd==='refresh'?'Checking schedule…':edit&&rows().length?'Checking receivers…':'Sending to WLED…');
+  if(cmd==='refresh'&&!state.state)text('empty','Checking schedule…');
+  try{
+    if(edit){
+      const check=single?[single]:rows();
+      const ok=await Promise.all(check.map(r=>r.check(false)));
+      text('action','');
+      if(ok.includes(false)){
+        text('error','Check receiver addresses in Settings before continuing.');
+        $('settings').open=peers.open=true;
+        return;
+      }
+      Object.assign(data,readSettings(single));
+      if(cmd==='test')data.event=$('event').value;
+    }
+    await request(data);
+    await new Promise(done=>setTimeout(done,280));
+    const info=await request();
+    if((cmd==='revert'||(data.team&&cmd!=='refresh'))&&!info.glowdeck.error)dirty=false;
+    render(info);
+    if(cmd==='save'||cmd==='revert')text('notice',state.error||(cmd==='save'?'Saved to controller.':'Loaded saved settings.'));
+  }catch(e){
+    offline('Command unconfirmed. Check the controller status before trying again.');
+  }finally{
+    busy=false;
+    controls();
+    schedule(cmd==='refresh');
+  }
+}
+for(const e of [$('team'),$('colors'),...fields])e.oninput=()=>{
+  changed();
+  if(state)renderScore(state);
+};
+// ntfy topics are public names: generate a long random one.
+function showTopic(){
+  const m=$('ntfy').value.trim().match(/^https:\/\/([^/]+)\/(.+)$/);
+  text('topic',m?'In ntfy, tap + and subscribe to '+m[2]+(m[1]==='ntfy.sh'?'':' on server '+m[1])+'.':'');
+}
+$('newtopic').onclick=()=>{
+  const a='abcdefghijkmnpqrstuvwxyz23456789',r=crypto.getRandomValues(new Uint8Array(16));
+  $('ntfy').value='https://ntfy.sh/glowdeck-'+Array.from(r,n=>a[n%a.length]).join('');
+  showTopic();changed();controls();
+};
+$('ntfy').oninput=()=>{showTopic();changed();controls()};
+for(const e of alertBoxes)e.onchange=changed;
+$('testalert').onclick=()=>command('alert');
+// While monitoring this applies at once; otherwise it's a setting like the others.
+$('share').onchange=()=>{
+  if(locked())return command('share');
+  changed();
+};
+$('team').onchange=()=>{picked[$('league').value]=$('team').value;command('refresh')};
+$('league').onchange=()=>{
+  const league=$('league').value;
+  fillTeams(league);
+  relabel(league);
+  changed();
+  if(state)renderScore(state);
+  if($('team').value)command('refresh');
+};
+for(const id of ['start','stop','save','test','refresh','revert'])$(id).onclick=()=>command(id);
+$('retry').onclick=()=>command('refresh');
+document.addEventListener('visibilitychange',()=>{clearTimeout(timer);if(!document.hidden)poll()});
+controls();
+poll();
+// Home-screen install: an inline manifest that opens Sports full-screen.
+(()=>{const icon=document.querySelector('link[rel=apple-touch-icon]').href;
+document.getElementById('manifest').href='data:application/manifest+json,'+encodeURIComponent(JSON.stringify({name:'GlowDeck Sports',short_name:'GD Sports',start_url:location.origin+'/sports',scope:location.origin+'/',display:'standalone',background_color:'#15131f',theme_color:'#15131f',icons:[{src:icon,sizes:'192x192',type:'image/png',purpose:'any maskable'}]}))})();
+</script>
+</body>
+</html>

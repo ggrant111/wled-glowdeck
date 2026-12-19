@@ -28,14 +28,13 @@ The two tightest targets, `gd_c3_4m` and `gd_esp32_4m`, use link-time optimizati
 
 ## Interface-only builds
 
-For compatible changes confined to `web/sports.htm` or `web/glowdeck/index.htm`, `index.css` and `index.js`, select **ui-only** in the manual workflow or run
+For changes confined to `web/app/index.htm` or `web/app/sports.htm`, select **ui-only** in the manual workflow or run
 
 ```sh
 python3 tools/build.py --ui-only
-python3 tools/check.py .build/WLED
 ```
 
-This generates all eight board-specific packages under `dist/ui/` using Git, Python, Node and npm. PlatformIO is unnecessary. The helper compresses Sports once and builds two main pages because the C3 omits the upgrade survey. Each board still gets its own header and digest. This option does not publish a release or update firmware images. Use a full build for changes to shared `common.js`, `style.css`, recovery, firmware, or the UI contract. The manual workflow runs the common host tests. Only a full build checks the matching firmware and storage harness.
+This writes all eight board-specific packages under `dist/ui/` using Python alone. Both pages are self-contained: the packer gzips them as they are and adds each board's header and digest. The workflow then tests both pages against simulated controllers with Playwright. This option does not publish a release or update firmware images. Use a full build for changes to `web/glowdeck/` (WLED's settings pages), `web/sports.htm` (the embedded fallback), recovery, firmware or the UI contract.
 
 ## Automatic release builds
 
@@ -45,7 +44,7 @@ Prepare new tags from the intended code revision. Leave the generated filenames 
 
 ## Filesystem UI
 
-Use `tools/build.py` for the filesystem edition. Manual usermod integration alone keeps the embedded Sports dashboard and skips the installer. The helper patches the disposable server, generates a board-specific recovery header and packs the WLED main page and compact Sports page. Each .gdu contains an eight-byte ABI tag, two 24-byte NUL-padded fields for profile and version, two little-endian uint32 lengths, both gzip streams and a SHA-256 trailer. Change the ABI tag in the packer, firmware and recovery page together if incompatible APIs are introduced.
+Use `tools/build.py` for the filesystem edition. Manual usermod integration alone keeps the embedded Sports dashboard and skips the installer. The helper patches the disposable server, generates a board-specific recovery header and packs the two pages from `web/app/`. Each .gdu contains an eight-byte ABI tag, two 24-byte NUL-padded fields for profile and version, two little-endian uint32 lengths, both gzip streams and a SHA-256 trailer. Change the ABI tag in the packer, firmware and recovery page together if incompatible APIs are introduced.
 
 Run the storage tests on Linux with OpenSSL development headers after building a profile.
 
@@ -86,7 +85,7 @@ The outputs under `.pio/build/gd_s3_n8r8/` are `firmware.factory.bin` for USB an
 - `python3 tools/check.py PATH_TO_WLED` runs the parser, game engine, lighting and controller suites using a host C++17 compiler and WLED's bundled ArduinoJson. The suites include malformed or partial replies, PP and PK confirmation, stopped clocks, goal corrections, delay queues, network loss, busy JSON locks, late replies after Stop, snapshot round trips and the 32-bit millisecond rollover. There are no external API calls during these tests.
 - Optional dashboard tests use Node and Playwright. From the standalone source directory install Playwright with `npm install --no-save --package-lock=false playwright`, install its browser with `npx playwright install chromium` and run `node tests/dashboard.cjs`. Set the CHROMIUM environment variable to use another installed Chromium binary. Tests use fake WLED endpoints, check controls and resizing and block external HTTP requests.
 - To replay an NHL capture, compile `g++ -std=c++11 tests/parser.cpp -o /tmp/gd-parser`, then run `/tmp/gd-parser score.json landing.json WSH` with the scoreboard and matching landing responses. Strength codes 0–3 are unclear, even, power play and penalty kill.
-- `tools/verify.py` checks ESP image digests, target chip ID, flash capacity, partition checksum and sizes, both app slots, the merged bootloader and application, the recovery page, external UI package and absence of both full pages in the app and the NHL endpoint. These checks cannot confirm a controller's existing flash layout or its physical LEDs.
+- `tools/verify.py` checks ESP image digests, target chip ID, flash capacity, partition checksum and sizes, both app slots, the merged bootloader and application, the recovery page, external UI package and absence of both interface pages in the app and the NHL endpoint. These checks cannot confirm a controller's existing flash layout or its physical LEDs.
 
 ## How the controller works
 
@@ -154,4 +153,4 @@ For manual builds copy the four files in web/glowdeck/ into wled00/data/ before 
 
 The C3 build omits the optional upstream upgrade survey from its bundled interface to save space. This does not change OTA installation.
 
-The filesystem package uses WLED's pinned HTML minifier and Zopfli dependencies for the copy of the Sports page in the disposable checkout. The original page is preserved for manual builds. The verifier regenerates the compact version for comparison. Run `node tests/preview.cjs` to check the 1D browser previews. After a build, run `node tests/segments.cjs .build/WLED` to drive the Segments page against a simulated controller. It uses `iro.js` and `rangetouch.js` from that checkout and checks dragging, Undo, the drawer, Apply, Auto Setup, Identify cleanup, bulk power, warnings, templates and the 2D fallback. Distinct frames test coverage and motion, not exact agreement with firmware timing, live audio or user colors.
+The filesystem package contains `web/app/index.htm` and `web/app/sports.htm`, gzipped as they are; the verifier rebuilds them for comparison. `web/glowdeck/` still provides WLED's bundled page for the firmware build, which the package replaces at `/`. Run `node tests/preview.cjs` to check the 1D browser previews. After a build, run `node tests/segments.cjs .build/WLED` to drive the Segments page against a simulated controller. It uses `iro.js` and `rangetouch.js` from that checkout and checks dragging, Undo, the drawer, Apply, Auto Setup, Identify cleanup, bulk power, warnings, templates and the 2D fallback. Distinct frames test coverage and motion, not exact agreement with firmware timing, live audio or user colors.

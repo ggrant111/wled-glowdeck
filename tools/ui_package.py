@@ -25,13 +25,13 @@ def unpack(data,board):
         if key not in gzip.decompress(page):raise ValueError('Missing UI component')
     return pages
 
+def app_pages():
+    """The installable interface: the GlowDeck main page and Sports page from web/app."""
+    return tuple(gzip.compress((ROOT/'web/app'/name).read_bytes(),compresslevel=9,mtime=0)
+                 for name in ('index.htm','sports.htm'))
+
 def recovery():
     return gzip.compress((ROOT/'web/recovery.htm').read_bytes(),compresslevel=9,mtime=0)
-
-def main_page(wled):
-    src=wled/'wled00'
-    header=(src/'html_ui.h').read_text().split('PAGE_index[]',1)[1].split('}',1)[0]
-    return bytes(int(n,16) for n in re.findall(r'0x([0-9a-fA-F]{2})',header))
 
 def prepare(wled,board):
     src=wled/'wled00'

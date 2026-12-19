@@ -1,7 +1,7 @@
 """Build GlowDeck in its own pinned WLED checkout. Never uploads to a device."""
-from ui_package import main_page, pack, prepare, recovery
+from ui_package import app_pages, pack, prepare, recovery
 import argparse, re, shutil, subprocess, sys
-from verify import verify, ROOT, compact_page
+from verify import verify, ROOT
 
 REVISION='c9fca5cb4be5200188babacb08d675ba0ff18340'
 profiles=re.findall(r'\[env:(gd_[a-z0-9_]+)\]',(ROOT/'platformio_override.ini').read_text())
@@ -12,11 +12,20 @@ target.add_argument('--ui-only',action='store_true',help='Build all compatible .
 parser.add_argument('--jobs',type=int,default=2)
 args=parser.parse_args()
 
-required=['git','node','npm']
-if not args.ui_only:
-    required.append('pio')
+required=[] if args.ui_only else ['git','node','npm','pio']
 if not all(shutil.which(t) for t in required):
     sys.exit('Missing build tools. Required: '+', '.join(required)+'. See BUILD.md.')
+out=ROOT/'dist'
+if args.ui_only:
+    # The interface package needs only Python: both pages are self-contained in web/app.
+    main,sport=app_pages()
+    (out/'ui').mkdir(parents=True,exist_ok=True)
+    for profile in profiles:
+        data=pack(profile,main,sport)
+        (out/'ui'/(profile+'.gdu')).write_bytes(data)
+        print(profile, len(data), 'bytes')
+    sys.exit(0)
+
 work=ROOT/'.build'
 work.mkdir(exist_ok=True)
 checkout=work/'WLED'
@@ -57,24 +66,6 @@ def stage_web(compact):
             (checkout/'wled00/html_ui.h').unlink(missing_ok=True)
             path.write_bytes(data)
 
-out=ROOT/'dist'
-if args.ui_only:
-    run('npm','ci')
-    sport=compact_page(checkout)
-    # Build the shared main screen once and the C3 variant once.
-    (out/'ui').mkdir(parents=True,exist_ok=True)
-    groups = {}
-    for profile in profiles:
-        groups.setdefault(compact_ui(profile), []).append(profile)
-    for compact, group in groups.items():
-        stage_web(compact)
-        run('npm','run','build')
-        main=main_page(checkout)
-        for profile in group:
-            data=pack(profile,main,sport)
-            (out/'ui'/(profile+'.gdu')).write_bytes(data)
-            print(profile, len(data), 'bytes')
-    sys.exit(0)
 
 dest=checkout/'usermods/GlowDeck'
 dest.mkdir(exist_ok=True)
@@ -87,12 +78,12 @@ stage_web(compact_ui(args.profile))
 prepare(checkout,args.profile)
 # The pinned WLED pre-build hook runs npm ci and npm run build.
 run('pio','run','-e',args.profile,'-j',str(args.jobs))
+out=ROOT/'dist'
 print('Final OTA bytes:', (checkout / '.pio' / 'build' / args.profile / 'firmware.bin').stat().st_size, flush=True)
-sport=compact_page(checkout)
-data=pack(args.profile,main_page(checkout),sport)
+data=pack(args.profile,*app_pages())
 (checkout/'glowdeck.gdu').write_bytes(data)
 print('UI package:',len(data),'bytes; recovery:',len(recovery()),'bytes')
-app, factory = verify(checkout, args.profile, expected_sport=sport)
+app, factory = verify(checkout, args.profile)
 out.mkdir(exist_ok=True)
 shutil.copy2(checkout/'glowdeck.gdu',out/(args.profile+'.gdu'))
 for kind, data in [('ota', app), ('factory', factory)]:

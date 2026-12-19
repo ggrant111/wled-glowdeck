@@ -44,12 +44,7 @@ def check_table(parts, flash, length):
     return expected
 
 
-def compact_page(wled):
-    encoded = subprocess.check_output(['node', str(ROOT/'tools/pack.cjs')], cwd=wled)
-    return base64.b64decode(encoded, validate=True)
-
-
-def verify(wled, target, *, expected_sport=None):
+def verify(wled, target):
     out = wled / '.pio/build' / target
     app = (out / 'firmware.bin').read_bytes()
     parts = (out / 'partitions.bin').read_bytes()
@@ -69,11 +64,9 @@ def verify(wled, target, *, expected_sport=None):
     page = bytes(map(int, re.findall(r'\d+', data)))
     if gzip.decompress(page) != (ROOT / 'web/sports.htm').read_bytes():
         raise ValueError('Stale sports header')
-    from ui_package import unpack,recovery,main_page
+    from ui_package import unpack,recovery,app_pages
     main,sport=unpack((wled/'glowdeck.gdu').read_bytes(),target)
-    if expected_sport is None:
-        expected_sport = compact_page(wled)
-    if main != main_page(wled) or sport != expected_sport or any(x in app for x in (page,sport,main)):
+    if (main,sport) != app_pages() or any(x in app for x in (page,sport,main)):
         raise ValueError('Incorrect bundle or UI still in application')
     if any(x not in app for x in (recovery(),b'/gd/install',b'/sports',b'https://api-web.nhle.com')):
         raise ValueError('Missing recovery, routes or game engine')
