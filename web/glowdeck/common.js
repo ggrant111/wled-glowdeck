@@ -23,7 +23,7 @@ var loc = false, locip, locproto = "http:";
 		d.head.appendChild(css);
 		var b = cE('div');
 		b.id = 'devBanner';
-		b.innerHTML = '<a href="/">GLOW<span>DECK</span></a><small>GlowDeck Sports 2.8.0 \u00b7 WLED preview</small>';
+		b.innerHTML = '<a href="/">GLOW<span>DECK</span></a><small>GlowDeck Sports 2.9.0 \u00b7 WLED preview</small>';
 		b.firstChild.href = getURL('/');
 		d.body.insertBefore(b, d.body.firstChild);
 	}

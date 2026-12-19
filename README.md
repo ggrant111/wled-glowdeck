@@ -1,4 +1,4 @@
-# GlowDeck Sports 2.8.0 for WLED
+# GlowDeck Sports 2.9.0 for WLED
 
 The ESP32 follows one team in the NHL, NBA, MLB, NFL, college football (FBS) or men's college basketball (Division I), shows both clubs' colors on the primary strip and can trigger native effects on up to four other WLED controllers. Open **/sports** on the primary to set up the lights. Once **Monitoring** appears, you can close the browser or lock your phone. Keep the primary powered and connected to the internet.
 
@@ -41,7 +41,10 @@ At **/gd**, Install stays disabled until you choose a file. The page then shows 
 
 ## Editing the interface
  
-Power sits in the GlowDeck header at every screen size. The ☰ menu holds Timer, Sync, Live preview, Info, Nodes and Settings, with switches showing which are on, plus the Files, Palettes and UI Update tools and the Light theme switch. UI Update opens /gd to install a new .gdu. The button at the end of the brightness row turns the live preview strip on and off. The header shows Reconnecting… when the controller stops answering. Simplified mode keeps its original layout.
+Power sits in the GlowDeck header at every screen size. The ☰ menu holds Timer, Sync, Live preview, Info, Nodes and Settings, with switches showing which are on, plus the Files, Palettes and UI Update tools and the Light theme switch. UI Update opens /gd to install a new .gdu.
+
+**Home screen:** in Safari on iPhone or iPad, open the controller's address, tap Share → **Add to Home Screen**. GlowDeck then opens full-screen with its own icon and name. Add **/sports** the same way for a separate GlowDeck Sports icon. It still needs your Wi-Fi and the controller; it doesn't work offline. Android browsers add a shortcut that opens in the browser, because installable web apps need HTTPS, which WLED doesn't serve.
+ The button at the end of the brightness row turns the live preview strip on and off. The header shows Reconnecting… when the controller stops answering. Simplified mode keeps its original layout.
 
 Screens 1024 px and wider use the wide layout: Colors, Effects, Segments and Presets side by side, with brightness in the header and a Lights / Sports switch next to the logo. Sports opens in the same page. Turn off Wide layout in the menu to use tabs instead.
 
@@ -165,6 +168,17 @@ GlowDeck supports up to 12 active segments per receiver and requires a valid WLE
 - If confirmation of an advantage is missing for roughly two minutes, the effect ends and the normal live scene can resume. If game updates stop entirely for roughly two minutes, the controller schedules a return to the original scene. Both follow the selected TV delay. Stop bypasses the delay. A power cut or reset loses the RAM snapshot.
 - There are 12 event choices in order. Pregame, puck drop, team goal, opponent goal, power play, penalty kill, intermission, period start, overtime, shootout, win and loss. Use ordinary scene presets. Playlists, macros, realtime streams and frozen pixel data cannot be reliably restored. Other automations or manual changes can interfere.
 
+### Phone alerts
+
+The controller can send a push notification for game events through [ntfy](https://ntfy.sh), a free notification app for iPhone and Android with no account.
+
+1. Open **Settings → Phone alerts** on the Sports page and tap **New topic**. This creates a long random topic name such as `https://ntfy.sh/glowdeck-…`.
+2. Install ntfy on your phone, tap **+**, and subscribe to the topic name shown under the field.
+3. Choose the events to alert on. The defaults are game start, team score, opponent score, win and loss. The names follow the selected sport, for example Touchdown.
+4. Tap **Send test alert**, then **Save to controller**.
+
+Alerts are sent by the controller while it is monitoring, so the page can be closed. They follow the TV delay, like the lights, and show the score, for example `WSH 0 - 1 DAL`. Tapping one opens the Sports page on your home network. Monitoring started mid-game doesn't alert earlier events. Each alert is one HTTPS request, sent between score updates; if delivery fails, Game lights says so and monitoring continues. Anyone who knows a topic name can read and post to it, so keep it private, or enter a topic on your own ntfy server (`https://your-server/topic`). The topic URL is visible in `/json/info` on your local network.
+
 ### Other leagues
 
 Leagues other than the NHL use ESPN's public scoreboard. The controller reads the day's scoreboard for the league, then polls only the followed game. College teams are looked up by conference first to keep replies small. ESPN publishes no official API terms or guarantees, so a change on its side can stop updates until a firmware update.
@@ -193,6 +207,7 @@ Pregame, win and loss work as in hockey. Team colors come from ESPN. The page's 
 | /sports returns 404 | Confirm the firmware includes GlowDeck. Look for `glowdeck` in /json/info. |
 | Waiting for NTP | Check WLED time settings, DNS and network access to the NTP server. |
 | Lights flash orange and NTP is unchecked after Save | Compare `uptime` in `/json/info` before and after Save. A drop indicates a reboot. On beta.1, try a trusted NTP server's numeric IPv4 address in the field below the checkbox to bypass the hostname lookup. Enable NTP, save and check again. Builds from this branch include the DNS fix. |
+| Phone alert not delivered | Check the topic URL and that the phone is subscribed to the same topic, then **Send test alert**. The controller needs internet access to the ntfy server. |
 | NHL or ESPN connection error | Check internet access and time, then the service status. Certificate validation uses the SDK's trusted roots. Feed changes may require a firmware update. |
 | Low heap or intermittent TLS errors | Check `freeheap` in /json/info. Reduce segments and LED load, stop concurrent clients and retry. TLS consumes internal memory even when PSRAM is available. |
 | Preset unavailable | Try 0, then re-save a plain scene. Check the preset exists on this controller. |

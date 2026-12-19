@@ -1,4 +1,4 @@
-<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#0d1b2a"><title>GlowDeck Sports 2.8.0</title>
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#0d1b2a"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="GlowDeck Sports"><meta name="apple-mobile-web-app-status-bar-style" content="black"><link rel="apple-touch-icon" sizes="180x180" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAALQAAAC0BAMAAADP4xsBAAAAGFBMVEXD/Wa7+GO792O692Kp31sWHhsLDxYFBhNprfieAAADLElEQVR42u2bPXPTQBCG7zxpsRQXtDJJkZIMDJMW/gz/E6gZJoGSGRySkiTn0MY+Ct/JeHW797HL0KybyBv52dV7jzSyJrHvzb96zYyiFa1oRSta0YpWtKIVrWhFK1rR/wV9RP3Su7hl+8JCIdp+j8fkj3pjjLF3a1C4j2g/q0Kb7Zew0V3sft5du8PC0+eIvqgKZL4+gaXFIjQN713cY9PXZX01hGSuX4de1oXCm92sY9jzOkP8fjPMdOUOC10MyH7rGuWzsFcomJ+weRna/oi7b5fZ47J1gWyGKMgLd9jr2btdEK71bHRwprFXKNj7DvSqz7qHvXqYVF0g83jq/bVY6HH1dYFE1exjd9grquZbr3xMrcuybtKaQHO1pqZmak2hmVqXZd2kNYHmak1NzdSaQHO1Lsq6TWsczdaamJqrNYHmal2UdZvWOJqtNTE1V2sczda6JOtGrVH0VOtJshmt8Xu+zRBvSp/vtH4YtT4p0hoPhNB6BrSev3WNWU+0hhcAP6uaemtxrbFehej+I9B67GVvPWJnIXrywbGXcUug9a1v/HI30XqSlFtWoVf41RrtVYa2T+Bqve8VVXOZMwadGn5w38sXal2QdavWGFpAawwtoDWGFtA6n3Wz1hhaQGsELaE1NrWA1vmsm7VG0BJaI2gJrRG0hNbZrNu1RtASWqfRIlojU0tonc26Xes0WkTrNFpE6zRaROtc1gyt0+iVEdA6ibabl0DrcdHm56ZU61zWQetfsZdfOKD1eR3aZZd/r/XC1aD9ZLFcg9ZJdPcJaD32sjemWOucfP1hL7MegNY3dVP7/PKPWq+HKrSDi+VbtE6h96qxtM5kzdGaDoSldQotpHUKLaR1JmuO1nQgLK1TaCGtE2gpremsWVqTgfC0TqCltE6gpbSms2ZpTQbC0zqBltJ6ihbTmsyapzUVCFPrKVpM6+kz1e7r8jigo9Y2FFZnoLDpq9DmYRuT7p0xxnQfIuD37gludxl3fTyrQvtXkRSfsp8uwb3xadzDDVQ2Fv7LQs0fbpjjqqntcXWh8csd46VoRSta0YpWtKIVrWhFK1rRilY09foDBHu1jK5z4XEAAAAASUVORK5CYII="><title>GlowDeck Sports 2.9.0</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#0d1b2a;color:#e8f1f8;font:16px/1.45 system-ui,sans-serif;color-scheme:dark;--line:#22384f;--soft:#9fb3c8;--ice:#e8f1f8;--red:#e5484d;--blue:#4c8dff;--ok:#7fd8b0;--bad:#ff9c8f;--num:"DIN Alternate",Bahnschrift,"Roboto Condensed","Arial Narrow",sans-serif-condensed,system-ui}
@@ -21,7 +21,11 @@ select{flex:1}
 #match{border:0;padding-top:0}
 #league,#team,#refresh{background:none;border:0}
 #league{flex:none;font-size:15px;color:var(--mut,inherit);padding-left:0;padding-right:4px}
-#rules label[hidden],#sharerow[hidden]{display:none}
+#rules label[hidden],#sharerow[hidden],#alertset label[hidden]{display:none}
+#alertset label{margin:8px 0}
+#alertset input{flex:none;width:22px;height:22px;min-height:0;padding:0;accent-color:var(--blue)}
+#ntfy{flex:1;min-width:0}
+#topic{overflow-wrap:anywhere}
 #sharerow{margin-top:10px;gap:16px}
 #team{flex:0 1 auto;font-size:17px;font-weight:650;padding-left:0}
 #refresh{line-height:0;min-width:44px;padding:0}
@@ -185,12 +189,21 @@ footer{text-align:center;padding-top:16px;border-top:1px solid var(--line)}
 <small>Use 0 for a built-in effect or enter a saved preset ID. Presets apply to the primary only. Receivers use the built-in event colors and effects.</small>
 <div id="rules"></div>
 </details>
+<details id="phone">
+<summary>Phone alerts</summary>
+<small>Get notifications for game events through the free ntfy app. Tap <b>New topic</b>, install ntfy on your phone, subscribe to the topic shown below, then save. Alerts follow your TV delay. Anyone who knows the topic can read it, so keep it private.</small>
+<label for="ntfy">ntfy topic URL</label>
+<div class="row"><input id="ntfy" type="url" inputmode="url" autocomplete="off" spellcheck="false" maxlength="95" placeholder="Off" pattern="https://[a-z0-9.:\-]+/[A-Za-z0-9_\-]{1,64}" disabled><button id="newtopic" disabled>New topic</button></div>
+<small id="topic"></small>
+<div id="alertset"></div>
+<div class="row"><button id="testalert" disabled>Send test alert</button><small id="alertstate" role="status"></small></div>
+</details>
 <div class="row"><button id="save" class="primary" disabled>Save to controller</button><button id="revert" disabled>Revert</button></div>
 <small id="notice" role="status"></small>
 </details>
 </div>
 </article>
-<footer>GlowDeck Sports 2.8.0 for WLED</footer>
+<footer>GlowDeck Sports 2.9.0 for WLED</footer>
 </main>
 <script>
 if(window.self!==window.top){
@@ -234,8 +247,7 @@ function relabel(league){
   labels=SPORTS[league]||EVENTS;
   for(const o of $('event').options)o.hidden=o.disabled=!(o.textContent=labels[o.value]);
   if($('event').selectedOptions[0]?.disabled)$('event').value='goal';
-  for(const k of keys){
-    const label=$('r_'+k).parentNode;
+  for(const k of keys)for(const label of [$('r_'+k).parentNode,$('a_'+k).parentNode]){
     label.firstChild.textContent=labels[k];
     label.hidden=!labels[k];
   }
@@ -251,9 +263,14 @@ for(const [id,name] of Object.entries(EVENTS)){
   const field=Object.assign(document.createElement('input'),{type:'number',inputMode:'numeric',id:'r_'+id,min:0,max:250,required:true,disabled:true});
   label.append(name,field);
   $('rules').append(label);
+  const pick=document.createElement('label');
+  pick.className='row';
+  pick.append(name,Object.assign(document.createElement('input'),{type:'checkbox',id:'a_'+id,disabled:true}));
+  $('alertset').append(pick);
 }
 $('event').value='goal';
 const fields=[$('delay'),$('limit'),...keys.map(k=>$('r_'+k))];
+const alertBoxes=keys.map(k=>$('a_'+k));
 let state,online=false,busy=false,dirty=false,timer,reader;
 const locked=()=>state&&(state.armed||state.testing||state.active||state.recovering);
 const found=$('found'),targets=$('targets'),peers=$('peers');
@@ -460,7 +477,8 @@ peers.ontoggle=()=>{if(peers.open)discover()};
 $('scan').onclick=discover;
 function controls(){
   const running=!!locked(),disabled=running||busy||!online;
-  for(const e of [...fields,$('colors'),$('league'),$('team'),$('save'),$('test'),$('event'),$('start')])e.disabled=disabled;
+  for(const e of [...fields,...alertBoxes,$('ntfy'),$('newtopic'),$('colors'),$('league'),$('team'),$('save'),$('test'),$('event'),$('start')])e.disabled=disabled;
+  $('testalert').disabled=busy||!online||!$('ntfy').value||!$('ntfy').checkValidity();
   lineup();
   $('scan').disabled=scanning||busy||!online;
   text('count',targets.childElementCount+'/4');
@@ -486,6 +504,7 @@ function readSettings(single){
     return;
   }
   if(!single&&!$('team').value){$('team').focus();text('error','Choose a team first.');return}
+  if(!single&&!$('ntfy').checkValidity()){$('settings').open=$('phone').open=true;$('ntfy').reportValidity();return}
   const [delay,limit,...presets]=fields.map(e=>e.valueAsNumber);
   const nodes=[];
   for(const row of single?[single]:rows()){
@@ -497,7 +516,8 @@ function readSettings(single){
     }
     nodes.push(row.node());
   }
-  return single?{limit,nodes}:{...choice(),delay,limit,presets,nodes,colors:$('colors').checked,share:$('share').checked};
+  return single?{limit,nodes}:{...choice(),delay,limit,presets,nodes,colors:$('colors').checked,share:$('share').checked,
+    ntfy:$('ntfy').value.trim(),alerts:alertBoxes.reduce((m,e,i)=>e.checked?m|1<<i:m,0)};
 }
 // The controller keeps an NHL team for legacy clients, plus the ESPN id and colors.
 function choice(){
@@ -575,6 +595,9 @@ function render(info){
     [g.delay,g.limit,...g.presets].forEach((n,i)=>fields[i].value=n);
     $('colors').checked=g.colors!==false;
     $('share').checked=!!g.share;
+    $('ntfy').value=g.ntfy||'';
+    alertBoxes.forEach((e,i)=>e.checked=!!((g.alerts??3086)>>i&1));
+    showTopic();
     const nodes=g.nodes||[];
     if(nodes.length!==rows().length||rows().some((r,i)=>{
       const a=r.node(),b=nodes[i];
@@ -598,6 +621,8 @@ function render(info){
   const hold=g.held&&g.held!==g.active?nameOf(g.held)+' paused':'';
   text('action',[hold,pending].filter(Boolean).join(' · '));
   text('sharing',g.receiversActive&&!g.identifying&&!g.recovering?'Native effects · '+g.receiversActive+' of '+g.nodes.length+' active':'');
+  text('alertstate',g.alertError||(g.alertAge>=0?'Last alert delivered '+ago(g.alertAge):''));
+  $('alertstate').className=g.alertError?'bad':'';
   text('error',[g.error,g.nodeError&&[g.nodeIP,g.nodeError].filter(Boolean).join(' · ')].filter(Boolean).join(' · '));
   const log=$('eventlog');
   log.replaceChildren();
@@ -655,6 +680,7 @@ async function command(cmd,single){
   if(cmd==='refresh'&&!online)return poll();
   const data={cmd};
   if(cmd==='share')data.share=$('share').checked;
+  if(cmd==='alert')data.ntfy=$('ntfy').value.trim();
   if(cmd==='refresh'&&!locked()){
     if(!$('team').value)return;
     Object.assign(data,choice());
@@ -700,6 +726,19 @@ for(const e of [$('team'),$('colors'),...fields])e.oninput=()=>{
   changed();
   if(state)renderScore(state);
 };
+// ntfy topics are public names: generate a long random one.
+function showTopic(){
+  const m=$('ntfy').value.trim().match(/^https:\/\/([^/]+)\/(.+)$/);
+  text('topic',m?'In ntfy, tap + and subscribe to '+m[2]+(m[1]==='ntfy.sh'?'':' on server '+m[1])+'.':'');
+}
+$('newtopic').onclick=()=>{
+  const a='abcdefghijkmnpqrstuvwxyz23456789',r=crypto.getRandomValues(new Uint8Array(16));
+  $('ntfy').value='https://ntfy.sh/glowdeck-'+Array.from(r,n=>a[n%a.length]).join('');
+  showTopic();changed();controls();
+};
+$('ntfy').oninput=()=>{showTopic();changed();controls()};
+for(const e of alertBoxes)e.onchange=changed;
+$('testalert').onclick=()=>command('alert');
 // While monitoring this applies at once; otherwise it's a setting like the others.
 $('share').onchange=()=>{
   if(locked())return command('share');

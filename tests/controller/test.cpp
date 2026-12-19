@@ -619,7 +619,7 @@ static void espnFlow() {
   assert(commits==before);
   espnSend(app,"save","nba",13);
   tick(app);
-  assert(commits==before+1 && blob.size()==236);
+  assert(commits==before+1 && blob.size()==336);
   // No game today: the team endpoint supplies the next one.
   replies(app,{{board,none},{team,R"({"team":{"id":"13","groups":{"id":"4"},"nextEvent":[)"+espnEvent("pre",0,0)+"]}}"}});
   auto info=status(app);
@@ -636,6 +636,11 @@ static void espnFlow() {
     gd::Sports older;
     older.setup();
     assert(status(older)["league"]=="nhl" && status(older)["team"]=="DAL");
+    blob=saved;
+    blob.resize(236); // 2.6 to 2.8 had no alert settings
+    gd::Sports before29;
+    before29.setup();
+    assert(status(before29)["league"]=="nba" && status(before29)["ntfy"]=="" && status(before29)["alerts"]==3086);
     blob=saved;
   }
   const unsigned prior=writes;
@@ -673,6 +678,76 @@ static void espnFlow() {
   assert(status(app)["feed"]=="ESPN HTTP error" && status(app)["http"]==503);
 }
 
+// Phone alerts: settings, URL checks, a test message and a delayed-goal alert.
+static void alertSend(gd::Sports& app,const char* cmd,const char* ntfy,int mask=-1) {
+  DynamicJsonDocument request(2048);
+  JsonObject root=request.to<JsonObject>();
+  JsonObject obj=root.createNestedObject("glowdeck");
+  obj["cmd"]=cmd;
+  obj["ntfy"]=ntfy;
+  if(strcmp(cmd,"alert")) {
+    obj["team"]="DAL"; obj["limit"]=70; obj["delay"]=0;
+    if(mask>=0)obj["alerts"]=mask;
+    auto ids=obj.createNestedArray("presets");
+    for(int i=0;i<gd::None;++i)ids.add(0);
+  }
+  app.readFromJsonState(root);
+  tick(app);
+}
+static void phoneAlerts() {
+  blob.clear();
+  posts.clear();
+  gd::Sports app;
+  app.setup();
+  assert(status(app)["ntfy"]=="" && status(app)["alerts"]==3086);
+  const unsigned before=commits;
+  for(auto bad:{"http://ntfy.sh/x","https://ntfy.sh/","https://ntfy.sh/a b","https://ntfy.sh/a/b","https://Bad.host/x"}) {
+    alertSend(app,"save",bad);
+    assert(commits==before && status(app)["ntfy"]=="");
+  }
+  alertSend(app,"alert","https://ntfy.sh/");
+  assert(!workerTask);
+  // A test message goes out at once, without touching the lights.
+  alertSend(app,"alert","https://ntfy.sh/glowdeck-try");
+  assert(status(app)["alertAge"]==-1);
+  replies(app,{{"https://ntfy.sh/",R"({"id":"1"})"}});
+  assert(posts.back().first=="https://ntfy.sh/");
+  assert(posts.back().second.find(R"("topic":"glowdeck-try")")!=string::npos);
+  assert(posts.back().second.find(R"("title":"GlowDeck test")")!=string::npos);
+  tick(app,250); // status snapshots refresh every 200 ms
+  assert(status(app)["alertAge"]==0 && status(app)["alertError"]=="");
+  // Only goals and wins are selected. Save, then monitor a game.
+  alertSend(app,"save","https://ntfy.sh/glowdeck-test",1<<gd::Goal|1<<gd::Win);
+  assert(commits==before+1 && blob.size()==336 && status(app)["alerts"]==(1<<gd::Goal|1<<gd::Win));
+  assert(status(app)["ntfy"]=="https://ntfy.sh/glowdeck-test");
+  reply(app,scores,schedule("1551"));
+  alertSend(app,"start","https://ntfy.sh/glowdeck-test",1<<gd::Goal|1<<gd::Win);
+  reply(app,scores,schedule("1551"));
+  tick(app,10000);
+  reply(app,landing,game("1551",1)); // DAL scores
+  tick(app);
+  assert(workerTask); // the alert goes out before the next score request
+  const auto sent=posts.size();
+  replies(app,{{"https://ntfy.sh/",R"({"id":"2"})"}});
+  assert(posts.size()==sent+1);
+  const string& body=posts.back().second;
+  assert(body.find(R"("topic":"glowdeck-test")")!=string::npos && body.find(R"("title":"Goal!")")!=string::npos);
+  assert(body.find(R"("message":"WSH 0 - 1 DAL")")!=string::npos && body.find(R"("priority":4)")!=string::npos);
+  assert(body.find(R"("click":"http://192.168.1.50/sports")")!=string::npos);
+  // A failed delivery is reported and doesn't block the feed.
+  tick(app,12000);
+  reply(app,landing,game("1551",2));
+  tick(app);
+  replies(app,{{"https://ntfy.sh/","",500}});
+  tick(app,250);
+  assert(string(status(app)["alertError"].as<const char*>()).find("not delivered")!=string::npos);
+  tick(app,10000);
+  assert(workerTask);
+  reply(app,landing,game("1551",2));
+  send(app,"stop");
+  tick(app);
+  assert(!workerTask);
+}
 int main() {
   settings();
   previews();
@@ -688,6 +763,7 @@ int main() {
   isolatedFailures();
   phaseTwo();
   espnFlow();
+  phoneAlerts();
   std::cout<<"GlowDeck controller tests passed ("<<urls.size()<<" requests, "
            <<writes<<" light writes)\n";
 }
