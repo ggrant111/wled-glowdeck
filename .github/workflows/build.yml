@@ -1,7 +1,7 @@
 name: GlowDeck firmware
 on:
   push:
-    branches: [fix/glowdeck-2.2.1-c3]
+    branches: [feature/glowdeck-ui-2.3]
   workflow_dispatch:
     inputs:
       profile:

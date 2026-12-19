@@ -1,4 +1,4 @@
-# GlowDeck Sports 2.2.1 for WLED
+# GlowDeck Sports 2.3.0 for WLED
 
 The ESP32 follows one NHL team, shows both clubs' colors on the primary strip and can trigger native effects on up to four other WLED controllers. Open **/sports** on the primary to set up the lights. Once **Monitoring** appears, you can close the browser or lock your phone. Keep the primary powered and connected to the internet.
 
@@ -12,6 +12,10 @@ This is a **preview build** based on [WLED 17.0.0-devV5 at c9fca5cb](https://git
 </details>
 
 **Build firmware** · Choose a board using the table below. This repository contains the usermod, configuration and build helper. Follow [BUILD.md](BUILD.md) to build locally or use the manual GitHub Actions workflow once available on your default branch.
+
+## Editing the interface
+
+Edit the four files under `web/glowdeck/` for the main screen and shared page helpers. The source is derived from WLED at the revision above. The build copies these files into the pinned checkout before bundling. Keep them in sync when upgrading WLED. The fifth tab opens `web/sports.htm` through the existing /sports route. On desktop in PC mode and in simplified mode, use Sports in the header. Closing the tab stops dashboard polling while the firmware continues monitoring.
 
 ## 1. Match the controller
 
@@ -44,7 +48,7 @@ These are source profiles. The firmware bundle's START-HERE file lists the image
 
 - All profiles use WLED's optional pioarduino 55.03.39 platform with the ESP-IDF HTTPS client and certificate bundle. GlowDeck replaces the default audio-reactive usermod.
 - 4 MB and 8 MB builds trim infrared, Alexa, Hue sync, Loxone, MQTT and DMX input. The 4 MB builds also trim PixelForge, 2D and particle effects. Keep a backup of presets that depend on these features.
-- The C3 profile also disables GIF playback, ESP-NOW, and serial lighting protocols including Adalight. WebSockets are enabled for WLED Native. With the app connected, check for a positive `ws` count at `/json/info`. The teal preview label preserves the upstream development designation. The sports dashboard uses HTTP. Check the final image size with the included verifier because PlatformIO's size summary can exclude sections that are present in the actual file.
+- The C3 profile also disables GIF playback, ESP-NOW, and serial lighting protocols including Adalight. WebSockets are enabled for WLED Native. With the app connected, check for a positive `ws` count at `/json/info`. The main interface uses GlowDeck branding. The WLED base is still a preview. The sports dashboard uses HTTP. Check the final image size with the included verifier because PlatformIO's size summary can exclude sections that are present in the actual file.
 - **4 MB boards require WLED's larger app partition layout.** The stock 1.5 MiB OTA slots are too small. Each slot in `WLED_ESP32_4MB_256KB_FS.csv` is 0x1D0000 bytes, leaving a 256 KiB filesystem. Check that your presets, configuration and custom files will fit. Changing layouts requires USB.
 - The 8 MB and 16 MB profiles use WLED's `WLED_ESP32_8MB.csv` and `WLED_ESP32_16MB_9MB_FS.csv` respectively. Support for ESP8266, 2 MB boards, octal flash and other ESP32 variants is outside this release.
 
