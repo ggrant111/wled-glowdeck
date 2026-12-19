@@ -2,12 +2,13 @@
 #include <stddef.h>
 #include <string.h>
 #include "Game.h"
+#include "JsonStream.h"
 
 namespace gd {
 
 // Consumes the HTTP response body in chunks. Only the current and best game
 // survive between chunks. Never buffer the score list or landing summary.
-class NhlParser {
+class NhlParser final : public JsonStream {
   enum Scope : uint8_t {
     Skip, Score, Games, Match, Away, Home, Period, Clock, Situation,
     SAway, SHome, AwayLabels, HomeLabels
@@ -17,50 +18,26 @@ class NhlParser {
     PeriodDesc, NumberKey, PeriodType, GameClock, Remaining, Seconds,
     Inter, SituationKey, Code, Labels, Skaters, PeriodNum, StartUtc, ScheduleState
   };
-  enum Stage : uint8_t { FirstKey, FirstItem, NeedKey, NeedColon, NeedValue, CommaOrEnd };
-  struct Frame {
-    uint32_t seen;
-    Scope scope;
-    Key key;
-    Stage stage;
-    bool array;
-  };
-  enum Lex : uint8_t { Idle, Quoted, Escape, Unicode, Literal };
-  static const size_t MaxDepth=24;
-  Frame stack_[MaxDepth];
-  size_t depth_=0, used_=0;
-  Lex lex_=Idle;
-  bool landing_, failed_=false, complete_=false, key_=false, tooLong_=false;
-  char team_[4]={}, token_[32];
-  unsigned hex_=0, digits_=0;
+  static const char* const* names(){
+    static const char* const table[]={
+      "", "games", "id", "gameState", "awayTeam", "homeTeam", "abbrev", "score",
+      "periodDescriptor", "number", "periodType", "clock", "timeRemaining",
+      "secondsRemaining", "inIntermission", "situation", "situationCode",
+      "situationDescriptions", "strength", "period", "startTimeUTC", "gameScheduleState"
+    };
+    static_assert(sizeof(table)/sizeof(table[0])==ScheduleState+1,"One name per key");
+    return table;
+  }
+  bool landing_;
+  char team_[4]={};
   Game best_, current_;
   bool gamesSeen_=false, situationSeen_=false, badSituation_=false, withdrawn_=false;
   unsigned labelHome_=0, labelAway_=0;
   int skaters_[2]={-1,-1};
 
-  static bool same(const char* a,const char* b){return strcmp(a,b)==0;}
-  static bool digit(char c){return c>='0' && c<='9';}
   static bool abbrev(const char* s){
     return strlen(s)==3 && s[0]>='A' && s[0]<='Z' && s[1]>='A' && s[1]<='Z' &&
       s[2]>='A' && s[2]<='Z';
-  }
-  static bool number(const char* s){
-    if(*s=='-')++s;
-    if(!digit(*s))return false;
-    if(*s=='0')++s;
-    else while(digit(*s))++s;
-    if(*s=='.'){
-      ++s;
-      if(!digit(*s))return false;
-      while(digit(*s))++s;
-    }
-    if(*s=='e'||*s=='E'){
-      ++s;
-      if(*s=='+'||*s=='-')++s;
-      if(!digit(*s))return false;
-      while(digit(*s))++s;
-    }
-    return !*s;
   }
   static bool integer(const char* s,uint32_t cap,uint32_t& out){
     out=0;
@@ -105,16 +82,6 @@ class NhlParser {
   }
   static uint8_t priority(Phase p){
     return p==Live?4:p==Pregame?3:p==Future?2:p==Final?1:0;
-  }
-  static Key keyFor(const char* s){
-    static const char* const names[]={
-      "", "games", "id", "gameState", "awayTeam", "homeTeam", "abbrev", "score",
-      "periodDescriptor", "number", "periodType", "clock", "timeRemaining",
-      "secondsRemaining", "inIntermission", "situation", "situationCode",
-      "situationDescriptions", "strength", "period", "startTimeUTC", "gameScheduleState"
-    };
-    for(unsigned i=1;i<sizeof(names)/sizeof(names[0]);++i)if(same(names[i],s))return Key(i);
-    return Other;
   }
   void startMatch(){
     current_=Game();
@@ -163,7 +130,7 @@ class NhlParser {
 
   // Read only exact paths. Goals, penalties and TV listings often contain
   // their own id, clock, team and period objects.
-  bool scalar(Frame& f,bool quoted){
+  bool scalar(Frame& f,bool quoted) override {
     const char* s=token_;
     const bool numeric=!quoted&&digit(*s);
     uint32_t n;
@@ -240,19 +207,17 @@ class NhlParser {
     return true;
   }
 
-  bool openContainer(bool array){
-    if(depth_>=MaxDepth)return false;
+  int open(const Frame* parent,bool array) override {
     Scope child=Skip;
-    if(!depth_){
-      if(array)return false;
+    if(!parent){
       child=landing_?Match:Score;
     } else {
-      const Frame& f=stack_[depth_-1];
+      const Frame& f=*parent;
       if(f.scope==Score&&f.key==GamesKey){
-        if(!array)return false;
+        if(!array)return -1;
         child=Games;gamesSeen_=true;
       } else if(f.scope==Games){
-        if(array)return false;
+        if(array)return -1;
         child=Match;
       } else if(f.scope==Match){
         if(f.key==SituationKey){
@@ -274,105 +239,17 @@ class NhlParser {
       }
     }
     if(child==Match)startMatch();
-    stack_[depth_++]={0,child,Other,array?FirstItem:FirstKey,array};
-    return true;
+    return child;
   }
-
-  void append(char c){
-    if(used_+1<sizeof(token_))token_[used_++]=c;
-    else tooLong_=true;
-  }
-  bool endToken(){
-    Frame& f=stack_[depth_-1];
-    const bool quoted=lex_==Quoted;
-    lex_=Idle;
-    if(tooLong_&&!quoted)return false;
-    token_[used_]=0;
-    if(tooLong_)token_[0]=0;
-    if(key_){
-      f.key=f.scope==Skip?Other:keyFor(token_);
-      if(f.key!=Other){
-        uint32_t bit=uint32_t(1)<<f.key;
-        if(f.seen&bit)return false;
-        f.seen|=bit;
-      }
-      f.stage=NeedColon;
-      return true;
-    }
-    if(!quoted&&!same(token_,"true")&&!same(token_,"false")&&!same(token_,"null")&&!number(token_))return false;
-    return scalar(f,quoted);
-  }
-  bool stringByte(char c){
-    if(lex_==Unicode){
-      unsigned v;
-      if(digit(c))v=c-'0';
-      else if(c>='a'&&c<='f')v=c-'a'+10;
-      else if(c>='A'&&c<='F')v=c-'A'+10;
-      else return false;
-      hex_=hex_*16+v;
-      if(++digits_==4){
-        append(hex_>=32&&hex_<127?char(hex_):'?');
-        lex_=Quoted;
-      }
-    } else if(lex_==Escape){
-      if(c=='u'){hex_=digits_=0;lex_=Unicode;}
-      else if(c&&strchr("\"\\/bfnrt",c)){append('?');lex_=Quoted;}
-      else return false;
-    } else if(c=='"')return endToken();
-    else if(c=='\\')lex_=Escape;
-    else if(static_cast<unsigned char>(c)<32)return false;
-    else append(c);
-    return true;
-  }
-  bool consume(char c){
-    if(lex_!=Idle&&lex_!=Literal)return stringByte(c);
-    const bool space=c==' '||c=='\t'||c=='\r'||c=='\n';
-    if(lex_==Literal){
-      if(!space&&c!=','&&c!=']'&&c!='}'){
-        if(!c)return false;
-        append(c);return true;
-      }
-      if(!endToken())return false;
-    }
-    if(space)return true;
-    if(complete_)return false;
-    if(!depth_)return c=='{'&&openContainer(false);
-    Frame& f=stack_[depth_-1];
-    if(c=='}'||c==']'){
-      if(f.array!=(c==']'))return false;
-      if(f.stage!=FirstKey&&f.stage!=FirstItem&&f.stage!=CommaOrEnd)return false;
-      if(f.scope==Match&&!endMatch())return false;
-      complete_=--depth_==0;
-      return true;
-    }
-    if(f.stage==CommaOrEnd){
-      if(c!=',')return false;
-      f.stage=f.array?NeedValue:NeedKey;
-      return true;
-    }
-    if(f.stage==NeedColon){
-      if(c!=':')return false;
-      f.stage=NeedValue;return true;
-    }
-    key_=f.stage==FirstKey||f.stage==NeedKey;
-    if(key_&&c!='"')return false;
-    f.stage=CommaOrEnd;
-    if(c=='{'||c=='[')return openContainer(c=='[');
-    used_=0;tooLong_=false;
-    if(c=='"')lex_=Quoted;
-    else if(digit(c)||c=='-'||c=='n'||c=='t'||c=='f'){append(c);lex_=Literal;}
-    else return false;
-    return true;
+  bool close(const Frame& f) override {
+    return f.scope!=Match||endMatch();
   }
 public:
-  NhlParser(const char* team,bool landing):landing_(landing) {
+  // NHL objects never repeat a key and numbers never have leading zeros.
+  NhlParser(const char* team,bool landing)
+    :JsonStream(names(),ScheduleState+1,true,true),landing_(landing) {
     if(!team||!abbrev(team))failed_=true;
     else memcpy(team_,team,4);
-  }
-  bool feed(const char* bytes,size_t len){
-    if(failed_)return false;
-    for(size_t i=0;i<len;++i)if(!consume(bytes[i])){failed_=true;return false;}
-    return true;
   }
   bool finish(Game& out) const {
     if(failed_||!complete_||(!landing_&&!gamesSeen_))return false;

@@ -126,6 +126,19 @@ struct Status {
     for(int i=5;i>0;--i)log[i]=log[i-1];
     log[0]={k,msg,millis()};
   }
+  // ArduinoJson copies char* text and only points to const char*. This
+  // snapshot goes out of scope before WLED sends the JSON, so pass its buffers
+  // as char* for a copy without a temporary String on the heap.
+  static char* copy(const char* s) { return const_cast<char*>(s); }
+  static void address(JsonObject o,const char* key,const uint8_t* a) {
+    char s[16];
+    snprintf(s,sizeof(s),"%u.%u.%u.%u",a[0],a[1],a[2],a[3]);
+    o[key]=s;
+  }
+  static void address(JsonObject o,const char* key,const IPAddress& ip) {
+    const uint8_t a[4]={ip[0],ip[1],ip[2],ip[3]};
+    address(o,key,a);
+  }
   void serialize(JsonObject root) const {
     const uint32_t now=millis();
     static const char* const phases[]={"","FUT","PRE","LIVE","FINAL"};
@@ -135,15 +148,14 @@ struct Status {
     o["colors"]=bool(cfg.colors&1);
     o["share"]=bool(cfg.colors&2);
     o["temporary"]=temporary;
-    o["identifying"]=String(identifying);
-    o["mask"]=WLEDNetwork.subnetMask().toString();
-    o["gw"]=WLEDNetwork.gatewayIP().toString();
-    // Copy character buffers. This snapshot goes out of scope before WLED sends JSON.
-    o["team"]=String(cfg.team);
+    o["identifying"]=copy(identifying);
+    address(o,"mask",WLEDNetwork.subnetMask());
+    address(o,"gw",WLEDNetwork.gatewayIP());
+    o["team"]=copy(cfg.team);
     o["league"]=leagues[cfg.league].code;
     o["teamId"]=cfg.espnTeam;
     // The topic URL is shown on the local network so the dashboard can edit it.
-    o["ntfy"]=String(cfg.ntfy);
+    o["ntfy"]=copy(cfg.ntfy);
     o["alerts"]=cfg.alerts;
     o["alertError"]=alertError;
     o["alertAge"]=alertAt?int((now-alertAt)/1000):-1;
@@ -154,22 +166,19 @@ struct Status {
     o["receiversActive"]=receiversActive;
     o["recovering"]=recovering;
     o["nodeError"]=nodeError;
-    if(*nodeError) {
-      const auto& a=failedNode.addr;
-      o["nodeIP"]=IPAddress(a[0],a[1],a[2],a[3]).toString();
-    }
+    if(*nodeError)address(o,"nodeIP",failedNode.addr);
     JsonArray ids=o.createNestedArray("presets");
     for(auto id:cfg.presets)ids.add(id);
     o["armed"]=armed; o["testing"]=testing;
     o["active"]=nameOf(active); o["held"]=nameOf(held); o["pending"]=pending;
     o["error"]=error; o["feed"]=feed;
     o["http"]=http; o["updating"]=updating;
-    o["startUTC"]=String(game.startUTC);
+    o["startUTC"]=copy(game.startUTC);
     o["age"]=seen?int((now-updated)/1000):-1;
     o["state"]=phases[game.phase];
-    o["away"]=String(game.away); o["home"]=String(game.home);
+    o["away"]=copy(game.away); o["home"]=copy(game.home);
     o["as"]=int(game.awayScore); o["hs"]=int(game.homeScore);
-    o["clock"]=String(game.clock);
+    o["clock"]=copy(game.clock);
     o["period"]=game.period; o["inter"]=game.inter; o["ot"]=game.ot; o["so"]=game.so;
     o["strength"]=strengths[game.strength];
     JsonArray entries=o.createNestedArray("log");
@@ -282,7 +291,8 @@ class Sports final : public Usermod {
     if(g.phase==Live || g.phase==Final)
       snprintf(text,sizeof(text),"%s %d - %d %s",g.away,int(g.awayScore),int(g.homeScore),g.home);
     else snprintf(text,sizeof(text),"%s at %s",g.away,g.home);
-    snprintf(click,sizeof(click),"http://%s/sports",WLEDNetwork.localIP().toString().c_str());
+    const IPAddress ip=WLEDNetwork.localIP();
+    snprintf(click,sizeof(click),"http://%u.%u.%u.%u/sports",ip[0],ip[1],ip[2],ip[3]);
     alerts.queue(c.ntfy,title,text,tags[fx],fx==Goal||fx==Win?4:3,click,millis());
   }
   // NHL colors come from the built-in table. ESPN colors come from the

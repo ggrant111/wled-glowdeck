@@ -92,8 +92,7 @@ class Feed {
     cfg.user_agent="GlowDeck/2 WLED";
     return esp_http_client_init(&cfg);
   }
-  template<class Parser>
-  static const char* readBody(esp_http_client_handle_t h,Parser& parser,Reply& reply,const Messages& m) {
+  static const char* readBody(esp_http_client_handle_t h,JsonStream& parser,Reply& reply,const Messages& m) {
     const uint32_t began=millis();
     esp_http_client_set_header(h,"Accept","application/json");
     esp_http_client_set_header(h,"Accept-Encoding","identity");

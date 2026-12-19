@@ -4,6 +4,7 @@
 #include <string.h>
 #include "Game.h"
 #include "Leagues.h"
+#include "JsonStream.h"
 
 namespace gd {
 
@@ -11,7 +12,7 @@ namespace gd {
 // scoreboard event ({...}) or a team ({"team":{"groups":..,"nextEvent":[..]}}).
 // Only the current event and the best match for the user's team survive
 // between chunks. Odds, leaders, broadcasts and play text are skipped.
-class EspnParser {
+class EspnParser final : public JsonStream {
 public:
   enum Mode : uint8_t { Board, Single, TeamInfo };
 private:
@@ -25,21 +26,13 @@ private:
     PeriodKey, Type, State, Name, ShortDetail, Possession, RedZone, OnSecond, OnThird,
     NextEvent, GroupsKey
   };
-  enum Stage : uint8_t { FirstKey, FirstItem, NeedKey, NeedColon, NeedValue, CommaOrEnd };
-  struct Frame { Scope scope; Key key; Stage stage; bool array; uint16_t items; };
-  enum Lex : uint8_t { Idle, Quoted, Escape, Unicode, Literal };
-  static const size_t MaxDepth=24;
   struct Side { int16_t score; uint32_t color, alt; char id[8], abbr[7]; };
 
-  Frame stack_[MaxDepth];
-  size_t depth_=0, used_=0;
-  Lex lex_=Idle;
   Mode mode_;
   Kind kind_;
   uint8_t regulation_;
-  bool failed_=false, complete_=false, key_=false, tooLong_=false, eventsSeen_=false;
-  char team_[8]={}, token_[32];
-  unsigned hex_=0, digits_=0;
+  bool eventsSeen_=false;
+  char team_[8]={};
   uint32_t now_, group_=0;
   Game best_, current_;
   // Current event scratch
@@ -49,8 +42,6 @@ private:
   bool withdrawn_=false, breakStatus_=false, redZone_=false, scoring_=false;
   float clock_=-1;
 
-  static bool same(const char* a,const char* b){return strcmp(a,b)==0;}
-  static bool digit(char c){return c>='0'&&c<='9';}
   static bool digits(const char* s,size_t max){
     size_t n=strlen(s);
     if(!n||n>max)return false;
@@ -62,14 +53,6 @@ private:
     for(const char* p=s;*p;++p)if(!strchr("0123456789abcdefABCDEF",*p))return 0;
     uint32_t v=strtoul(s,nullptr,16);
     return v?v:0x111111; // keep black distinct from unknown
-  }
-  static bool number(const char* s){
-    if(*s=='-')++s;
-    if(!digit(*s))return false;
-    while(digit(*s))++s;
-    if(*s=='.'){++s;if(!digit(*s))return false;while(digit(*s))++s;}
-    if(*s=='e'||*s=='E'){++s;if(*s=='+'||*s=='-')++s;if(!digit(*s))return false;while(digit(*s))++s;}
-    return !*s;
   }
   // ESPN dates are "YYYY-MM-DDTHH:MMZ" or include seconds. Store with seconds.
   static bool start(const char* s,char out[21]){
@@ -95,15 +78,15 @@ private:
   static uint8_t priority(Phase p){
     return p==Live?4:p==Pregame?3:p==Future?2:p==Final?1:0;
   }
-  static Key keyFor(const char* s){
-    static const char* const names[]={
+  static const char* const* names(){
+    static const char* const table[]={
       "","events","id","date","competitions","competitors","status","situation",
       "homeAway","score","team","abbreviation","color","alternateColor","clock",
       "displayClock","period","type","state","name","shortDetail","possession",
       "isRedZone","onSecond","onThird","nextEvent","groups"
     };
-    for(unsigned i=1;i<sizeof(names)/sizeof(names[0]);++i)if(same(names[i],s))return Key(i);
-    return Other;
+    static_assert(sizeof(table)/sizeof(table[0])==GroupsKey+1,"One name per key");
+    return table;
   }
   void startEvent(){
     current_=Game();
@@ -158,7 +141,7 @@ private:
     return true;
   }
 
-  bool scalar(Frame& f,bool quoted){
+  bool scalar(Frame& f,bool quoted) override {
     const char* s=token_;
     switch(f.scope){
       case Event:
@@ -208,15 +191,13 @@ private:
     return true;
   }
 
-  bool openContainer(bool array){
-    if(depth_>=MaxDepth)return false;
+  int open(const Frame* parent,bool array) override {
     Scope child=Skip;
-    if(!depth_){
-      if(array)return false;
+    if(!parent){
       child=mode_==Single?Event:Root;
     } else {
-      Frame& f=stack_[depth_-1];
-      const uint16_t item=f.items++;
+      const Frame& f=*parent;
+      const uint32_t item=f.used;
       switch(f.scope){
         case Root:
           if(mode_==Board&&f.key==EventsKey&&array){child=Events;eventsSeen_=true;}
@@ -245,104 +226,19 @@ private:
       }
     }
     if(child==Event)startEvent();
-    stack_[depth_++]={child,Other,array?FirstItem:FirstKey,array,0};
-    return true;
+    return child;
   }
-  bool close(const Frame& f){
+  bool close(const Frame& f) override {
     if(f.scope==Event)return endEvent();
     if(f.scope==Competitor&&sideIndex_>=0)sides_[sideIndex_]=side_;
-    return true;
-  }
-
-  void append(char c){
-    if(used_+1<sizeof(token_))token_[used_++]=c;
-    else tooLong_=true;
-  }
-  bool endToken(){
-    Frame& f=stack_[depth_-1];
-    const bool quoted=lex_==Quoted;
-    lex_=Idle;
-    if(tooLong_&&!quoted)return false;
-    token_[used_]=0;
-    if(tooLong_)token_[0]=0;
-    if(key_){
-      f.key=f.scope==Skip?Other:keyFor(token_);
-      f.stage=NeedColon;
-      return true;
-    }
-    if(!quoted&&!same(token_,"true")&&!same(token_,"false")&&!same(token_,"null")&&!number(token_))return false;
-    return f.scope==Skip||scalar(f,quoted);
-  }
-  bool stringByte(char c){
-    if(lex_==Unicode){
-      unsigned v;
-      if(digit(c))v=c-'0';
-      else if(c>='a'&&c<='f')v=c-'a'+10;
-      else if(c>='A'&&c<='F')v=c-'A'+10;
-      else return false;
-      hex_=hex_*16+v;
-      if(++digits_==4){append(hex_>=32&&hex_<127?char(hex_):'?');lex_=Quoted;}
-    } else if(lex_==Escape){
-      if(c=='u'){hex_=digits_=0;lex_=Unicode;}
-      else if(c&&strchr("\"\\/bfnrt",c)){append('?');lex_=Quoted;}
-      else return false;
-    } else if(c=='"')return endToken();
-    else if(c=='\\')lex_=Escape;
-    else if(static_cast<unsigned char>(c)<32)return false;
-    else append(c);
-    return true;
-  }
-  bool consume(char c){
-    if(lex_!=Idle&&lex_!=Literal)return stringByte(c);
-    const bool space=c==' '||c=='\t'||c=='\r'||c=='\n';
-    if(lex_==Literal){
-      if(!space&&c!=','&&c!=']'&&c!='}'){
-        if(!c)return false;
-        append(c);return true;
-      }
-      if(!endToken())return false;
-    }
-    if(space)return true;
-    if(complete_)return false;
-    if(!depth_)return c=='{'&&openContainer(false);
-    Frame& f=stack_[depth_-1];
-    if(c=='}'||c==']'){
-      if(f.array!=(c==']'))return false;
-      if(f.stage!=FirstKey&&f.stage!=FirstItem&&f.stage!=CommaOrEnd)return false;
-      if(!close(f))return false;
-      complete_=--depth_==0;
-      return true;
-    }
-    if(f.stage==CommaOrEnd){
-      if(c!=',')return false;
-      f.stage=f.array?NeedValue:NeedKey;
-      return true;
-    }
-    if(f.stage==NeedColon){
-      if(c!=':')return false;
-      f.stage=NeedValue;return true;
-    }
-    key_=f.stage==FirstKey||f.stage==NeedKey;
-    if(key_&&c!='"')return false;
-    f.stage=CommaOrEnd;
-    if(c=='{'||c=='[')return openContainer(c=='[');
-    used_=0;tooLong_=false;
-    if(c=='"')lex_=Quoted;
-    else if(digit(c)||c=='-'||c=='n'||c=='t'||c=='f'){append(c);lex_=Literal;}
-    else return false;
     return true;
   }
 public:
   // teamId: ESPN team id as decimal text. now: Unix UTC seconds, 0 if unknown.
   EspnParser(const char* teamId,Mode mode,Kind kind,uint8_t regulation,uint32_t now)
-    :mode_(mode),kind_(kind),regulation_(regulation),now_(now) {
+    :JsonStream(names(),GroupsKey+1,false,false),mode_(mode),kind_(kind),regulation_(regulation),now_(now) {
     if(!teamId||!digits(teamId,7))failed_=true;
     else memcpy(team_,teamId,strlen(teamId)+1);
-  }
-  bool feed(const char* bytes,size_t len){
-    if(failed_)return false;
-    for(size_t i=0;i<len;++i)if(!consume(bytes[i])){failed_=true;return false;}
-    return true;
   }
   // Single needs the event to include the team. Team info may have no next event.
   bool finish(Game& out) const {

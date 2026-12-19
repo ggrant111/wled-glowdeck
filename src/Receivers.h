@@ -99,10 +99,10 @@ struct Receivers {
       JsonObject entry=nodes.createNestedObject();
       char s[16];
       snprintf(s,sizeof(s),"%u.%u.%u.%u",r.addr[0],r.addr[1],r.addr[2],r.addr[3]);
-      entry["ip"]=String(s);
+      entry["ip"]=s; // char arrays are copied
       if(r.leds!=Receiver::unknown)entry["leds"]=r.leds;
-      if(ids[i].name[0])entry["name"]=String(ids[i].name);
-      if(ids[i].mac[0])entry["mac"]=String(ids[i].mac);
+      if(ids[i].name[0])entry["name"]=const_cast<char*>(ids[i].name);
+      if(ids[i].mac[0])entry["mac"]=const_cast<char*>(ids[i].mac);
     }
   }
 };
