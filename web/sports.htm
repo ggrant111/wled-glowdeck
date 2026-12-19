@@ -103,10 +103,18 @@ label{margin:14px 0 6px;font-size:15px;color:var(--ice)}
 footer{text-align:center;padding-top:16px;border-top:1px solid var(--line)}
 @media(min-width:850px){main{max-width:1000px;padding:8px 28px 24px}article{display:grid;grid-template-columns:1.15fr 1fr;gap:40px}article>div{min-width:0}article>div:last-child>:first-child{border:0;padding-top:4px}
  .score{margin:4px 0 0;border-radius:10px 10px 0 0;padding:34px 0 28px}.score b{font-size:84px}#strip{margin:0;border-radius:0 0 10px 10px}#eventlog{max-height:360px}}
+#offline{display:flex;align-items:center;gap:12px;margin:12px 0 4px;padding:12px 14px;border:1px solid var(--bad);border-radius:10px;background:#ff9c8f14}
+#offline[hidden]{display:none}
+#offline div{flex:1;min-width:0}
+#offline b{display:block;color:var(--bad)}
+#offline small{display:block;margin-top:2px}
+#retry{flex:none}
+@media(min-width:1100px){main{max-width:1180px}article{grid-template-columns:1.4fr 1fr;gap:48px}.score b{font-size:96px}}
 @media(max-width:365px){main{padding:0 12px 16px}.score,#strip{margin-inline:-12px}.score b{font-size:56px}#clock{font-size:25px}#clock.scheduled{font-size:21px}h1{font-size:20px}#team{padding-right:0}}
 </style>
 <main>
 <header><h1>GlowDeck <span>Sports</span></h1><a href="/">GlowDeck home</a></header>
+<div id="offline" role="alert" hidden><div><b>Can't reach game lights</b><small id="offmsg"></small></div><button id="retry" class="primary">Try again</button></div>
 <article>
 <div>
 <section id="match">
@@ -134,7 +142,7 @@ footer{text-align:center;padding-top:16px;border-top:1px solid var(--line)}
 <div>
 <section>
 <div class="row"><strong>Game events</strong><small>Newest first</small></div>
-<div id="eventlog">Waiting for events</div>
+<div id="eventlog">Goals, penalties and period changes appear here during a game.</div>
 </section>
 <details id="tests">
 <summary>Test lights</summary>
@@ -478,6 +486,7 @@ function renderScore(g){
 function render(info){
   const g=state=info.glowdeck;
   online=true;
+  $('offline').hidden=true;
   local=info.ip;
 
   if(!dirty||(locked()&&!g.identifying)){
@@ -519,21 +528,17 @@ function render(info){
     row.append(what,when);
     log.append(row);
   }
-  if(!log.childElementCount)log.textContent='Waiting for events';
+  if(!log.childElementCount)log.textContent='Goals, penalties and period changes appear here during a game.';
 }
 function offline(msg){
   online=false;
   text('live','');
   $('strip').className='';
-  text('link','Disconnected');
-  $('link').className='bad';
-  text('lightstatus','Status unknown');
-  $('lightstatus').className='bad';
-  text('feed','Tap refresh to reconnect');
-  text('hold','');
-  text('sharing','');
-  text('action','');
-  text('error',msg);
+  // one message with one fix instead of a red status on every row
+  for(const id of ['link','lightstatus','feed','hold','sharing','action','error'])text(id,'');
+  $('link').className=$('lightstatus').className='';
+  text('offmsg',msg);
+  $('offline').hidden=false;
 }
 async function request(cmd){
   const abort=new AbortController(),timeout=setTimeout(()=>abort.abort(),7500);
@@ -556,12 +561,12 @@ async function poll(){
   try{
     const info=await request();
     if(busy)return;
-    if(info.glowdeck?.presets?.length!==keys.length)return offline('GlowDeck is missing. Check that WLED includes the Sports usermod.');
+    if(info.glowdeck?.presets?.length!==keys.length)return offline('This controller\'s firmware doesn\'t include GlowDeck Sports. Install a GlowDeck firmware build.');
     const first=!state;
     render(info);
     if(first&&!locked()&&!state.updating&&(state.age<0||state.age>=300))await command('refresh');
   }catch(e){
-    if(!busy)offline('No response from WLED. Retrying automatically.');
+    if(!busy)offline('The controller isn\'t answering. GlowDeck keeps retrying; check that it\'s powered and on Wi‑Fi.');
   }finally{controls();schedule()}
 }
 async function command(cmd,single){
@@ -612,6 +617,7 @@ for(const e of [$('team'),$('colors'),...fields])e.oninput=()=>{
 };
 $('team').onchange=()=>command('refresh');
 for(const id of ['start','stop','save','test','refresh','revert'])$(id).onclick=()=>command(id);
+$('retry').onclick=()=>command('refresh');
 document.addEventListener('visibilitychange',()=>{clearTimeout(timer);if(!document.hidden)poll()});
 controls();
 poll();

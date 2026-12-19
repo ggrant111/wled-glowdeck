@@ -31,6 +31,8 @@ Power sits in the GlowDeck header at every screen size. The ☰ menu holds Timer
 
 Screens 1024 px and wider use the wide layout: Colors, Effects, Segments and Presets side by side, with brightness in the header and a Lights / Sports switch next to the logo. Sports opens in the same page. Turn off Wide layout in the menu to use tabs instead.
 
+Your presets appear as a row of chips under the brightness slider, in the same order as the Presets list (up to 12, or your quick-load presets if you set any). Tap one to load it; the active preset is highlighted. The row is hidden until you save a preset.
+
 Tapping an effect docks its speed and intensity controls at the bottom of the effect list. The list stays scrollable, so you can try other effects while the controls stay open. Done or Esc closes them.
 
 On the Colors tab, each color slot is named under its swatch (Main, Background, Accent, or the effect's own names), and the sliders under the wheel are labeled. The brightness slider shows a percentage.
@@ -41,7 +43,7 @@ Segments shows the whole strip as colored sections. Drag a white boundary to res
 
 Layout changes (adding, splitting, resizing, names, direction, grouping, spacing and offset) stay in the browser until you tap **Apply**. Use Undo, Redo or Discard to experiment safely. Power, brightness, effect, color, freeze, segment group, blend mode and sound simulation apply immediately to segments that already exist.
 
-- **Auto Setup** creates equal sections, a fixed number of LEDs per section, custom lengths such as `45, 60, 30, 45`, one segment per LED output, sections from a physical length and LED density, center-out pairs or repeated copies of the selected segments. Options name segments, alternate or mirror directions and leave gaps. LEDs outside the chosen range keep their segments. Replaced segments keep their IDs and effects. New segments copy the main segment's effect and colors.
+- **Auto setup** creates equal sections, a fixed number of LEDs per section, custom lengths such as `45, 60, 30, 45`, one segment per LED output, sections from a physical length and LED density, center-out pairs or repeated copies of the selected segments. Options name segments, alternate or mirror directions and leave gaps. LEDs outside the chosen range keep their segments. Replaced segments keep their IDs and effects. New segments copy the main segment's effect and colors.
 - **Layouts** offers templates for Roofline, Chromance, Hockey sticks, Lightbox letters, Center hub and serpentine Matrix rows, and saves, exports and imports your own layouts. Saved layouts stay in this browser. Exported files can be imported on other controllers. Check the warnings when the LED count differs.
 - **Identify** dims the strip and lights the segment for six seconds, green on the first LED and red on the last. **Find LEDs on the strip**, in Edit, lights a single LED so you can set a segment's start or end where it physically sits. Both draw two temporary segments on top of your layout and delete them afterwards. They need two free segment slots for dimming, one at minimum. If the page closes during identification, GlowDeck removes the temporary segments the next time it loads.
 - **Select** enables bulk editing with shortcuts for all, odd, even, inverted, every third and group A–D. Color and Effect open those tabs for the selected segments. Direction and More apply alternating direction, power, copy and paste of settings, repeat and delete.
@@ -152,6 +154,7 @@ GlowDeck supports up to 12 active segments per receiver and requires a valid WLE
 
 | Symptom | Check |
 | --- | --- |
+| Can't reach game lights | The Sports page shows this banner when the controller stops answering or its firmware has no GlowDeck Sports. Check power and Wi-Fi, then tap **Try again**. It also keeps retrying on its own. |
 | /sports returns 404 | Confirm the firmware includes GlowDeck. Look for `glowdeck` in /json/info. |
 | Waiting for NTP | Check WLED time settings, DNS and network access to the NTP server. |
 | Lights flash orange and NTP is unchecked after Save | Compare `uptime` in `/json/info` before and after Save. A drop indicates a reboot. On beta.1, try a trusted NTP server's numeric IPv4 address in the field below the checkbox to bypass the hostname lookup. Enable NTP, save and check again. Builds from this branch include the DNS fix. |
