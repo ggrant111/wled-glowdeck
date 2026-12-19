@@ -312,6 +312,85 @@ static void teamColors() {
   m.at(340000,None);
 }
 
+
+// Other sports: per-sport scoring rules and situations from the parser.
+struct Sport : Match {
+  Kind kind;
+  explicit Sport(Kind k) : kind(k) {
+    g.phase=Pregame;
+    engine.observe(g,0,delay,false,kind);
+    g.phase=Live;
+  }
+  void score(uint32_t now,int home,int away,Effect expected) {
+    g.homeScore=int16_t(home); g.awayScore=int16_t(away);
+    engine.observe(g,now,delay,false,kind);
+    at(now,expected);
+  }
+};
+static void sports() {
+  {
+    Sport f(Football);
+    f.score(1,0,0,Start);
+    f.score(20000,7,0,Goal);       // touchdown and extra point in one sample
+    f.score(40000,7,3,Against);
+    f.score(60000,10,3,Shootout);  // field goal
+    f.score(80000,11,3,None);      // a lone extra point is not celebrated
+    f.at(100000,None);
+    f.g.strength=Power;            // red zone
+    f.score(120000,11,3,Advantage);
+    f.g.strength=Kill;
+    f.score(130000,11,3,Shorthanded);
+    f.g.strength=Even;
+    f.g.inter=true;                // halftime
+    f.score(140000,11,3,Break);
+    f.g.inter=false; f.g.period=3;
+    f.score(160000,11,3,Period);
+    f.g.phase=Final;
+    f.score(180000,11,3,Win);
+  }
+  {
+    Sport b(Basketball);
+    b.g.isHome=false;
+    b.score(1,0,0,Start);
+    b.at(20000,None);
+    b.score(20000,0,3,Shootout);   // first points take the lead
+    b.at(40000,None);
+    b.score(40000,0,5,None);       // run of 5
+    b.score(50000,0,8,Goal);       // 8-0 run
+    b.at(70000,None);
+    b.score(70000,0,10,None);      // run continues, no repeat
+    b.score(80000,2,10,None);
+    b.score(90000,6,10,None);
+    b.score(100000,10,10,Against); // opponent 10-0 run
+    b.at(120000,None);
+    b.score(120000,10,12,Shootout);// take the lead back
+    b.g.strength=Power;            // crunch time
+    b.at(140000,None);
+    b.score(140000,10,12,Advantage);
+  }
+  {
+    Sport y(Baseball);
+    y.score(1,0,0,Start);
+    y.score(20000,0,1,Against);
+    y.at(40000,None);
+    y.score(40000,1,1,Goal);       // tying run
+    y.at(60000,None);
+    y.score(60000,3,1,Shootout);   // go-ahead runs
+    y.at(80000,None);
+    y.g.period=2;
+    y.score(80000,3,1,Period);
+    y.at(100000,None);
+    y.g.strength=Kill;             // opponent runners in scoring position
+    y.score(100000,3,1,Shorthanded);
+    y.g.strength=Even; y.g.period=10; y.g.ot=true;
+    y.score(120000,3,3,Against);   // a score outranks the extra-innings pulse
+    y.at(135000,None);
+    y.g.phase=Final;
+    y.score(140000,3,4,Against);   // walk-off: the run first, then the result
+    y.at(145000,Loss);
+  }
+}
+
 int main() {
   teamColors();
   confirmation();
@@ -322,5 +401,6 @@ int main() {
   phases();
   outages();
   resetAndWrap();
+  sports();
   std::cout<<"GlowDeck engine tests passed\n";
 }

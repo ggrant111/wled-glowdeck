@@ -563,6 +563,93 @@ static void phaseTwo() {
   assert(posts.empty() && !workerTask && commits==before+1);
 }
 
+// ESPN leagues: request order, conference lookup, team colors and scoring runs.
+static void espnSend(gd::Sports& app,const char* cmd,const char* league,uint32_t id,bool tint=true) {
+  DynamicJsonDocument request(2048);
+  JsonObject root=request.to<JsonObject>();
+  JsonObject obj=root.createNestedObject("glowdeck");
+  obj["cmd"]=cmd; obj["team"]="DAL"; obj["league"]=league; obj["teamId"]=id;
+  obj["limit"]=80; obj["delay"]=0; obj["event"]="goal";
+  if(tint){auto t=obj.createNestedArray("tint");t.add(0x552583);t.add(0xFDB927);}
+  auto ids=obj.createNestedArray("presets");
+  for(int i=0;i<gd::None;++i)ids.add(0);
+  app.readFromJsonState(root);
+}
+static string espnEvent(const string& state,int lal,int den,int period=1) {
+  return R"({"id":"401910148","date":"2026-12-20T02:00Z","competitions":[{"competitors":[)"
+    R"({"homeAway":"home","score":")"+std::to_string(den)+R"(","team":{"id":"7","abbreviation":"DEN","color":"0e2240","alternateColor":"fec524"}},)"
+    R"({"homeAway":"away","score":")"+std::to_string(lal)+R"(","team":{"id":"13","abbreviation":"LAL","color":"552583","alternateColor":"fdb927"}}],)"
+    R"("status":{"clock":600.0,"displayClock":"10:00","period":)"+std::to_string(period)+
+    R"(,"type":{"name":"STATUS_IN_PROGRESS","state":")"+state+R"(","shortDetail":"10:00 - 1st"}}}]})";
+}
+static void espnFlow() {
+  const string base="https://site.api.espn.com/apis/site/v2/sports/";
+  const string board=base+"basketball/nba/scoreboard", single=board+"/401910148", team=base+"basketball/nba/teams/13";
+  const string none=R"({"leagues":[],"events":[]})";
+  gd::Sports app;
+  app.setup();
+  const unsigned before=commits;
+  espnSend(app,"save","xfl",13);
+  tick(app);
+  espnSend(app,"save","nba",0);
+  tick(app);
+  assert(commits==before);
+  espnSend(app,"save","nba",13);
+  tick(app);
+  assert(commits==before+1 && blob.size()==236);
+  // No game today: the team endpoint supplies the next one.
+  replies(app,{{board,none},{team,R"({"team":{"id":"13","groups":{"id":"4"},"nextEvent":[)"+espnEvent("pre",0,0)+"]}}"}});
+  auto info=status(app);
+  assert(info["league"]=="nba" && info["teamId"]==13 && info["feed"]=="ESPN connected");
+  assert(info["state"]=="FUT" && info["away"]=="LAL" && info["home"]=="DEN" && info["hc"]==0x0e2240);
+  // Saved settings survive a restart; 2.5 settings still load as NHL.
+  {
+    gd::Sports again;
+    again.setup();
+    assert(status(again)["league"]=="nba" && status(again)["teamId"]==13);
+    const auto saved=blob;
+    blob.resize(224);
+    blob[223]=0; // 2.5 stored a reserved zero byte here
+    gd::Sports older;
+    older.setup();
+    assert(status(older)["league"]=="nhl" && status(older)["team"]=="DAL");
+    blob=saved;
+  }
+  const unsigned prior=writes;
+  espnSend(app,"start","nba",13);
+  tick(app);
+  reply(app,board,R"({"events":[)"+espnEvent("in",0,0)+"]}");
+  assert(status(app)["state"]=="LIVE" && status(app)["active"]=="" && writes==prior); // armed mid-game
+  const int scores[][2]={{0,0},{3,0},{5,0},{8,0}};
+  for(auto& sc:scores) {
+    tick(app,10000);
+    reply(app,single,espnEvent("in",sc[0],sc[1]));
+  }
+  tick(app,200);
+  assert(status(app)["active"]=="goal" && status(app)["as"]==8);
+  assert(writes>prior && current.find("[85,37,131]")!=string::npos); // lead change, then the 8-0 run, in dashboard team colors
+  assert(urls.back()==single);
+  send(app,"stop");
+  tick(app);
+  tick(app,30000);
+  assert(!workerTask && status(app)["armed"]==false);
+
+  // College: learn the conference first, then use its scoreboard.
+  const string cbb=base+"basketball/mens-college-basketball/";
+  espnSend(app,"refresh","ncaab",2305,false);
+  tick(app);
+  replies(app,{{cbb+"teams/2305",R"({"team":{"id":"2305","groups":{"id":"8","parent":{"id":"50"}}}})"},
+               {cbb+"scoreboard?groups=8",none}});
+  assert(status(app)["feed"]=="No upcoming game" && status(app)["league"]=="ncaab");
+  espnSend(app,"refresh","ncaab",2305,false);
+  tick(app);
+  replies(app,{{cbb+"scoreboard?groups=8",none},{cbb+"teams/2305",R"({"team":{"id":"2305","groups":{"id":"8"}}})"}});
+  espnSend(app,"refresh","ncaab",2305,false);
+  tick(app);
+  reply(app,cbb+"scoreboard?groups=8","",503);
+  assert(status(app)["feed"]=="ESPN HTTP error" && status(app)["http"]==503);
+}
+
 int main() {
   settings();
   previews();
@@ -577,6 +664,7 @@ int main() {
   failures();
   isolatedFailures();
   phaseTwo();
+  espnFlow();
   std::cout<<"GlowDeck controller tests passed ("<<urls.size()<<" requests, "
            <<writes<<" light writes)\n";
 }

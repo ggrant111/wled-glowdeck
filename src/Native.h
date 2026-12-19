@@ -234,7 +234,7 @@ class NativeReceivers {
     return "";
   }
 
-  void loop(const Receivers& targets,const Identity* ids,Effect want,const char* team,
+  void loop(const Receivers& targets,const Identity* ids,Effect want,const Lights::Pair* team,
             uint8_t limit,bool identify,uint32_t now,bool feedBusy) {
     if(want!=desired) {
       desired=want;

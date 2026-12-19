@@ -17,12 +17,29 @@ class Lights {
   bool busy() const { return busy_; }
   const char* error() const { return error_; }
 
+  // Team colors: NHL from the table below, other leagues from ESPN.
+  struct Pair { uint32_t primary, secondary; };
+  static bool colors(const char* team, Pair& out) {
+    const Colors* c = lookup(team);
+    if (c) out = {c->primary, c->secondary};
+    return c != nullptr;
+  }
+
   bool show(uint8_t eventIndex, const char* team, uint8_t preset, uint8_t limit) {
-    return scene(eventIndex, team, preset, limit, nullptr);
+    Pair t;
+    return show(eventIndex, colors(team, t) ? &t : nullptr, preset, limit);
+  }
+  bool show(uint8_t eventIndex, const Pair* team, uint8_t preset, uint8_t limit) {
+    return scene(eventIndex, team, preset, limit, nullptr, false);
   }
 
   bool matchup(const char* away, const char* home, uint8_t limit) {
-    return scene(0, away, 0, limit, home ? home : "");
+    Pair a, h;
+    const bool ok = colors(away, a), okHome = home && colors(home, h);
+    return matchup(ok ? &a : nullptr, okHome ? &h : nullptr, limit);
+  }
+  bool matchup(const Pair* away, const Pair* home, uint8_t limit) {
+    return scene(0, away, 0, limit, home, true);
   }
 
   // Called from WLED's overlay hook after segment grouping/mirroring. Reuse
@@ -60,7 +77,7 @@ class Lights {
 
   uint32_t awayColor_ = 0, homeColor_ = 0;
 
-  bool scene(uint8_t eventIndex, const char* team, uint8_t preset, uint8_t limit, const char* home) {
+  bool scene(uint8_t eventIndex, const Pair* team, uint8_t preset, uint8_t limit, const Pair* home, bool split) {
     busy_ = false;
     if (eventIndex >= 12 || preset > 250 || !limit) return fail("Invalid light settings");
     JSONBufferGuard guard;
@@ -74,11 +91,11 @@ class Lights {
     // solid base used for the overlay.
     if ((custom_ || (awayColor_ && preset)) && !applyBackup()) return false;
     pDoc->clear();
-    if (!(preset ? loadPreset(preset) : makeEffect(eventIndex, team, limit, home))) {
+    if (!(preset ? loadPreset(preset) : makeEffect(eventIndex, team, limit, home, split))) {
       if (first) release();
       return false;
     }
-    if (!home) awayColor_ = 0;
+    if (!split) awayColor_ = 0;
     applyDocument(preset);
     strip.trigger();
     custom_ = preset != 0;
@@ -232,13 +249,12 @@ class Lights {
     uint8_t level, fx, speed, intensity, palette;
     uint8_t colors[3][4];
   };
-  static bool recipe(Event& out, uint8_t eventIndex, const char* team, uint8_t limit, const char* home) {
-    const Colors* t = lookup(team);
+  static bool recipe(Event& out, uint8_t eventIndex, const Pair* t, uint8_t limit, const Pair* h, bool matchup=false) {
     if (!t || eventIndex >= 12) return false;
     uint32_t firstColor = t->primary, secondColor = t->secondary;
+    const bool home = matchup;
     if (home) {
-      const Colors* h = lookup(home);
-      if (!h || h == t) return false;
+      if (!h || (h->primary == t->primary && h->secondary == t->secondary)) return false;
       secondColor = h->primary;
       // Equal primaries would make both halves look like one team. Favor
       // the away secondary unless it's black, then use the home secondary.
@@ -283,10 +299,10 @@ class Lights {
     return true;
   }
  private:
-  bool makeEffect(uint8_t eventIndex, const char* team, uint8_t limit, const char* home) {
+  bool makeEffect(uint8_t eventIndex, const Pair* team, uint8_t limit, const Pair* other, bool home) {
     Event r{};
-    if (!recipe(r,eventIndex,team,limit,home))
-      return fail(home ? "Invalid NHL matchup" : "Unknown NHL team");
+    if (!recipe(r,eventIndex,team,limit,other,home))
+      return fail(home ? "Invalid team matchup" : "Unknown team colors");
     JsonObject root = pDoc->to<JsonObject>();
     root["on"] = true;
     root["bri"] = r.level;

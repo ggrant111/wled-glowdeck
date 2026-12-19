@@ -17,7 +17,9 @@ struct Settings {
   Receivers receivers;
   // Append fields only, keep the 18 and 42 byte NVS layouts readable.
   Identity ids[Receivers::maximum];
-  uint8_t colors=1, reserved=0;
+  uint8_t colors=1, league=0; // league was a reserved zero byte before 2.6
+  uint32_t espnTeam=0;     // ESPN team id for leagues other than the NHL
+  uint32_t tint[2]={};     // ESPN team colors from the dashboard, 0 if unknown
   static bool validTeam(const char* team) {
     static const char teams[]="ANABOSBUFCARCBJCGYCHICOLDALEDMDETFLALAKMINMTLNJDNSHNYINYROTTPHIPITSEASJSSTLTBLTORUTAVANVGKWPGWSH";
     if(!team || strlen(team)!=3)return false;
@@ -25,7 +27,9 @@ struct Settings {
     return false;
   }
   bool valid() const {
-    if(!limit || delay>180 || team[3])return false;
+    if(!limit || delay>180 || team[3] || league>=leagueCount)return false;
+    if(league && (!espnTeam || espnTeam>9999999))return false;
+    if(tint[0]>0xFFFFFF || tint[1]>0xFFFFFF)return false;
     for(auto p:presets)if(p>250)return false;
     for(auto& id:ids)if(!id.valid())return false;
     return colors<=1 && validTeam(team) && receivers.valid();
@@ -38,13 +42,18 @@ struct Settings {
     // The first beta stored only the team, TV delay, limit and 12 presets.
     static_assert(offsetof(Settings,receivers)==18,"Keep the original GlowDeck settings prefix");
     static_assert(offsetof(Settings,ids)==42,"Keep 2.0.1 receiver layout");
-    static_assert(sizeof(Settings)==224,"Settings must have no padding");
+    static_assert(offsetof(Settings,espnTeam)==224,"Keep the 2.5 settings layout");
+    static_assert(sizeof(Settings)==236,"Settings must have no padding");
     bool ok=write ? nvs_set_blob(h,"sports_v2",this,n)==ESP_OK && nvs_commit(h)==ESP_OK
                   : nvs_get_blob(h,"sports_v2",&copy,&n)==ESP_OK &&
-                    (n==sizeof(Settings) || n==offsetof(Settings,receivers) || n==offsetof(Settings,ids)) && copy.valid();
+                    (n==sizeof(Settings) || n==offsetof(Settings,espnTeam) || n==offsetof(Settings,receivers) ||
+                     n==offsetof(Settings,ids)) && copy.valid();
     nvs_close(h);
     if(!write && ok)*this=copy;
     return ok;
+  }
+  bool sameTeam(const Settings& o) const {
+    return league==o.league && (league ? espnTeam==o.espnTeam : !strcmp(team,o.team));
   }
   bool read(JsonObject json) {
     const char* t=json["team"];
@@ -52,8 +61,15 @@ struct Settings {
     if(!t || strlen(t)!=3 || !json["delay"].is<uint8_t>() ||
        !json["limit"].is<uint8_t>() || a.size()!=None)return false;
     memcpy(team,t,4);
-    // A legacy API client sends the original settings without colors.
+    // A legacy API client sends the original settings without colors or league.
     colors=json["colors"]|false;
+    const int l=leagueIndex(json["league"]|"nhl");
+    if(l<0)return false;
+    league=uint8_t(l);
+    espnTeam=league?json["teamId"].as<uint32_t>():0;
+    JsonArray c=json["tint"].as<JsonArray>();
+    tint[0]=tint[1]=0;
+    if(league && c.size()==2) { tint[0]=c[0].as<uint32_t>(); tint[1]=c[1].as<uint32_t>(); }
     delay=json["delay"];
     limit=json["limit"];
     for(unsigned i=0;i<None;++i) {
@@ -100,7 +116,7 @@ struct Status {
     static const char* const phases[]={"","FUT","PRE","LIVE","FINAL"};
     static const char* const strengths[]={"","even","power","kill"};
     JsonObject o=root.createNestedObject("glowdeck");
-    o["version"]="2.5.0";
+    o["version"]="2.6.0";
     o["colors"]=bool(cfg.colors);
     o["temporary"]=temporary;
     o["identifying"]=String(identifying);
@@ -108,6 +124,9 @@ struct Status {
     o["gw"]=WLEDNetwork.gatewayIP().toString();
     // Copy character buffers. This snapshot goes out of scope before WLED sends JSON.
     o["team"]=String(cfg.team);
+    o["league"]=leagues[cfg.league].code;
+    o["teamId"]=cfg.espnTeam;
+    o["ac"]=game.color[0]; o["hc"]=game.color[1];
     o["delay"]=cfg.delay;
     o["limit"]=cfg.limit;
     cfg.receivers.write(o,cfg.ids);
@@ -153,7 +172,7 @@ class Sports final : public Usermod {
   uint8_t probeLevel=0;
   QueueHandle_t commands=nullptr, published=nullptr;
   uint32_t ticket=0, nextPoll=0, testEnd=0, lastPublish=0;
-  uint32_t detailId=0;
+  uint32_t detailId=0, group=0;
   uint8_t failures=0;
   Effect attempted=None;
   bool once=false, restoring=false;
@@ -194,8 +213,9 @@ class Sports final : public Usermod {
     if(fx==None){release();return;}
     if(restoring)return;
     attempted=fx;
-    const bool ok=fx==Matchup ? lights.matchup(view.game.away,view.game.home,view.cfg.limit)
-                               : lights.show(fx,view.cfg.team,view.cfg.presets[fx],view.cfg.limit);
+    Lights::Pair away, home, mine;
+    const bool ok=fx==Matchup ? lights.matchup(side(0,away),side(1,home),view.cfg.limit)
+                               : lights.show(fx,own(mine),view.cfg.presets[fx],view.cfg.limit);
     if(ok) {
       if(fx==Matchup && view.active!=None)view.note(view.active,"Restored");
       view.error="";
@@ -216,8 +236,26 @@ class Sports final : public Usermod {
       attempted=fx; // don't retry an invalid preset on every animation frame
     }
   }
+  // NHL colors come from the built-in table. ESPN colors come from the
+  // dashboard's team list, then from the feed.
+  const Lights::Pair* own(Lights::Pair& p) const {
+    const Settings& c=view.cfg;
+    if(!c.league)return Lights::colors(c.team,p)?&p:nullptr;
+    if(c.tint[0]){p={c.tint[0],c.tint[1]?c.tint[1]:0xFFFFFF};return &p;}
+    const Game& g=view.game;
+    if(g.id && g.color[g.isHome]){p={g.color[g.isHome],g.alt[g.isHome]?g.alt[g.isHome]:0xFFFFFF};return &p;}
+    return nullptr;
+  }
+  const Lights::Pair* side(int i,Lights::Pair& p) const {
+    const Game& g=view.game;
+    if(!view.cfg.league)return Lights::colors(i?g.home:g.away,p)?&p:nullptr;
+    if(bool(i)==g.isHome && own(p))return &p;
+    if(!g.color[i])return nullptr;
+    p={g.color[i],g.alt[i]?g.alt[i]:0xFFFFFF};
+    return &p;
+  }
   void clearGame() {
-    view.game=Game(); view.seen=false; view.http=0;
+    view.game=Game(); view.seen=false; view.http=0; group=0;
     for(auto& line:view.log)line=Record();
     detailId=0; failures=0;
   }
@@ -235,14 +273,17 @@ class Sports final : public Usermod {
     }
     if(c.type==Refresh) {
       if(view.testing || restoring)return;
-      if(!view.armed && c.options.team[0] && strcmp(c.options.team,view.cfg.team)) {
+      if(!view.armed && c.options.team[0] && !c.options.sameTeam(view.cfg)) {
         ++ticket; // A previous team's result may still be in flight.
         clearGame();
         memcpy(view.cfg.team,c.options.team,4);
+        view.cfg.league=c.options.league;
+        view.cfg.espnTeam=c.options.espnTeam;
+        memcpy(view.cfg.tint,c.options.tint,sizeof(view.cfg.tint));
       } else if(network.busy())return;
       if(!view.armed && now-view.updated>120000)detailId=0;
       once=true; nextPoll=now;
-      view.feed="Updating NHL"; view.http=0;
+      view.feed=updating(); view.http=0;
       return;
     }
     if(view.armed || view.testing || restoring) { view.error="Stop and restore first"; return; }
@@ -265,7 +306,7 @@ class Sports final : public Usermod {
       view.error="Could not save to NVS"; return;
     }
     if(c.type==Save)saved=c.options;
-    if(strcmp(c.options.team,view.cfg.team))clearGame();
+    if(!c.options.sameTeam(view.cfg))clearGame();
     ++ticket;
     detailId=0; failures=0;
     once=false;
@@ -288,6 +329,7 @@ class Sports final : public Usermod {
       once=true; nextPoll=now;
     }
   }
+  const char* updating() const { return view.cfg.league?"Updating ESPN":"Updating NHL"; }
   void failure(const char* msg,uint32_t now) {
     view.feed=msg;
     if(failures<5)++failures;
@@ -307,20 +349,24 @@ class Sports final : public Usermod {
         const Phase phase=r.game.phase;
         detailId=(phase==Live || phase==Pregame)?r.game.id:0;
         if(view.armed) {
-          engine.observe(r.game,now,view.cfg.delay,view.cfg.colors);
+          engine.observe(r.game,now,view.cfg.delay,view.cfg.colors,leagues[view.cfg.league].kind);
           if(phase==Live && !r.game.inter && !r.game.so && engine.strength()!=Even)
             view.game.strength=engine.strength();
         }
-        view.feed=r.game.id?"NHL connected":"No game in the next 7 days";
+        if(r.group)group=r.group;
+        view.feed=!r.game.id?(view.cfg.league?"No upcoming game":"No game in the next 7 days"):
+          view.cfg.league?"ESPN connected":"NHL connected";
         nextPoll=now+(phase==Live?10000UL:phase==Pregame?30000UL:phase==Future?60000UL:300000UL);
       }
       publish();
     }
     if(!view.testing && (view.armed || once) && !network.busy() && !remote.busy() && due(now,nextPoll)) {
       once=false;
-      const char* why=network.start(ticket,view.cfg.team,detailId);
+      char id[12];
+      snprintf(id,sizeof(id),"%lu",(unsigned long)view.cfg.espnTeam); // valid() caps it at 7 digits
+      const char* why=network.start(ticket,view.cfg.league?id:view.cfg.team,detailId,view.cfg.league,group);
       if(why){view.http=0;failure(why,now);}
-      else if(!view.seen || !view.armed)view.feed="Updating NHL";
+      else if(!view.seen || !view.armed)view.feed=updating();
       publish();
     }
   }
@@ -369,8 +415,9 @@ public:
     const bool identify=probeLevel!=0;
     const bool playing=(view.armed || view.testing) && view.active<None && !restoring;
     const Effect event=identify ? (view.testing?Before:None) : playing?view.active:None;
+    Lights::Pair mine;
     remote.loop(identify?probe:view.cfg.receivers, identify?&probeId:view.cfg.ids,
-                event,view.cfg.team,identify?probeLevel:view.cfg.limit,identify,now,network.busy());
+                event,own(mine),identify?probeLevel:view.cfg.limit,identify,now,network.busy());
     if(identify && !view.testing && !remote.pending()) {
       probeLevel=0;
       view.identifying[0]=0;
@@ -392,9 +439,16 @@ public:
     }
     if(!strcmp(op,"refresh")) {
       c.options.team[0]=0;
+      const int league=leagueIndex(obj["league"]|"nhl");
+      const uint32_t id=obj["teamId"]|0;
       if(!obj.containsKey("team"))c.type=Refresh;
-      else if(Settings::validTeam(obj["team"].as<const char*>())) {
+      else if(Settings::validTeam(obj["team"].as<const char*>()) && league>=0 &&
+              (!league || (id && id<=9999999))) {
         memcpy(c.options.team,obj["team"].as<const char*>(),4);
+        c.options.league=uint8_t(league);
+        c.options.espnTeam=league?id:0;
+        JsonArray tint=obj["tint"].as<JsonArray>();
+        if(league && tint.size()==2){c.options.tint[0]=tint[0]|0u;c.options.tint[1]=tint[1]|0u;}
         c.type=Refresh;
       }
     }
