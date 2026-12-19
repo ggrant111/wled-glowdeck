@@ -366,3 +366,124 @@ html body {
 		width: 144px;
 	}
 }
+
+/* Form rows built by common.js: left-aligned labels, controls on the right.
+   Phones stack text fields under their label; wider screens use two columns. */
+.sec {
+	text-align: left;
+	line-height: 1.55;
+}
+.sec h3 {
+	margin-top: 14px;
+}
+.gdRow {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 2px 12px;
+	padding: 7px 0;
+	line-height: 1.35;
+	border-bottom: 1px solid #1c3349;
+}
+.gdRow + .gdRow:last-child, .gdRow:last-child {
+	border-bottom: 0;
+}
+.gdL {
+	flex: 1 1 180px;
+	color: #d5e1ec;
+}
+.gdC {
+	flex: 0 1 auto;
+	text-align: right;
+}
+.gdC input[type="checkbox"] {
+	margin: 0 4px 0 0;
+}
+.gdWide .gdC {
+	flex: 1 1 100%;
+	text-align: left;
+}
+.gdWide .gdC input, .gdWide .gdC textarea {
+	width: 100%;
+	box-sizing: border-box;
+	padding: 8px 10px;
+	margin: 2px 0;
+}
+.gdL small {
+	color: #8fa5bb;
+	font-size: 13px;
+}
+.gdStack .gdC {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	flex: 1 1 100%;
+}
+.gdStack .gdC input[type="text"] {
+	flex: 1;
+	min-width: 0;
+}
+.gdRow.gdChk .gdL {
+	flex-basis: 0;
+}
+@media screen and (min-width: 768px) {
+	.sec, hr {
+		max-width: 680px;
+	}
+	.gdRow {
+		display: grid;
+		grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+	}
+	.gdC, .gdWide .gdC {
+		text-align: left;
+	}
+	.gdWide .gdC input {
+		max-width: 320px;
+	}
+}
+
+/* Unsaved changes marker next to Save */
+#gdDirty {
+	display: inline-block;
+	margin-left: 4px;
+	padding: 4px 10px;
+	border-radius: 12px;
+	background: #3a2a10;
+	color: #ffc266;
+	font-size: 13px;
+	font-weight: 600;
+	line-height: 1.4;
+	vertical-align: middle;
+}
+#gdDirty[hidden] {
+	display: none;
+}
+
+/* Settings menu rows with an icon and a short description */
+body > button.gdMenu {
+	display: flex !important;
+	align-items: center;
+	gap: 14px;
+	height: auto !important;
+	min-height: 64px;
+	padding: 10px 44px 10px 16px !important;
+	line-height: 1.25;
+}
+.gdMenu svg {
+	flex: none;
+	width: 24px;
+	height: 24px;
+	fill: none;
+	stroke: #bbf763;
+	stroke-width: 1.8;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+}
+.gdMenu small {
+	display: block;
+	margin-top: 2px;
+	color: #8fa5bb;
+	font-size: 13px;
+	font-weight: 500;
+}

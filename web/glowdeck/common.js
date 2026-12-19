@@ -31,6 +31,103 @@ var loc = false, locip, locproto = "http:";
 	else add();
 })();
 
+// GlowDeck settings layout: "Label: control" lines become aligned rows, the
+// settings menu gets icons and descriptions, and Save shows unsaved changes.
+(function gdForms() {
+	if (window.__noDevBanner) return;
+	var IN = /^(INPUT|SELECT|TEXTAREA)$/, INL = /^(INPUT|SELECT|TEXTAREA|SPAN|A|I|B|SMALL|LABEL)$/;
+	function txt(n) { return n.nodeType == 3; }
+	function lines(el) {
+		var r = [], c = [];
+		el.childNodes.forEach(function (n) {
+			if (n.nodeName == 'BR') { c.br = n; r.push(c); c = []; }
+			else if (n.nodeType == 1 && !INL.test(n.nodeName)) { if (c.length) r.push(c); c = []; }
+			else if (!(txt(n) && !n.textContent.trim()) && n.nodeType != 8) c.push(n);
+		});
+		if (c.length) r.push(c);
+		return r;
+	}
+	function ctl(ns) { // inline nodes holding at least one form field
+		var has = 0;
+		for (var i = 0; i < ns.length; i++) {
+			var n = ns[i];
+			if (txt(n)) continue;
+			if (!INL.test(n.nodeName) || n.id == 'toast') return 0;
+			if (IN.test(n.nodeName) || n.querySelector('input,select,textarea')) has = 1;
+		}
+		return has;
+	}
+	function row(el, lab, ns, brs) {
+		var r = cE('div'), l = cE('span'), c = cE('span'), t = lab.map(function (n) { return n.textContent; }).join(' ').trim();
+		r.className = 'gdRow'; l.className = 'gdL'; c.className = 'gdC';
+		l.textContent = t.replace(/\s*:\s*$/, '');
+		el.insertBefore(r, (lab[0] || ns[0]));
+		lab.forEach(function (n) { n.remove(); });
+		ns.forEach(function (n) { c.appendChild(n); });
+		var f = c.querySelector('input,select,textarea');
+		if (c.querySelectorAll('input,select,textarea').length == 1 && !ns.some(txt) && f && /^(text|password|email|url|)$/.test(f.type || '') && f.nodeName != 'SELECT' || f && f.nodeName == 'TEXTAREA') r.classList.add('gdWide');
+		if (f && f.type == 'checkbox' && c.children.length == 1) {
+			var h = ns.filter(txt).map(function (n) { n.remove(); return n.textContent.trim(); }).join(' ');
+			if (h) { var sm = cE('small'); sm.textContent = h; l.append(' ', sm); }
+			r.classList.add('gdChk');
+		} else if (ns.some(function (n) { return txt(n) && n.textContent.trim().length > 1; })) r.classList.add('gdStack');
+		r.append(l, c);
+		brs.forEach(function (b) { if (b) b.remove(); });
+		var nx = r.nextSibling;
+		while (nx && txt(nx) && !nx.textContent.trim()) nx = nx.nextSibling;
+		if (nx && nx.nodeName == 'BR') nx.remove();
+	}
+	function pass(el) {
+		var L = lines(el);
+		for (var i = 0; i < L.length; i++) {
+			var ln = L[i], k = 0;
+			while (k < ln.length && txt(ln[k])) k++;
+			var lab = ln.slice(0, k), rest = ln.slice(k), t = lab.map(function (n) { return n.textContent; }).join(' ').trim();
+			if (!t || t.length > 90) continue;
+			if (rest.length && ctl(rest)) row(el, lab, rest, [ln.br]);
+			else if (!rest.length && /:\s*$/.test(t) && L[i + 1] && ctl(L[i + 1])) { row(el, lab, L[i + 1], [ln.br, L[i + 1].br]); i++; }
+		}
+	}
+	var ICON = {
+		wifi: ['M2 9a15 15 0 0 1 20 0M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0M12 19.5h.01', 'Wi\u2011Fi, access point and Ethernet'],
+		leds: ['M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z', 'LED outputs, power limit and buttons'],
+		pins: ['M6 3v4M10 3v4M14 3v4M18 3v4M6 17v4M10 17v4M14 17v4M18 17v4M4 7h16v10H4z', 'Which GPIO pins are in use'],
+		'2D': ['M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z', 'Matrix and panel layout'],
+		ui: ['M4 5h16v11H4zM9 20h6M12 16v4', 'Name, theme and interface options'],
+		dmx: ['M4 12h4l2-5 4 10 2-5h4', 'DMX output channels'],
+		sync: ['M4 12a8 8 0 0 1 14-5l2 2M20 4v5h-5M20 12a8 8 0 0 1-14 5l-2-2M4 20v-5h5', 'Sync with other lights, MQTT and realtime'],
+		time: ['M12 7v5l3 2M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z', 'Clock, timers and macros'],
+		um: ['M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7', 'Settings for add-ons'],
+		sec: ['M6 11h12v9H6zM9 11V8a3 3 0 0 1 6 0v3', 'PIN, backups and firmware updates']
+	};
+	function menu() {
+		d.querySelectorAll('body > button[type="submit"]').forEach(function (b) {
+			var m = /\/settings\/(\w+)/.exec(b.getAttribute('onclick') || ''), v = m && ICON[m[1]];
+			if (!v) return;
+			b.classList.add('gdMenu');
+			b.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + v[0] + '"/></svg><span>' + b.textContent + '<small>' + v[1] + '</small></span>';
+		});
+	}
+	function dirty() {
+		var f = d.forms.Sf, top = f && f.querySelector('.toprow');
+		if (!top) return;
+		var s = cE('span');
+		s.id = 'gdDirty'; s.textContent = 'Unsaved changes'; s.hidden = true;
+		top.insertBefore(s, top.querySelector('hr'));
+		function on(e) { if (!e.target.closest('.toprow') && e.target.type != 'file') { s.hidden = false; d.body.classList.add('gdDirty'); } }
+		f.addEventListener('input', on);
+		f.addEventListener('change', on);
+	}
+	function run() {
+		try {
+			d.querySelectorAll('form .sec, form .sec div, form#form_s, form#form_s > div:not(.toprow)').forEach(function (el) { if (!el.closest('.toprow')) pass(el); });
+			menu(); dirty();
+		} catch (e) { console.log(e); }
+	}
+	if (d.readyState === 'loading') d.addEventListener('DOMContentLoaded', run);
+	else run();
+})();
+
 function H(pg="")   { window.open("https://kno.wled.ge/"+pg); }
 function GH()       { window.open("https://github.com/wled-dev/WLED"); }
 function gId(c)     { return d.getElementById(c); } // getElementById
