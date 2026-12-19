@@ -23,6 +23,8 @@ The 2.5 build helper and GitHub builds deliver three files per board. Back up co
 
 If the UI is missing or damaged, reopen **/gd** directly. Firmware update and settings remain available at **/update** and **/settings**. If storage is low, back up and remove unused custom files. Do not format LittleFS or upload a filesystem image. The updater reserves at least 48 KiB or the presets file size plus 16 KiB, whichever is larger. An update needs free space for the entire package next to the installed one. On 4 MB boards with a 256 KiB filesystem this leaves room for current packages, as long as other custom files stay small.
 
+The WLED settings, update and file pages use the GlowDeck header and colors from `web/glowdeck/style.css` and `web/glowdeck/common.js`. They are built into the firmware rather than the .gdu, so changes to them need a firmware update.
+
 ## Editing the interface
  
 On phones, Power sits in the GlowDeck header and the ☰ menu holds Timer, Sync, Peek, Info, Nodes and Config, plus the Files, Palettes and UI Update tools. UI Update opens /gd to install a new .gdu. Wider screens keep the full top bar. Simplified mode keeps its original layout.

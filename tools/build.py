@@ -38,7 +38,7 @@ shutil.copy2(ROOT/'platformio_override.ini',checkout)
 module=dest/'src/GlowDeck.cpp'
 module.write_text('#define GD_FILESYSTEM_UI 1\n'+module.read_text())
 # Keep supporting assets from the pinned WLED checkout.
-for name in ('index.htm', 'index.css', 'index.js', 'common.js'):
+for name in ('index.htm', 'index.css', 'index.js', 'common.js', 'style.css'):
     shutil.copyfile(ROOT / 'web' / 'glowdeck' / name, checkout / 'wled00' / 'data' / name)
 if args.profile == 'gd_c3_4m':
     # Trim the optional upstream upgrade survey only in the disposable C3 copy.

@@ -1,7 +1,7 @@
 var d=document;
 var loc = false, locip, locproto = "http:";
 
-// Development build warning banner, shown on every page that loads common.js.
+// GlowDeck header bar, shown on every page that loads common.js.
 // Pages can opt out (e.g. because their layout assumes the viewport starts at y=0)
 // by setting `window.__noDevBanner = true` before common.js loads.
 // Skipped inside iframes since the embedding page already shows its own banner.
@@ -11,17 +11,20 @@ var loc = false, locip, locproto = "http:";
 	function add() {
 		if (d.getElementById('devBanner')) return;
 		var css = d.createElement('style');
+		// GlowDeck header bar, matching the main interface
 		css.textContent =
-			'#devBanner{position:fixed;top:0;left:0;right:0;height:24px;line-height:24px;'+
-			'background:#133e42;'+
-			'color:#fff;font:bold 11px/24px Helvetica,Verdana,sans-serif;letter-spacing:.5px;'+
-			'text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;'+
-			'padding:0 6px;box-sizing:border-box;z-index:20000;text-shadow:0 1px 2px #000;}'+
-			'body{padding-top:24px !important;}';
+			'#devBanner{position:fixed;top:0;left:0;right:0;height:40px;display:flex;align-items:center;gap:10px;'+
+			'padding:0 15px;box-sizing:border-box;background:#0b0f16;color:#f4f7fb;font:14px system-ui,sans-serif;z-index:20000;line-height:1}'+
+			'#devBanner a{font:italic 900 17px Arial,sans-serif;letter-spacing:-.8px;color:#f4f7fb;flex:none}'+
+			'#devBanner span{color:#bbf763}'+
+			'#devBanner a:before{content:"";display:inline-block;width:4px;height:13px;background:#bbf763;transform:skew(-18deg);box-shadow:6px 0 #bbf763,12px 0 #bbf763;margin-right:18px}'+
+			'#devBanner small{margin-left:auto;color:#7f95ab;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}'+
+			'body{padding-top:40px !important;}.toprow{top:40px !important}';
 		d.head.appendChild(css);
 		var b = cE('div');
 		b.id = 'devBanner';
-		b.textContent = 'GlowDeck Sports 2.5.0 · WLED preview';
+		b.innerHTML = '<a href="/">GLOW<span>DECK</span></a><small>GlowDeck Sports 2.5.0 \u00b7 WLED preview</small>';
+		b.firstChild.href = getURL('/');
 		d.body.insertBefore(b, d.body.firstChild);
 	}
 	if (d.readyState === 'loading') d.addEventListener('DOMContentLoaded', add);
