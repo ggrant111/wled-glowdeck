@@ -98,7 +98,7 @@ struct Status {
     static const char* const phases[]={"","FUT","PRE","LIVE","FINAL"};
     static const char* const strengths[]={"","even","power","kill"};
     JsonObject o=root.createNestedObject("glowdeck");
-    o["version"]="2.2.0";
+    o["version"]="2.4.0";
     o["colors"]=bool(cfg.colors);
     o["temporary"]=temporary;
     o["identifying"]=String(identifying);

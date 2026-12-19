@@ -1,4 +1,4 @@
-<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#0d1b2a"><title>GlowDeck Sports 2.2.0</title>
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#0d1b2a"><title>GlowDeck Sports 2.4.0</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#0d1b2a;color:#e8f1f8;font:16px/1.45 system-ui,sans-serif;color-scheme:dark;--line:#22384f;--soft:#9fb3c8;--ice:#e8f1f8;--red:#e5484d;--blue:#4c8dff;--ok:#7fd8b0;--bad:#ff9c8f;--num:"DIN Alternate",Bahnschrift,"Roboto Condensed","Arial Narrow",sans-serif-condensed,system-ui}
@@ -106,7 +106,7 @@ footer{text-align:center;padding-top:16px;border-top:1px solid var(--line)}
 @media(max-width:365px){main{padding:0 12px 16px}.score,#strip{margin-inline:-12px}.score b{font-size:56px}#clock{font-size:25px}#clock.scheduled{font-size:21px}h1{font-size:20px}#team{padding-right:0}}
 </style>
 <main>
-<header><h1>GlowDeck <span>Sports</span></h1><a href="/">WLED home</a></header>
+<header><h1>GlowDeck <span>Sports</span></h1><a href="/">GlowDeck home</a></header>
 <article>
 <div>
 <section id="match">
@@ -178,9 +178,14 @@ footer{text-align:center;padding-top:16px;border-top:1px solid var(--line)}
 </details>
 </div>
 </article>
-<footer>GlowDeck Sports 2.2.0 for WLED</footer>
+<footer>GlowDeck Sports 2.4.0 for WLED</footer>
 </main>
 <script>
+if(window.self!==window.top){
+ document.querySelector('header').remove();
+ document.querySelector('main').style.paddingTop='12px';
+ document.querySelectorAll('a').forEach(a=>a.target='_top');
+}
 'use strict';
 const TEAMS={ANA:['Anaheim Ducks','FC4C02','111111','FFFFFF'],BOS:['Boston Bruins','FFB81C','000000','FFFFFF'],BUF:['Buffalo Sabres','003087','FFB81C','FFFFFF'],CAR:['Carolina Hurricanes','CC0000','111111','FFFFFF'],CBJ:['Columbus Blue Jackets','002654','CE1126','FFFFFF'],CGY:['Calgary Flames','C8102E','F1BE48','FFFFFF'],CHI:['Chicago Blackhawks','CF0A2C','111111','FFFFFF'],COL:['Colorado Avalanche','6F263D','236192','FFFFFF'],DAL:['Dallas Stars','006847','111111','FFFFFF'],DET:['Detroit Red Wings','CE1126','FFFFFF','FFFFFF'],EDM:['Edmonton Oilers','FF4C00','041E42','FFFFFF'],FLA:['Florida Panthers','C8102E','041E42','B9975B'],LAK:['Los Angeles Kings','111111','A2AAAD','FFFFFF'],MIN:['Minnesota Wild','154734','A6192E','EAAA00'],MTL:['Montreal Canadiens','AF1E2D','192168','FFFFFF'],NJD:['New Jersey Devils','CE1126','111111','FFFFFF'],NSH:['Nashville Predators','FFB81C','041E42','FFFFFF'],NYI:['New York Islanders','00539B','F47D30','FFFFFF'],NYR:['New York Rangers','0038A8','CE1126','FFFFFF'],OTT:['Ottawa Senators','C52032','111111','C69214'],PHI:['Philadelphia Flyers','F74902','111111','FFFFFF'],PIT:['Pittsburgh Penguins','FCB514','111111','FFFFFF'],SEA:['Seattle Kraken','99D9D9','001628','E9072B'],SJS:['San Jose Sharks','006D75','EA7200','111111'],STL:['St Louis Blues','002F87','FCB514','FFFFFF'],TBL:['Tampa Bay Lightning','002868','FFFFFF','FFFFFF'],TOR:['Toronto Maple Leafs','00205B','FFFFFF','FFFFFF'],UTA:['Utah Mammoth','71B5E8','111111','FFFFFF'],VAN:['Vancouver Canucks','00205B','00843D','FFFFFF'],VGK:['Vegas Golden Knights','B4975A','333F42','C8102E'],WPG:['Winnipeg Jets','041E42','004C97','AC162C'],WSH:['Washington Capitals','C8102E','041E42','FFFFFF']};
 const EVENTS={pregame:'Pregame',start:'Puck drop',goal:'Team goal',against:'Opponent goal',power:'Power play',kill:'Penalty kill',intermission:'Intermission',period:'Period start',overtime:'Overtime',shootout:'Shootout start',win:'Victory',loss:'Loss'};
