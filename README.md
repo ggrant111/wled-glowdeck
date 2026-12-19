@@ -11,6 +11,18 @@ This is a **preview build** based on [WLED 17.0.0-devV5 at c9fca5cb](https://git
 
 </details>
 
+## Download
+
+Get ready-made files from the **Assets** list on the [latest release](https://github.com/ggrant111/wled-glowdeck/releases/latest). Each board has three files, named after its build profile. Find yours in the [board table](#1-match-the-controller); for example, an ESP32-C3 SuperMini uses `gd_c3_4m`.
+
+| File | What it is | Where it goes |
+| --- | --- | --- |
+| `<profile>.ota.bin` | Firmware update. Keeps your settings. | WLED **/update** |
+| `<profile>.factory.bin` | Full USB image, for a first install or a partition layout change. Can erase settings. | USB flash tool at offset 0x0, see [Install once](#2-install-once) |
+| `<profile>.gdu` | GlowDeck interface: main screen and Sports. | GlowDeck **/gd** |
+
+`SHA256SUMS.txt` lists a checksum for every file. Flash the firmware first, then install the `.gdu` at **/gd**, which shows your board's profile name at the top. When a release changes only the interface, installing the new `.gdu` is enough.
+
 **Build firmware** · Choose a board using the table below. This repository contains the usermod, configuration and build helper. Follow [BUILD.md](BUILD.md) to build locally or use the manual GitHub Actions workflow once available on your default branch.
 
 ## Install the interface after flashing
