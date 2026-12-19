@@ -341,11 +341,11 @@ function updateTablinks(tabI)
 
 function openTab(tabI, force = false)
 {
-	if (tabI === 4 && (pcMode || simplifiedUI)) {
+	if (tabI === 4 && simplifiedUI) {
         window.location.href = getURL('/sports');
         return;
     }
-    if (pcMode && !force) return;
+    if (pcMode && !force && tabI !== 4) return;
     const panel = gId('gdPanel');
     if (tabI === 4) {
         if (!panel.firstChild) {
@@ -3200,6 +3200,8 @@ function togglePcMode(fromB = false)
 	gId('bot').style.height = (pcMode && !cfg.comp.pcmbot) ? "0":"auto";
 	sCol('--bh', gId('bot').clientHeight + "px");
 	_C.style.width = (pcMode || simplifiedUI)?'100%':'400%';
+	d.body.classList.toggle('gdWide',pcMode);
+	gdThemeRow();
 	gdJumpSync();
 }
 
@@ -3722,8 +3724,14 @@ function gdInit(){
  sheet.id='gdAdjust';sheet.className='sheet';
  sheet.innerHTML='<div class="sheeth"><span></span><button class="btn" onclick="this.closest(\'dialog\').close()">Done</button></div>';
  sheet.append(gId('sliders'));d.body.append(sheet);
+ // docked over the bottom of the list, which keeps scrolling and tapping
+ sheet.addEventListener('close',gdDock);
+ d.addEventListener('keydown',e=>{if(e.key==='Escape'&&sheet.open)sheet.close()});
  gId('fx').classList.add('library');
  gdRender();
+}
+function gdDock(){
+ let s=gId('gdAdjust');gId('Effects').style.paddingBottom=s&&s.open?s.offsetHeight+'px':'';
 }
 function gdSimple(){
  gId('fx').classList.remove('library');
@@ -3758,7 +3766,7 @@ function gdRender(){
  if(id!==selectedFx)setFX(id);
  gdStore('recent',[id,...recent.filter(x=>x!==id)].slice(0,10));
  gdRender();
- if(id&&(!fxdata[id]||fxdata[id].split(";")[0])){sheet.querySelector('span').textContent=name;sheet.showModal()}
+ if(id&&(!fxdata[id]||fxdata[id].split(";")[0])){sheet.querySelector('span').textContent=name;if(!sheet.open)sheet.show();gdDock()}else if(sheet.open)sheet.close();
  };
  heart.textContent=saved?'♥':'♡';
  heart.setAttribute('aria-label','Favorite '+name);
@@ -4690,7 +4698,7 @@ function gdNavInit(){
 	menu.innerHTML='<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>';
 	gId('devBanner').prepend(menu);
 	dlg.id='gdNav';dlg.setAttribute('aria-label','Menu');
-	dlg.innerHTML='<div class="gdNavH"><b>GLOW<span>DECK</span></b><button type="button" class="gdNavX" aria-label="Close menu">✕</button></div><div id="gdNavList"></div><p class="gdNavL">Tools</p><div id="gdNavTools"></div><p class="gdNavL">Display</p><div id="gdNavPrefs"><button type="button" id="gdTheme" role="switch" aria-checked="false" onclick="gdTheme()"><i class="icons">&#xe2a6;</i><span class="tab-label">Light theme</span></button></div>';
+	dlg.innerHTML='<div class="gdNavH"><b>GLOW<span>DECK</span></b><button type="button" class="gdNavX" aria-label="Close menu">✕</button></div><div id="gdNavList"></div><p class="gdNavL">Tools</p><div id="gdNavTools"></div><p class="gdNavL">Display</p><div id="gdNavPrefs"><button type="button" id="gdTheme" role="switch" aria-checked="false" onclick="gdTheme()"><i class="icons">&#xe2a6;</i><span class="tab-label">Light theme</span></button><button type="button" id="gdWideSw" role="switch" aria-checked="false" onclick="togglePcMode(true)"><i class="icons">&#xe23d;</i><span class="tab-label">Wide layout</span></button></div>';
 	d.body.append(dlg);
 	menu.onclick=()=>{gdThemeRow();dlg.showModal()};
 	// a tap anywhere on a tool row, including its label, opens that tool
@@ -4699,7 +4707,7 @@ function gdNavInit(){
 		if(e.target===dlg||e.target.closest('.gdNavX'))return dlg.close();
 		let b=e.target.closest('button');
 		// toggles stay open so the new state is visible
-		if(b&&!['buttonNl','buttonSync','buttonSr','gdTheme'].includes(b.id))dlg.close();
+		if(b&&!['buttonNl','buttonSync','buttonSr','gdTheme','gdWideSw'].includes(b.id))dlg.close();
 	});
 	gdNavMq.addEventListener('change',gdNavPlace);
 	gdNavPlace();
@@ -4707,20 +4715,26 @@ function gdNavInit(){
 function gdNavPlace(){
  gId('top').inert=!!gId('gdPanel').firstChild&&gdNavMq.matches;
 	if(!gdNav)return;
-	// phone: controls and tools in the menu; desktop: tools only; simplified UI: no menu
-	let n=gdNav,mode=simplifiedUI?'':gdNavMq.matches?'m':'d';
+	// one menu at every size: Power in the header, other controls and tools in the menu
+	let n=gdNav,on=!simplifiedUI,mode=on?(gdNavMq.matches?'m':'w'):'';
 	if(mode===n.on)return;
 	n.on=mode;
-	d.body.classList.toggle('gdNavOn',mode==='m');
-	d.body.classList.toggle('gdMenuOn',!!mode);
-	if(!mode&&n.dlg.open)n.dlg.close();
-	if(mode==='m'){
+	d.body.classList.toggle('gdNavOn',on);
+	d.body.classList.toggle('gdMenuOn',on);
+	if(!on&&n.dlg.open)n.dlg.close();
+	if(on){
 		gId('devBanner').append(gId('buttonPower'));
 		gId('gdNavList').append(...n.btns.filter(b=>b.id!=='buttonPower'&&b.id!=='buttonPcm'));
-	}else n.wrap.append(...n.btns);
-	gdNavLabels(mode==='m');
-	if(mode)gId('gdNavTools').append(...n.tools);
-	else gId('btns').append(...n.tools);
+		gId('gdNavTools').append(...n.tools);
+	}else{
+		n.wrap.append(...n.btns);
+		gId('btns').append(...n.tools);
+	}
+	// wide screens: brightness moves into the header and the top bar empties
+	let bw=gId('briwrap');
+	if(mode==='w')gId('namelabel').before(bw);
+	else gId('liveview').before(bw);
+	gdNavLabels(on);
 	size();
 }
 // Menu rows use fuller names than the compact top bar
@@ -4741,12 +4755,14 @@ function gdBriPct(v){
 }
 // The header Sports link is only needed when the bottom tab bar is hidden
 function gdJumpSync(){
-	let j=gId('gdJump'),b=gId('bot');if(j&&b)j.style.display=b.clientHeight?'none':'block';
+	let v=gId('gdView'),b=gId('bot');if(!v||!b)return;
+	v.style.display=b.clientHeight?'none':'flex';
+	gId('gdLights').hidden=simplifiedUI;
 }
 function gdTheme(){
 	tglTheme();gdThemeRow();
 }
 function gdThemeRow(){
-	let r=gId('gdTheme');if(r)r.setAttribute('aria-checked',cfg.theme.base==='light');
+	let r=gId('gdTheme'),w=gId('gdWideSw');if(r)r.setAttribute('aria-checked',cfg.theme.base==='light');if(w)w.setAttribute('aria-checked',pcModeA);
 }
 // AI: end

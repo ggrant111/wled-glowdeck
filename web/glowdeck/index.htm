@@ -12,7 +12,7 @@
 </head>
 <body>
 
-<div id="devBanner"><b>GLOW<span>DECK</span></b><button id="namelabel" onclick="if(!document.getElementById('gdPanel').firstChild)toggleNodes()"></button><div id="connind" aria-label="Connection"></div><button id="gdJump" onclick="openTab(4)">Sports</button></div>
+<div id="devBanner"><b>GLOW<span>DECK</span></b><div id="gdView"><button id="gdLights" onclick="openTab(0,true)">Lights</button><button id="gdJump" onclick="openTab(4)">Sports</button></div><button id="namelabel" onclick="if(!document.getElementById('gdPanel').firstChild)toggleNodes()"></button><div id="connind" aria-label="Connection"></div></div>
 <div id="cv" class="overlay">Loading WLED UI...</div>
 <noscript><div class="overlay" style="opacity:1;">Sorry, WLED UI needs JavaScript!</div></noscript>
 <div id="bg"></div>

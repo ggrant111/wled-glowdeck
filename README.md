@@ -27,7 +27,11 @@ The WLED settings, update and file pages use the GlowDeck header and colors from
 
 ## Editing the interface
  
-The ☰ menu holds the Files, Palettes and UI Update tools and the light theme switch. UI Update opens /gd to install a new .gdu. On phones, Power sits in the GlowDeck header and the menu also holds Timer, Sync, Live preview, Info, Nodes and Settings, with switches showing which are on. Wider screens keep these in the top bar. The header shows Reconnecting… when the controller stops answering. Simplified mode keeps its original layout.
+Power sits in the GlowDeck header at every screen size. The ☰ menu holds Timer, Sync, Live preview, Info, Nodes and Settings, with switches showing which are on, plus the Files, Palettes and UI Update tools and the Light theme switch. UI Update opens /gd to install a new .gdu. The header shows Reconnecting… when the controller stops answering. Simplified mode keeps its original layout.
+
+Screens 1024 px and wider use the wide layout: Colors, Effects, Segments and Presets side by side, with brightness in the header and a Lights / Sports switch next to the logo. Sports opens in the same page. Turn off Wide layout in the menu to use tabs instead.
+
+Tapping an effect docks its speed and intensity controls at the bottom of the effect list. The list stays scrollable, so you can try other effects while the controls stay open. Done or Esc closes them.
 
 On the Colors tab, each color slot is named under its swatch (Main, Background, Accent, or the effect's own names), and the sliders under the wheel are labeled. The brightness slider shows a percentage.
 
@@ -45,7 +49,7 @@ Layout changes (adding, splitting, resizing, names, direction, grouping, spacing
 Edit has Direction choices for Forward, Reverse, Center out (reverse and mirror) and Outside in (mirror). Advanced settings cover grouping, spacing, offset, freeze, group, blend mode and sound simulation. 2D matrix setups keep the classic segment editor with its matrix options.
 
 
-Edit the four files under `web/glowdeck/` for the main screen and shared page helpers. The source is derived from WLED at the revision above. The build copies these files into the pinned checkout before bundling. Keep them in sync when upgrading WLED. The fifth tab opens `web/sports.htm` through the existing /sports route. On desktop in PC mode and in simplified mode, use Sports in the header. Closing the tab stops dashboard polling while the firmware continues monitoring.
+Edit the files under `web/glowdeck/` for the main screen, shared page helpers and settings stylesheet. The source is derived from WLED at the revision above. The build copies these files into the pinned checkout before bundling. Keep them in sync when upgrading WLED. The fifth tab opens `web/sports.htm` through the existing /sports route. In the wide layout use the Lights / Sports switch in the header; in simplified mode use Sports in the header. Closing the tab stops dashboard polling while the firmware continues monitoring.
 
 ## 1. Match the controller
 

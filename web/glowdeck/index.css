@@ -85,12 +85,11 @@ body {
  gap:10px;padding:0 15px;background:#0b0f16;color:#f4f7fb;font:14px system-ui
 }
 #devBanner b {font:italic 900 17px Arial;letter-spacing:-.8px}
-#devBanner span,#gdJump{color:#bbf763}
+#devBanner b span{color:#bbf763}
 #devBanner b:before{content:"";display:inline-block;width:4px;height:13px;background:#bbf763;transform:skew(-18deg);box-shadow:6px 0 #bbf763,12px 0 #bbf763;margin-right:18px}
 #devBanner button{background:none;border:0;font:600 13px system-ui;padding:0;min-height:38px}
 #namelabel{margin-left:auto;color:#c2cede;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #connind{width:8px;height:8px;flex:none;border-radius:50%;background:#a90}
-#gdJump{display:none;flex:none}
 #gdPanel iframe{position:fixed;left:0;top:var(--dbh);height:calc(100% - var(--dbh) - var(--bh));width:100%;border:0;background:#0b0f16;z-index:3}
 #bot button{width:20%;font:600 12px system-ui}
 #bot button.active,#top .top button.active{color:#bbf763;background:#202e29!important;box-shadow:inset 0 2px #bbf763}
@@ -100,7 +99,6 @@ body {
 .top .btnwrap button{font:500 12px system-ui;min-height:44px}
 @media(max-width:1023px){.top .btnwrap button{flex:1;min-width:0;padding-inline:0}}
 @media(max-width:359px){.top .btnwrap button,#bot button{font-size:11px}}
-@media(min-width:1024px){#gdJump{display:block}}
 
 
 p {
@@ -1924,9 +1922,9 @@ dialog.gsSheet .btn.pick{width:100%;margin:0}
 #Colors>.slider::before,#rgbwrap>.slider::before{display:block;font:600 12px/1 system-ui,sans-serif;color:var(--c-b);margin:10px 0 2px;text-align:center}
 #gdNavList:empty{display:none}
 /* on/off rows in the menu show a switch */
-#gdNavList #buttonNl,#gdNavList #buttonSync,#gdNavList #buttonSr,#gdNavPrefs #gdTheme{position:relative;padding-right:64px}
-#gdNavList #buttonNl::after,#gdNavList #buttonSync::after,#gdNavList #buttonSr::after,#gdTheme::after{content:"";position:absolute;right:14px;top:50%;width:38px;height:22px;margin-top:-11px;border-radius:11px;background:var(--c-4) radial-gradient(circle at 11px 50%,#c2cede 7px,transparent 7.5px);transition:background .2s}
-#gdNavList #buttonNl.active::after,#gdNavList #buttonSync.active::after,#gdNavList #buttonSr.active::after,#gdTheme[aria-checked=true]::after{background:#bbf763 radial-gradient(circle at 27px 50%,#0b0f16 7px,transparent 7.5px)}
+#gdNavList #buttonNl,#gdNavList #buttonSync,#gdNavList #buttonSr,#gdNavPrefs button{position:relative;padding-right:64px}
+#gdNavList #buttonNl::after,#gdNavList #buttonSync::after,#gdNavList #buttonSr::after,#gdNavPrefs button::after{content:"";position:absolute;right:14px;top:50%;width:38px;height:22px;margin-top:-11px;border-radius:11px;background:var(--c-4) radial-gradient(circle at 11px 50%,#c2cede 7px,transparent 7.5px);transition:background .2s}
+#gdNavList #buttonNl.active::after,#gdNavList #buttonSync.active::after,#gdNavList #buttonSr.active::after,#gdNavPrefs button[aria-checked=true]::after{background:#bbf763 radial-gradient(circle at 27px 50%,#0b0f16 7px,transparent 7.5px)}
 #gdNavList #buttonNl.active,#gdNavList #buttonSync.active,#gdNavList #buttonSr.active{color:var(--c-e);background:none}
 @media (prefers-reduced-motion:reduce){#gdNavList button::after,#gdTheme::after{transition:none}}
 /* connection status: words when the link drops */
@@ -1943,8 +1941,38 @@ dialog.gsSheet .btn.pick{width:100%;margin:0}
 @media(min-width:1024px){
  .top .btnwrap button{font-size:13px}
  #bot button{font-size:13px}
- #namelabel,#gdJump{font-size:14px!important}
+ #namelabel{font-size:14px!important}
 }
 #briwrap .slider-icon{position:static;flex:none;margin-right:6px;cursor:default}
 #devBanner b{flex:none}
 @media(max-width:1023px){#devBanner:has(#connind[data-s=r]) #namelabel{display:none}#devBanner:has(#connind[data-s=r]) #connind{margin-left:auto}}
+
+/* AI: GlowDeck wide layout, header controls and docked effect panel */
+#gdView{display:none;flex:none;gap:2px;margin-left:6px;padding:3px;border-radius:10px;background:#1b2432}
+#gdView button{min-height:30px;padding:0 12px;border-radius:7px;color:#c2cede;font:600 13px system-ui}
+body:has(#gdPanel iframe) #gdJump,body:not(:has(#gdPanel iframe)) #gdLights{background:#bbf763;color:#0b0f16}
+#gdView:has(#gdLights[hidden]){background:none;padding:0}
+#gdView:has(#gdLights[hidden]) #gdJump{background:none;color:#bbf763}
+.gdNavOn #top .tab.top{padding:0}
+@media(max-width:1023px){#gdWideSw{display:none!important}}
+@media(min-width:1024px){
+ :root{--dbh:48px}
+ .gdNavOn #devBanner{gap:14px;padding:0 12px}
+ .gdNavOn #devBanner #briwrap{float:none;margin:0 0 0 auto;padding:0;min-width:0;width:280px;flex:none;display:flex;align-items:center}
+ .gdNavOn #devBanner #briwrap .hd{display:none!important}
+ .gdNavOn #devBanner #briwrap .slider{width:100%;padding:0}
+ .gdNavOn #devBanner #briwrap+#namelabel{margin-left:0}
+ .gdNavOn #devBanner #briwrap .slider-icon{color:#c2cede}
+}
+/* wide layout: proportional columns with dividers */
+body.gdWide #Colors{width:23%}
+body.gdWide #Effects{width:31%}
+body.gdWide #Segments{width:26%}
+body.gdWide #Presets{width:20%}
+body.gdWide .tabcontent+.tabcontent{border-left:1px solid var(--c-3)}
+body.gdWide #putil .btn-s{width:auto;min-width:0}
+/* effect controls dock over the bottom of the list instead of covering it */
+#gdAdjust[open]{position:fixed;inset:auto 0 var(--bh);z-index:5;margin:0 auto;max-height:50vh;animation:none}
+body.gdWide #gdAdjust[open]{left:23%;right:auto;width:31%;bottom:0;border-radius:18px 18px 0 0}
+.gdNavOn #top #briwrap{float:none;margin:0 auto;display:inline-block}
+.gdNavOn #top #briwrap .hd{display:none!important}
