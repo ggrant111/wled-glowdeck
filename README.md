@@ -41,7 +41,7 @@ At **/gd**, Install stays disabled until you choose a file. The page then shows 
 
 ## Editing the interface
  
-Power sits in the GlowDeck header at every screen size. The ☰ menu holds Timer, Sync, Live preview, Info, Nodes and Settings, with switches showing which are on, plus the Files, Palettes and UI Update tools and the Light theme switch. UI Update opens /gd to install a new .gdu. The header shows Reconnecting… when the controller stops answering. Simplified mode keeps its original layout.
+Power sits in the GlowDeck header at every screen size. The ☰ menu holds Timer, Sync, Live preview, Info, Nodes and Settings, with switches showing which are on, plus the Files, Palettes and UI Update tools and the Light theme switch. UI Update opens /gd to install a new .gdu. The button at the end of the brightness row turns the live preview strip on and off. The header shows Reconnecting… when the controller stops answering. Simplified mode keeps its original layout.
 
 Screens 1024 px and wider use the wide layout: Colors, Effects, Segments and Presets side by side, with brightness in the header and a Lights / Sports switch next to the logo. Sports opens in the same page. Turn off Wide layout in the menu to use tabs instead.
 
@@ -51,7 +51,7 @@ Tapping an effect docks its speed and intensity controls at the bottom of the ef
 
 On the Colors tab, each color slot is named under its swatch (Main, Background, Accent, or the effect's own names), and the sliders under the wheel are labeled. The brightness slider shows a percentage.
 
-Search by name or filter by category in Effects. Tap a tile to apply its effect and adjust available controls. The dots simulate supported effect IDs at sample settings with synthetic audio for reactive effects. Copy Segment depends on the source segment. Tiles without a simulation show the name only. The controller renders the actual effect when selected. Favorites and the ten latest choices are stored in this browser for this controller. Simplified mode keeps its original selector.
+Search by name or filter by category in Effects. Tap a tile to apply its effect and adjust available controls. The dots simulate supported effect IDs at sample settings with synthetic audio for reactive effects. They use your selected colors: Color 1 for the effect and Color 2 for the background where the effect uses it. With a palette selected, effects that use palettes draw from it. Rainbow-style effects keep their hues until a palette is chosen. Copy Segment depends on the source segment. Tiles without a simulation show the name only. The controller renders the actual effect when selected. Favorites and the ten latest choices are stored in this browser for this controller. Simplified mode keeps its original selector.
 
 Segments shows the whole strip as colored sections. Drag a white boundary to resize the segments on both sides, or select a boundary and use the arrow keys (Shift moves 10). Tap a section or card to select that segment for Colors and Effects. Zoom in for long installations. The arrows show each segment's direction. Hatched gray marks unassigned LEDs and orange stripes mark overlaps. The warnings list gaps, overlaps, segments past the last LED and the controller's segment limit. Overlaps are allowed.
 

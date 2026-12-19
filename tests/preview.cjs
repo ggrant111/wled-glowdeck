@@ -5,10 +5,10 @@ const assert = require('node:assert/strict');
 const source = fs.readFileSync(__dirname+'/../web/glowdeck/index.js','utf8');
 const paint = vm.runInNewContext(source.slice(source.indexOf('function gdPaint('),
   source.indexOf('const gdVisible='))+'\ngdPaint');
-function sample(fx,t){
+function sample(fx,t,look){
   const row=[];
   const ctx={clearRect(){},beginPath(){},arc(){},fill(){row.push(this.fillStyle)}};
-  paint({fx,getContext:()=>ctx,remove(){}},t);
+  paint({fx,look,getContext:()=>ctx,remove(){}},t);
   return row;
 }
 const ids=[26,30,8,63,9,33,99,94,24,14];
@@ -39,3 +39,15 @@ for(const id of available) {
 }
 assert.equal(sample(77,0).length,0);
 console.log(patterns.size+' distinct C3 samples');
+
+// Selected colors and palettes replace the illustrative hues.
+const orange={c1:[255,120,0],bg:null,pal:null};
+assert.deepEqual(new Set(sample(0,.3,orange)),new Set(['rgb(255,120,0)']));
+assert(sample(28,.3,{...orange,bg:[0,0,200]}).includes('rgb(0,0,90)')); // Chase background is Color 2
+assert(sample(9,.2,orange).every(c=>c.startsWith('hsl'))); // Rainbow ignores Color 1 without a palette
+const ramp={c1:[255,120,0],bg:null,pal:x=>[255*x,0,255*(1-x)]};
+const fade=sample(9,.2,ramp);
+assert(fade.every(c=>c.startsWith('rgb(')) && new Set(fade).size>10); // Rainbow follows the palette
+assert.equal(sample(0,.3,ramp)[0],'rgb(0,0,255)'); // Solid with a palette starts at its first color
+console.log('Previews follow selected colors and palettes');
+

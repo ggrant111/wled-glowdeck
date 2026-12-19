@@ -1889,6 +1889,7 @@ function toggleLiveview()
 	gId(lvID).style.display = (isLv) ? "block":"none";
 	gId(lvID).src = (isLv) ? getURL("/" + lvID + ((wsOn) ? "?ws":"")):"about:blank";
 	gId('buttonSr').classList.toggle("active");
+	gId('gdLvTgl').setAttribute('aria-pressed', isLv);
 	if (!isLv && wsOn) ws.send('{"lv":false}');
 	size();
 }
@@ -3768,7 +3769,7 @@ function gdRender(){
  let strip=d.createElement('canvas');
  strip.width=200;strip.height=40;strip.fx=id;
  play.prepend(strip);
- gdPaint(strip,.35);if(strip.parentNode)gdObserver.observe(strip);
+ strip.look=gdLook(id);gdPaint(strip,.35);if(strip.parentNode)gdObserver.observe(strip);
  play.onclick=()=>{
  let sheet=gId('gdAdjust');
  if(id!==selectedFx)setFX(id);
@@ -3886,23 +3887,57 @@ function gdPaint(canvas,t){
    case 221:b='10101000111011101110001010100000'[r%32]=='1';break;
    default:canvas.remove();return
   }
-  ctx.fillStyle='hsl('+c+',95%,'+(12+45*Number(b))+'%)';
-  if(!b)ctx.fillStyle='#314354';
+  // canvas.look (from gdLook) swaps the illustrative hues for the selected colors or palette
+  let k=canvas.look,rgb=k&&(k.pal?k.pal(c===174?x:c/360):c===174&&k.c1);
+  ctx.fillStyle=rgb?'rgb('+rgb.map(n=>n*(.3+.7*Math.min(1,Number(b)))|0)+')':'hsl('+c+',95%,'+(12+45*Number(b))+'%)';
+  if(!b)ctx.fillStyle=k&&k.bg?'rgb('+k.bg.map(n=>n*.45|0)+')':'#314354';
   ctx.beginPath();ctx.arc(5+i*10,20,4,0,7);ctx.fill();
  }
 }
+// AI: effect tiles use the selected colors and palette, like the effect does on the strip.
+// Hue-driven effects (rainbow, colorloop) keep their hues unless a palette is chosen.
+let gdLooks={},gdLookKey='',gdPal=null;
+function gdRGB(i){let c=gId('csl').children[i];return c&&c.dataset.r!=null?[+c.dataset.r,+c.dataset.g,+c.dataset.b]:null}
+function gdPalette(){
+ let p=typeof palettesData==='object'&&palettesData&&palettesData[selectedPal];
+ if(!selectedPal||!Array.isArray(p)||!p.length)return null;
+ let n=p.length,stops=p.map((e,j)=>Array.isArray(e)?[e[0]/255,e[1],e[2],e[3]]:
+  [n>1?j/(n-1):0,...(e=='r'?[0,0,0].map(()=>Math.random()*255):gdRGB(e[1]-1)||[0,0,0])]);
+ if(n==1)stops.push([1,...stops[0].slice(1)]);
+ return x=>{
+  x=(x%1+1)%1;
+  let k=stops.findIndex(s=>s[0]>=x);
+  if(k<1)return stops[k<0?stops.length-1:0].slice(1);
+  let a=stops[k-1],b=stops[k],f=(x-a[0])/(b[0]-a[0]||1);
+  return [1,2,3].map(i=>a[i]+(b[i]-a[i])*f);
+ };
+}
+function gdLook(id){
+ let key=selectedPal+'|'+!!(typeof palettesData==='object'&&palettesData&&palettesData[selectedPal])+'|'+[0,1,2].map(gdRGB).join('|');
+ if(key!==gdLookKey){gdLookKey=key;gdLooks={};gdPal=gdPalette()}
+ if(!gdLooks[id]){
+  let fd=Array.isArray(fxdata)&&fxdata[id]||'',o=fd.split(';'),p=fd?(o[2]||'').split(',')[0]:'!';
+  let cols=fd?(o[1]||'').split(','):['!','!','!'],c2=cols[1]&&gdRGB(1);
+  gdLooks[id]={c1:cols[0]?gdRGB(0):null,bg:c2&&c2.some(v=>v>0)?c2:null,pal:p&&isNaN(p)?gdPal:null};
+ }
+ return gdLooks[id];
+}
+let gdPainted='';
 const gdVisible=new Set(),gdMotion=matchMedia('(prefers-reduced-motion: reduce)');
 const gdObserver=new IntersectionObserver(entries=>{
  for(let e of entries){
   let el=e.target;
   if(e.isIntersecting&&el.isConnected){
-   gdPaint(el,.35);
+   el.look=gdLook(el.fx);gdPaint(el,.35);
    gdVisible.add(el);
   }else gdVisible.delete(el)
  }
 });
 setInterval(()=>{
- if(!d.hidden&&!gdMotion.matches)for(let el of gdVisible)gdPaint(el,performance.now()/1600);
+ if(d.hidden)return;
+ let still=gdMotion.matches;
+ for(let el of gdVisible){el.look=gdLook(el.fx);if(!still||gdPainted!==gdLookKey)gdPaint(el,still?.35:performance.now()/1600)}
+ gdPainted=gdLookKey;
 },100);
 
 // AI: GlowDeck segment builder. Layout edits stay in a local draft until Apply.
