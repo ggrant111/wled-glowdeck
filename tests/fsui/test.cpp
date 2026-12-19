@@ -121,6 +121,21 @@ int main(int argc,char** argv){
   assert(q.body==Bytes(a.begin()+64,a.begin()+64+h.mainSize));
   page(&q,true);
   assert(q.body==Bytes(a.begin()+64+h.mainSize,a.end()-32));
+  // Pages use the result verified at install. A package removed or resized outside
+  // the installer, for example in WLED's file manager, is checked again.
+  files[bank(0)].pop_back();
+  page(&q,false);
+  assert(q.body.empty() && current(h)==-1);
+  files[bank(0)]=a;
+  forget();
+  page(&q,true);
+  assert(current(h)==0 && q.body==Bytes(a.begin()+64+h.mainSize,a.end()-32));
+  files.erase(bank(0));
+  page(&q,false);
+  assert(q.body.empty() && current(h)==-1);
+  files[bank(0)]=a;
+  forget();
+  assert(current(h)==0);
   receive(&q,a.data(),300,0,a.size());
   q.disconnect();
   assert(!writer && !files.count(staging));

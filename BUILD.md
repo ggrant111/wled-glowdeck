@@ -15,6 +15,8 @@ python3 tools/check.py .build/WLED
 
 Choose the profile in [README.md](README.md) before building. The example is for ESP32-S3 N8R8. The script creates its own `.build/WLED` tree at commit `c9fca5cb4be5200188babacb08d675ba0ff18340` from wled/WLED, copies the module and build profiles, builds the dashboard and firmware and verifies the results. It never uploads to a device. Treat `.build` as disposable. Do your editing in this source directory. Output files are in `dist`.
 
+The compile uses every CPU core; pass `--jobs N` to limit it. Repeat builds skip `npm ci` when the checkout's `node_modules` is already installed; pass `--reinstall` to force a clean install. The GitHub workflows cache PlatformIO's toolchains and npm downloads between runs.
+
 - **.factory.bin** contains bootloader, partition table, OTA selection and firmware for USB installation at offset 0.
 - **.ota.bin** is the app alone for a matching existing controller via WLED's update page.
 
@@ -31,6 +33,8 @@ Prepare new tags from the intended code revision. Leave the generated filenames 
 ## Filesystem UI
 
 Use `tools/build.py` for the filesystem edition. Manual usermod integration alone keeps the embedded Sports dashboard and skips the installer. The helper patches the disposable server, generates a board-specific recovery header and packs the WLED main page and compact Sports page. Each .gdu contains an eight-byte ABI tag, two 24-byte NUL-padded fields for profile and version, two little-endian uint32 lengths, both gzip streams and a SHA-256 trailer. Change the ABI tag in the packer, firmware and recovery page together if incompatible APIs are introduced.
+
+The firmware checks the package's SHA-256 at boot and after each install, then serves pages from that result without rereading the whole file. If the active package's size no longer matches, for example after an edit in WLED's file manager, the next request checks the files again and falls back to the recovery page if none is valid.
 
 Run the storage tests on Linux with OpenSSL development headers after building a profile.
 

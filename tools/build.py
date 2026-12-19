@@ -1,13 +1,16 @@
 """Build GlowDeck in its own pinned WLED checkout. Never uploads to a device."""
 from ui_package import prepare
-import argparse, re, shutil, subprocess, sys
+import argparse, os, re, shutil, subprocess, sys
 from verify import verify, ROOT, compact_page
 
 REVISION='c9fca5cb4be5200188babacb08d675ba0ff18340'
 profiles=re.findall(r'\[env:(gd_[a-z0-9_]+)\]',(ROOT/'platformio_override.ini').read_text())
 parser=argparse.ArgumentParser(description=__doc__)
 parser.add_argument('profile',choices=profiles)
-parser.add_argument('--jobs',type=int,default=2)
+parser.add_argument('--jobs',type=int,default=os.cpu_count() or 2,
+                    help='parallel compile jobs (default: all CPU cores)')
+parser.add_argument('--reinstall',action='store_true',
+                    help='run npm ci even if node_modules is already up to date')
 args=parser.parse_args()
 
 if not all(shutil.which(t) for t in ('git','pio','node','npm')):
@@ -50,7 +53,14 @@ if args.profile == 'gd_c3_4m':
     if 'checkVersionUpgrade(' in js:
         sys.exit('Unexpected upgrade reporting call')
     ui.write_text(js)
-run('npm', 'ci')
+# npm ci deletes and reinstalls node_modules. npm writes its hidden lockfile last, so a
+# newer one means the previous install of this pinned checkout completed.
+installed = checkout / 'node_modules' / '.package-lock.json'
+lock = checkout / 'package-lock.json'
+if args.reinstall or not installed.exists() or installed.stat().st_mtime < lock.stat().st_mtime:
+    run('npm', 'ci')
+else:
+    print('node_modules is up to date; skipping npm ci (use --reinstall to force)', flush=True)
 run('node', str(ROOT/'tests/preview.cjs'),cwd=ROOT)
 run('npm', 'run', 'build', '--', '--force')
 prepare(checkout,args.profile,compact_page(checkout))

@@ -49,7 +49,7 @@ bool readBank(int n,Header &h){
   auto f=WLED_FS.open(bank(n),"r");
   return valid(f,h);
 }
-int current(Header &h){
+int scan(Header &h){
   int n=0;
   if(WLED_FS.exists(marker)){
     auto f=WLED_FS.open(marker,"r");
@@ -57,6 +57,30 @@ int current(Header &h){
   }
   if(readBank(n,h))return n;
   return readBank(1-n,h)?1-n:-1;
+}
+// The full SHA-256 check reads the whole package from flash. Run it at boot, after an
+// install and when a served file no longer matches, not on every page request.
+constexpr int unknown=-2;
+int active=unknown;
+Header activeHeader{};
+void forget(){active=unknown;}
+int current(Header &h){
+  if(active==unknown)active=scan(activeHeader);
+  if(active>=0)h=activeHeader;
+  return active;
+}
+// Open the active package. If it was changed outside the installer, for example through
+// WLED's file manager, verify the files again once.
+int openActive(Header &h,fs::File &f){
+  for(int pass=0;pass<2;pass++){
+    int n=current(h);
+    if(n<0)return n;
+    f=WLED_FS.open(bank(n),"r");
+    if(f && f.size()==96+h.mainSize+h.sportsSize)return n;
+    if(f)f.close();
+    forget();
+  }
+  return -1;
 }
 bool selectBank(int n){
   auto f=WLED_FS.open(temp,"w");
@@ -82,12 +106,11 @@ void recovery(Request* q){
 void page(Request* q,bool sports){
   strip.waitForBus();
   Header h{};
-  int n=current(h);
-  if(n<0)return recovery(q);
-  auto f=WLED_FS.open(bank(n),"r");
+  fs::File f;
+  if(openActive(h,f)<0)return recovery(q);
   const size_t start=64+(sports?h.mainSize:0);
   const size_t size=sports?h.sportsSize:h.mainSize;
-  if(!f || !f.seek(start))return recovery(q);
+  if(!f.seek(start)){forget();return recovery(q);}
   auto res=q->beginResponse("text/html; charset=utf-8",size,
     [f,start,size](uint8_t *buf,size_t len,size_t at) mutable -> size_t {
       if(at>=size || (f.position()!=start+at && !f.seek(start+at)))return 0;
@@ -144,11 +167,13 @@ void install(Request* q){
     int dst=current(h)==0?1:0;
     ok=WLED_FS.rename(staging,bank(dst)) && readBank(dst,h) && selectBank(dst);
   }
+  forget();
   prune();
   finish(q);
   q->send(ok?200:422,"text/plain",ok?"Interface installed.":"Check package, board and free space.");
 }
 void routes(){
+  forget();
   // Reclaim partial uploads after a reset, before the first free-space check.
   if(WLED_FS.exists(staging))WLED_FS.remove(staging);
   if(WLED_FS.exists(temp))WLED_FS.remove(temp);

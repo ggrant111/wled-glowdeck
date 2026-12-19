@@ -41,6 +41,17 @@ jobs:
         with:
           python-version: '3.12'
       - run: python -m pip install platformio==6.2.0
+      # PlatformIO platforms, toolchains and frameworks, and npm's download cache. Keyed on
+      # the build profiles and the pinned WLED revision in tools/build.py. ESP32-C3 uses the
+      # RISC-V toolchain, the other boards Xtensa, so they keep separate caches.
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.platformio
+            ~/.npm
+          key: pio-${{ runner.os }}-${{ contains(matrix.board, '_c3_') && 'riscv' || 'xtensa' }}-${{ hashFiles('platformio_override.ini', 'tools/build.py') }}
+          restore-keys: |
+            pio-${{ runner.os }}-${{ contains(matrix.board, '_c3_') && 'riscv' || 'xtensa' }}-
       - name: Build factory and OTA files and verify the final images
         run: python tools/build.py "$BOARD"
       - name: Run host tests
