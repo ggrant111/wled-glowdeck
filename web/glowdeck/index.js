@@ -3732,7 +3732,7 @@ function gdRender(){
  let rows=Array.from(gId('fxlist').querySelectorAll('.lstI[data-id]:not(.hide)'));
  let key=JSON.stringify([group,q,fav,recent,rows.map(r=>r.dataset.id)]);
  if(key!==gdKey){
- gdKey=key;grid.replaceChildren();
+ gdKey=key;gdObserver.disconnect();gdVisible.clear();grid.replaceChildren();
  if(group===2)rows.sort((a,b)=>recent.indexOf(+a.dataset.id)-recent.indexOf(+b.dataset.id));
  for(let r of rows){
  let id=+r.dataset.id,name=r.querySelector('.lstIname').textContent.replace(/[🎨•⋮▦♪♫]/gu,'').trim();
@@ -3743,11 +3743,10 @@ function gdRender(){
  let tile=d.createElement('div'),play=d.createElement('button'),heart=d.createElement('button');
  tile.dataset.fx=id;
  play.textContent=name;
- let strip=d.createElement('i');
- strip.className='gd'+k;
- strip.style.animationDelay=-id*.37+'s';
- if(!id)strip.style.animation='none';
+ let strip=d.createElement('canvas');
+ strip.width=200;strip.height=40;strip.fx=id;
  play.prepend(strip);
+ gdPaint(strip,.35);if(strip.parentNode)gdObserver.observe(strip);
  play.onclick=()=>{
  let sheet=gId('gdAdjust');
  if(id!==selectedFx)setFX(id);
@@ -3765,3 +3764,80 @@ function gdRender(){
  }
  for(let tile of grid.children)tile.classList.toggle('playing',+tile.dataset.fx===selectedFx);
 }
+
+// AI: small strip simulations keyed to the pinned WLED FX IDs. No effect commands.
+function gdPaint(canvas,t){
+ const id=canvas.fx,ctx=canvas.getContext('2d'),{sin,cos,abs,floor,max}=Math;
+ let a=t%1,p=floor(a*20),h=t*120,j=floor(t),s=sin(t*3),r=floor(t*6);
+ ctx.clearRect(0,0,200,40);
+ for(let i=0;i<20;i++){
+  let x=i/20,z=(20+i-p)%20,d=abs(i-9.5),u=sin(i*52.3),v=sin(i*31+floor(t*9)*13),c=174,b=1;
+  switch(id){
+   case 0:break;
+   case 1:case 23:case 24:case 25:case 26:
+    if(id==24||id==26)c=h;
+    b=id==25?a<.55&&a%.24<.11:a<(id==1||id==26 ? .5:.12);break;
+   case 2:case 12:b=(1-cos(t*4))/2;if(id==12)c+=b*95;break;
+   case 3:case 4:case 6:case 36:case 55:
+    if(id==55)c=120*(j-(x>=a));
+    else{b=j%2?(id==6||id==36?x<1-a:x>=a):x<a;if(id==4||id==36)c=floor(t/2)*137}
+    break;
+   case 5:case 56:case 219:c=id==5?j*137:id==56?t*120:t*24;break;
+   case 7:case 117:c=180+170*sin(i*77+(id==7?floor(t+u):t));break;
+   case 8:c=h;break;
+   case 9:c=h+360*x;break;
+   case 10:case 11:case 40:case 60:case 92:case 93:case 94:
+    b=0;
+    for(let k=0;k<9;k++){
+     let q=9.5*(1+sin((t-k*.04)*2.5));
+     if(abs(i-q)<.95||[11,60,93].includes(id)&&abs(19-i-q)<.95){
+      b=1-k/9;if(id==94)c=45*i;break
+     }
+     if(id<12)break
+    }break;
+   case 13:case 14:b=(i-r)%4==0;if(id==14)c=r*9;break;
+   case 15:case 16:case 52:case 108:
+    b=id==16?z%7/7:.5+.5*sin(i-t*8);if(id==52)c=x>.5?330:180;break;
+   case 17:case 20:case 21:case 22:case 49:case 51:case 74:case 80:case 81:case 106:case 222:
+    b=id==20?v>.9:id==21?v<.9:id==22?v>.6:max(0,sin(i*17+t*(2+u)))**(id==81?16:4);
+    if(id==74||id==80)c=i*83;if(id==222)c=i%2*120;break;
+   case 18:case 19:b=v*.05+u<s;if(id==19)c=i*63;break;
+   case 27:b=z<6+4*s;break;
+   case 28:case 29:case 30:case 33:case 37:case 54:
+    if(id==33){c=z<6?h+p*18+(z<3?0:18):350;b=z<6?1:.28}
+    else if(id==30){c=z<3?350:h+p*18;b=z<3?1:z<6?0:.65}
+    else{b=z<6||id==54;c=z<3?180:z<6?315:55;if(id==29)c+=j*137}break;
+   case 35:c=i%3*55;b=i%3==j%3;break;
+   case 41:case 76:b=max(0,1-(20-z)/(id==41?5:12));break;
+   case 45:case 66:case 88:case 102:
+    c=26+15*v;b=id==66?max(0,1-x+.28*v):.7+.3*(id==88?sin(r):v);break;
+   case 46:case 47:b=id==46?1-abs(x-a):1-z/20;break;
+   case 63:case 67:c=h+i*(16+9*s);b=.2+.8*sin(i*.43+t*4+u*.2)**2;break;
+   case 78:b=(i%2?.5:-.5)*s+.5;break;
+   case 79:case 99:case 148:
+    b=max(0,1-abs(abs(i-5-j*7%10)-a*13)/2)*(1-a)+.08;
+    if(id==99)c=b>.09?j*137:h;break;
+   case 83:case 84:c=i%(id==83?2:3)*120;break;
+   case 91:case 95:b=abs(i-18*abs(s)*(1-a))<1;break;
+   case 98:b=x<.6;break;
+   case 100:c=353;b=a<.12||a>.23&&a<.36;break;
+   default:canvas.remove();return
+  }
+  ctx.fillStyle='hsl('+c+',95%,'+(12+45*Number(b))+'%)';
+  if(!b)ctx.fillStyle='#314354';
+  ctx.beginPath();ctx.arc(5+i*10,20,4,0,7);ctx.fill();
+ }
+}
+const gdVisible=new Set(),gdMotion=matchMedia('(prefers-reduced-motion: reduce)');
+const gdObserver=new IntersectionObserver(entries=>{
+ for(let e of entries){
+  let el=e.target;
+  if(e.isIntersecting&&el.isConnected){
+   gdPaint(el,.35);
+   gdVisible.add(el);
+  }else gdVisible.delete(el)
+ }
+});
+setInterval(()=>{
+ if(!d.hidden&&!gdMotion.matches)for(let el of gdVisible)gdPaint(el,performance.now()/1600);
+},100);

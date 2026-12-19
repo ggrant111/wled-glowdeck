@@ -1737,18 +1737,8 @@ body{font-family:system-ui,sans-serif}
 #gdGrid button{cursor:pointer;display:block;color:var(--c-f);background:none;border:none;text-align:left;font:600 13px system-ui;padding:9px 37px 12px 10px;width:100%;overflow-wrap:anywhere;min-height:88px}
 #gdGrid button+button{position:absolute;bottom:0;right:0;width:38px;min-height:42px;font-size:21px;padding:0;text-align:center}
 #gdGrid [aria-pressed=true]{color:#f86586}
-#gdGrid i{display:block;width:calc(100% + 27px);height:38px;margin-bottom:10px;background-image:linear-gradient(90deg,#53e4ff,#7551ff,#ff7290,#53e4ff);background-size:200% 100%;mask:radial-gradient(circle,#000 47%,transparent 58%) left center/10px 12px repeat-x;animation:flow 3s linear infinite}
-#gdGrid .gd3{background-image:linear-gradient(90deg,#f46,gold,lime,cyan,#97f,#f46)}
-#gdGrid .gd4{background-image:linear-gradient(90deg,#a21,#ff8,#f50,#831,#f93,#a21);animation-direction:alternate}
-#gdGrid .gd5{background-image:repeating-linear-gradient(90deg,#34425c,white 5%,#34425c 9%,#34425c 16%);animation:glow 1s infinite alternate}
-#gdGrid .gd6{background-image:linear-gradient(90deg,#293753 30%,#35d8ff 46%,white 49%,#293753 50%)}
-#gdGrid .gd7{background:#42d8c9;animation:glow 2s infinite alternate}
-#gdGrid .gd8{background-image:linear-gradient(90deg,#ee5,#45e98c,#009,#ee5);animation-duration:1s}
-@keyframes flow{to{background-position:200% 0}}
-@keyframes glow{to{opacity:.3}}
-#gdAdjust{height:auto;padding-bottom:24px}
+#gdGrid canvas{display:block;width:calc(100% + 27px);height:auto;margin:6px 0 12px}
 #gdAdjust #sliders{position:static}
-@media(prefers-reduced-motion:reduce){#gdGrid i[class]{animation:none}}
 #gdAdjust{height:fit-content;min-height:0}
 #gdAdjust .btn{width:auto}
 #gdAdjust .slider:before{content:attr(data-label);display:block;text-align:left;padding:6px 10px 0;font:13px system-ui}
