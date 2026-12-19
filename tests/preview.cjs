@@ -27,8 +27,8 @@ assert.notDeepEqual(sample(14,.1),sample(14,.3));
 assert.equal(sample(999,0).length,0);
 console.log('Ten Rainbow previews passed motion and pattern checks');
 
-// Active C3 effect IDs, excluding Copy Segment which needs another segment.
-const available = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99, 100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 115, 116, 117, 128, 129, 130, 131, 132, 133, 134, 135, 136, 137, 138, 140, 141, 143, 144, 145, 147, 148, 151, 155, 156, 157, 158, 159, 161, 163, 179, 184, 185, 218, 219, 221, 222];
+// Active C3 effect IDs, including the 1D particle effects, excluding Copy Segment which needs another segment.
+const available = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99, 100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 115, 116, 117, 128, 129, 130, 131, 132, 133, 134, 135, 136, 137, 138, 140, 141, 143, 144, 145, 147, 148, 151, 155, 156, 157, 158, 159, 161, 163, 179, 184, 185, 202, 203, 204, 205, 206, 207, 208, 209, 210, 211, 212, 213, 214, 215, 216, 218, 219, 221, 222];
 const patterns = new Map();
 for(const id of available) {
   const frames = Array.from({length:45},(_,k)=>sample(id,k/11));
@@ -51,3 +51,10 @@ assert(fade.every(c=>c.startsWith('rgb(')) && new Set(fade).size>10); // Rainbow
 assert.equal(sample(0,.3,ramp)[0],'rgb(0,0,255)'); // Solid with a palette starts at its first color
 console.log('Previews follow selected colors and palettes');
 
+
+// 1D particle effects animate and use their own patterns.
+for(let id=202;id<=216;id++){
+  const frames=Array.from({length:24},(_,k)=>String(sample(id,k/8)));
+  assert(new Set(frames).size>4,'static particle preview '+id);
+}
+console.log('15 particle previews animate');
