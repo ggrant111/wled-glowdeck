@@ -1,6 +1,6 @@
 """Build GlowDeck in its own pinned WLED checkout. Never uploads to a device."""
 import argparse, re, shutil, subprocess, sys
-from verify import verify, ROOT
+from verify import verify, ROOT, compact_page
 
 REVISION='c9fca5cb4be5200188babacb08d675ba0ff18340'
 profiles=re.findall(r'\[env:(gd_[a-z0-9_]+)\]',(ROOT/'platformio_override.ini').read_text())
@@ -48,6 +48,12 @@ if args.profile == 'gd_c3_4m':
         sys.exit('Unexpected upgrade reporting call')
     ui.write_text(js)
 run('npm', 'ci')
+run('node', str(ROOT/'tests/preview.cjs'),cwd=ROOT)
+if args.profile == 'gd_c3_4m':
+    # Pack the disposable flash copy only. Keep the source and manual build intact.
+    header = dest/'src/Web.h'
+    prefix = header.read_text().split('{', 1)[0]
+    header.write_text(prefix + '{' + ','.join(map(str,compact_page(checkout))) + '};\n')
 run('npm', 'run', 'build')
 run('pio','run','-e',args.profile,'-j',str(args.jobs))
 print('Final OTA bytes:', (checkout / '.pio' / 'build' / args.profile / 'firmware.bin').stat().st_size, flush=True)

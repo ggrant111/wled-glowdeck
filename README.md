@@ -15,7 +15,7 @@ This is a **preview build** based on [WLED 17.0.0-devV5 at c9fca5cb](https://git
 
 ## Editing the interface
  
-Search by name or filter by category in Effects. Tap a tile to apply its effect and adjust available controls. The dots simulate supported effect IDs at sample settings. Tiles without a simulation show the name only. The controller renders the actual effect when selected. Favorites and the ten latest choices are stored in this browser for this controller. Simplified mode keeps its original selector.
+Search by name or filter by category in Effects. Tap a tile to apply its effect and adjust available controls. The dots simulate supported effect IDs at sample settings with synthetic audio for reactive effects. Copy Segment depends on the source segment. Tiles without a simulation show the name only. The controller renders the actual effect when selected. Favorites and the ten latest choices are stored in this browser for this controller. Simplified mode keeps its original selector.
 
 
 Edit the four files under `web/glowdeck/` for the main screen and shared page helpers. The source is derived from WLED at the revision above. The build copies these files into the pinned checkout before bundling. Keep them in sync when upgrading WLED. The fifth tab opens `web/sports.htm` through the existing /sports route. On desktop in PC mode and in simplified mode, use Sports in the header. Closing the tab stops dashboard polling while the firmware continues monitoring.

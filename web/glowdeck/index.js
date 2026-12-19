@@ -3743,6 +3743,7 @@ function gdRender(){
  let tile=d.createElement('div'),play=d.createElement('button'),heart=d.createElement('button');
  tile.dataset.fx=id;
  play.textContent=name;
+ if(id==77)play.textContent+=' · Mirrors source';
  let strip=d.createElement('canvas');
  strip.width=200;strip.height=40;strip.fx=id;
  play.prepend(strip);
@@ -3782,14 +3783,14 @@ function gdPaint(canvas,t){
     if(id==55)c=120*(j-(x>=a));
     else{b=j%2?(id==6||id==36?x<1-a:x>=a):x<a;if(id==4||id==36)c=floor(t/2)*137}
     break;
-   case 5:case 56:case 219:c=id==5?j*137:id==56?t*120:t*24;break;
+   case 5:case 56:case 219:c=id==5?j*137:id==56?t*80:t*24;break;
    case 7:case 117:c=180+170*sin(i*77+(id==7?floor(t+u):t));break;
    case 8:c=h;break;
    case 9:c=h+360*x;break;
    case 10:case 11:case 40:case 60:case 92:case 93:case 94:
     b=0;
     for(let k=0;k<9;k++){
-     let q=9.5*(1+sin((t-k*.04)*2.5));
+     let q=9.5*(1+sin((t-k*.04)*(id<90?3.5:2.5)));
      if(abs(i-q)<.95||[11,60,93].includes(id)&&abs(19-i-q)<.95){
       b=1-k/9;if(id==94)c=45*i;break
      }
@@ -3797,30 +3798,71 @@ function gdPaint(canvas,t){
     }break;
    case 13:case 14:b=(i-r)%4==0;if(id==14)c=r*9;break;
    case 15:case 16:case 52:case 108:
-    b=id==16?z%7/7:.5+.5*sin(i-t*8);if(id==52)c=x>.5?330:180;break;
+    b=id==16?z%7/7:.5+.5*sin(i-t*(id==108?4:8));if(id==52)c=x>.5?330:180;break;
    case 17:case 20:case 21:case 22:case 49:case 51:case 74:case 80:case 81:case 106:case 222:
-    b=id==20?v>.9:id==21?v<.9:id==22?v>.6:max(0,sin(i*17+t*(2+u)))**(id==81?16:4);
-    if(id==74||id==80)c=i*83;if(id==222)c=i%2*120;break;
+    b=id==20?v>.9:id==21?v<.9:id==22?v>.6:max(0,sin(i*id+t*(2+u)))**(id==81?16:4);
+    if(id==74||id==80)c=i*id;if(id==222)c=i%2*120;break;
    case 18:case 19:b=v*.05+u<s;if(id==19)c=i*63;break;
    case 27:b=z<6+4*s;break;
    case 28:case 29:case 30:case 33:case 37:case 54:
     if(id==33){c=z<6?h+p*18+(z<3?0:18):350;b=z<6?1:.28}
     else if(id==30){c=z<3?350:h+p*18;b=z<3?1:z<6?0:.65}
-    else{b=z<6||id==54;c=z<3?180:z<6?315:55;if(id==29)c+=j*137}break;
+    else{b=z<6||id==54;c=z<3?180:z<6?(id==37?56:315):55;if(id==29)c+=j*137}break;
    case 35:c=i%3*55;b=i%3==j%3;break;
    case 41:case 76:b=max(0,1-(20-z)/(id==41?5:12));break;
    case 45:case 66:case 88:case 102:
-    c=26+15*v;b=id==66?max(0,1-x+.28*v):.7+.3*(id==88?sin(r):v);break;
+    c=26+15*(id==88?s:v);b=id==66?max(0,1-x+.28*v):.7+.3*(id==88?sin(r):id==102?sin(r+i):v);break;
    case 46:case 47:b=id==46?1-abs(x-a):1-z/20;break;
-   case 63:case 67:c=h+i*(16+9*s);b=.2+.8*sin(i*.43+t*4+u*.2)**2;break;
+   case 63:case 67:c=h+i*(id==63?16+9*s:8+5*s);b=.2+.8*sin(i*.43+t*4+u*.2)**2;break;
    case 78:b=(i%2?.5:-.5)*s+.5;break;
    case 79:case 99:case 148:
-    b=max(0,1-abs(abs(i-5-j*7%10)-a*13)/2)*(1-a)+.08;
+    b=max(0,1-abs(abs(i-5-j*7%10)-a*(id==148?8:13))/2)*(1-a)+.08;
     if(id==99)c=b>.09?j*137:h;break;
    case 83:case 84:c=i%(id==83?2:3)*120;break;
-   case 91:case 95:b=abs(i-18*abs(s)*(1-a))<1;break;
+   case 91:case 95:b=abs(i-18*abs(id==91?s:sin(5*t))*(1-a))<1;break;
    case 98:b=x<.6;break;
    case 100:c=353;b=a<.12||a>.23&&a<.36;break;
+   case 31:case 32:b=z<3&&r%2?1:.28;c=id==31?206:j*137;break;
+   case 34:c=[5,42,122,230][(i+r)%4];break;
+   case 38:case 75:case 101:case 218:
+    c=(id==38?145:id==218?310:201)+36*sin(x*8+t);
+    b=.52+.25*sin(x*7+t*id/37)+.22*cos(x*13-t*2);break;
+   case 39:case 61:case 131:case 138:case 140:
+    c=155*sin(floor((i+r)/(id==39?3:1))*id);
+    b=id==39?1:.6+.4*sin((i+r)*id/4);break;
+   case 42:case 43:case 89:
+    c=j*117;b=max(0,1-abs(i-4-j*7%12-(id==43?p:0)-a*u*(id==89?13:7))/2)*(1-a);break;
+   case 90:c=j*115;b=a<.5?abs(i-30*a)<1:abs(i-15-(a-.5)*u*14+30*(a-.5)**2)<1;break;
+   case 151:c=z==0?50:z>14?z*50:30;b=z==0||z>14&&z%2||x>a&&i%3==0;break;
+   case 44:b=i<j%18||i==19-floor(a*(19-j%18));c=80*floor(i/3);break;
+   case 48:case 50:case 59:case 62:case 64:case 111:case 130:case 147:
+    b=0;
+    for(let n=0;n<(id==64?8:id==50?2:4);n++){
+     let m=id==59?(a+n*.27)%1:.5+.5*sin(t*(id==50?3:1+n*.7)+n*3+id);
+     if(abs(x-m)<(id==62?.12:.05)){b=1;c=n*72+id}
+    }break;
+   case 57:b=a<.3&&i<15&&i>4&&r%2;c=50;break;
+   case 58:case 82:b=a>.1&&abs(abs(i-9-floor(s*(id==58?5:2)))-3)<1;c=id*7;break;
+   case 65:case 68:case 110:case 179:
+    c=h+(id==110?d*40:id==179?abs(i-15)*32:i*14);b=id==68?.6+.4*s:1;break;
+   case 69:case 70:case 71:case 72:case 73:case 97:case 107:case 133:case 135:case 145:
+    c=id*16+95*sin(x*(id%8+5)+s*2)+67*cos(t+i*.4);b=.6+.4*sin(c/27);break;
+   case 85:case 86:b=i%5<2&&(id==85||s>u);break;
+   case 87:case 103:c=id==87?h+i*18:200;b=v>.93?1:.45;break;
+   case 96:b=i==19-floor(a*a*20);c=210;break;
+   case 104:c=10+45*a;b=max(0,a-d/12);break;
+   case 105:case 109:case 113:case 184:
+    b=.5+.5*sin(i*(id%5+1)+s*6+(id==109?u:0));c=i*13;break;
+   case 112:b=abs(sin(x*9+t)+cos(i+t*3))<.55;break;
+   case 115:c=h+60*sin(i+t);break;
+   case 116:c=215+70*sin(r);b=.5+.3*sin(r*3);break;
+   case 128:case 134:case 141:case 144:case 155:case 163:case 185:
+    c=r*34+i*id;b=abs(i-10-8*sin(r*id))<id%4+1;break;
+   case 129:case 137:case 159:c=(d*id+h);b=.55+.45*sin(d*id+r);break;
+   case 132:case 136:case 143:case 156:case 157:case 158:
+    b=(id<150?x:d/10)<.55+.4*sin(t*8+id);c=id==143?25:i*12+id;break;
+   case 161:c=42;b=.6+.4*sin(i+t*6);break;
+   case 221:b='10101000111011101110001010100000'[r%32]=='1';break;
    default:canvas.remove();return
   }
   ctx.fillStyle='hsl('+c+',95%,'+(12+45*Number(b))+'%)';

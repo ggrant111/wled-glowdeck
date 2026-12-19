@@ -1,5 +1,5 @@
 """Validate the chip, flash layout and dashboard in a GlowDeck PlatformIO build."""
-import argparse
+import argparse, base64, subprocess
 import gzip
 import hashlib
 import re
@@ -44,6 +44,11 @@ def check_table(parts, flash, length):
     return expected
 
 
+def compact_page(wled):
+    encoded = subprocess.check_output(['node', str(ROOT/'tools/pack.cjs')], cwd=wled)
+    return base64.b64decode(encoded, validate=True)
+
+
 def verify(wled, target):
     out = wled / '.pio/build' / target
     app = (out / 'firmware.bin').read_bytes()
@@ -62,7 +67,11 @@ def verify(wled, target):
         raise ValueError('Missing OTA selection data')
     data = (ROOT / 'src/Web.h').read_text().split('{', 1)[1].split('}', 1)[0]
     page = bytes(map(int, re.findall(r'\d+', data)))
-    if (gzip.decompress(page) != (ROOT / 'web/sports.htm').read_bytes() or page not in app
+    if gzip.decompress(page) != (ROOT / 'web/sports.htm').read_bytes():
+        raise ValueError('Stale sports header')
+    if target == 'gd_c3_4m' and page not in app:
+        page = compact_page(wled)
+    if (page not in app
             or b'/sports\0' not in app or b'https://api-web.nhle.com' not in app):
         raise ValueError('Wrong or missing GlowDeck code or dashboard')
     print(f'{target}  {len(app):,} bytes of {size:,}, {size-len(app):,} spare')

@@ -121,3 +121,5 @@ If reporting a problem, record the board marking, profile, WLED version, free he
 For manual builds copy the four files in web/glowdeck/ into wled00/data/ before bundling WLED. These files incorporate the UI theme and palette sheet and replace the former wled-ui-theme.patch step.
 
 The C3 build omits the optional upstream upgrade survey from its bundled interface to save space. This does not change OTA installation.
+
+The 4 MB C3 build uses WLED's pinned HTML minifier and Zopfli dependencies for the copy of the Sports page in the disposable checkout. The original page is preserved for manual builds. The verifier regenerates the compact version for comparison. Run `node tests/preview.cjs` to check the 1D browser previews. Distinct frames test coverage and motion, not exact agreement with firmware timing, live audio or user colors.
