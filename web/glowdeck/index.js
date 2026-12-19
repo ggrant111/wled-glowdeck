@@ -772,6 +772,7 @@ ${i.repo?inforow("GitHub","<a href=\"https://github.com/"+i.repo+"\" target=\"_b
 
 function populateSegments(s)
 {
+	gsSync(s);
 	var cn = "";
 	let li = lastinfo;
 	segCount = 0; lowestUnused = 0; lSeg = 0;
@@ -1492,6 +1493,7 @@ function readState(s,command=false)
 {
 	if (!s) return false;
 	if (s.success) return true; // no data to process
+	gsFilter(s); // hide GlowDeck identify overlays
 
 	isOn = s.on;
 	gId('sliderBri').value = s.bri;
@@ -3298,6 +3300,7 @@ function makePicker(id, wrap, els, title) {
 }
 function initPickers() {
 	gdInit();
+	gsInit();
 	makePicker('palpick', gId('palw'), [...gId('palw').children], 'Palettes');
 }
 // put the lists back in place, used before switching to the simple UI
@@ -3883,3 +3886,791 @@ const gdObserver=new IntersectionObserver(entries=>{
 setInterval(()=>{
  if(!d.hidden&&!gdMotion.matches)for(let el of gdVisible)gdPaint(el,performance.now()/1600);
 },100);
+
+// AI: GlowDeck segment builder. Layout edits stay in a local draft until Apply.
+// Identify and the LED locator draw two temporary overlay segments named ~gd0/~gd1
+// on top of the user's layout and delete them afterwards. Uses only WLED's JSON API.
+const GS_HUE=['#3b82f6','#22c55e','#a855f7','#f59e0b','#ec4899','#14b8a6','#ef4444','#84cc16','#06b6d4','#f97316','#6366f1','#eab308'];
+const GS_GEO=['start','stop','n','rev','mi','grp','spc','of'];
+// name, arrow, reverse, mirror. Mirror runs from both ends inward; reverse+mirror runs from the center out.
+const GS_DIR=[['Forward','→',0,0],['Reverse','←',1,0],['Center out','←◆→',1,1],['Outside in','→◆←',0,1]];
+const GS_COL=[[255,0,0],[0,255,0],[0,0,255],[160,0,255],[255,190,0],[255,255,255]];
+const GS_LOOK=['fx','pal','col','sx','ix','c1','c2','c3','o1','o2','o3','bri','si','bm'];
+let gs={live:[],draft:[],base:'[]',hist:[],fut:[],sel:'',bulk:false,pick:new Set(),zoom:1,nk:0,clip:null,applied:false,raw:-1,edit:'',drag:null,hold:0};
+let gsA={mode:'equal',start:0,total:0,count:4,per:20,list:'45, 60, 30, 45',len:12,unit:'in',dens:60,times:0,name:true,prefix:'Segment',alt:false,mi:false,gap:false,gapN:1,tpl:0,tp:''};
+let gsP=null,gsIns=null;
+const gsC=(v,a,b)=>Math.max(a,Math.min(b,v));
+const gsNum=v=>{v=parseInt(v);return isNaN(v)?0:v};
+function gsToast(t,e=false){gId('toast').classList.remove('error');showToast(esc(t),e)}
+function gsTmp(g){return String(g.n||'').startsWith('~gd')}
+function gsN(){return Math.max(1,ledCount||1)}
+function gsGeo(g){return {start:g.start,stop:g.stop,n:g.n||'',rev:!!g.rev,mi:!!g.mi,grp:g.grp||1,spc:g.spc||0,of:g.of||0}}
+function gsSort(a=gs.draft){return a.sort((x,y)=>x.start-y.start||x.stop-y.stop||(x.id??999)-(y.id??999))}
+function gsKey(a){return JSON.stringify(a.map(t=>[t.id??null,...GS_GEO.map(k=>t[k])]))}
+function gsLiveL(){return gsSort(gs.live.map(g=>({id:g.id,k:'L'+g.id,...gsGeo(g)})))}
+function gsClone(a){return a.map(t=>({...t}))}
+function gsItem(k){return gs.draft.find(t=>t.k===k)}
+function gsLiveSeg(t){return t&&t.id!=null?gs.live.find(g=>g.id===t.id):null}
+function gsName(t){return t.n||(t.id!=null?'Segment '+t.id:'New segment')}
+function gsDirI(t){return GS_DIR.findIndex(x=>!!x[2]===!!t.rev&&!!x[3]===!!t.mi)}
+function gsHue(t){return GS_HUE[gs.draft.indexOf(t)%GS_HUE.length]}
+function gsPad(i,n){return String(i).padStart(Math.max(2,String(n).length),'0')}
+function gsNew(o){return {k:'N'+(++gs.nk),n:'',rev:false,mi:false,grp:1,spc:0,of:0,...o}}
+function gsFx(id){
+	let e=gId('fxlist')?.querySelector(`.lstI[data-id="${id}"] .lstIname`);
+	return e?e.textContent.replace(/[🎨•⋮▦♪♫]/gu,'').trim():'Effect '+id;
+}
+
+// Called from readState() with the unfiltered state, hides the temporary overlay segments.
+function gsFilter(s){
+	if(!Array.isArray(s.seg))return;
+	gs.raw=Math.max(-1,...s.seg.map(g=>g.id));
+	let n=s.seg.length;
+	s.seg=s.seg.filter(g=>!gsTmp(g));
+	if(n!==s.seg.length&&!gsP)setTimeout(gsClean,1500);
+}
+function gsSync(s){
+	gs.live=(s.seg||[]).slice();
+	gs.main=s.mainseg;
+	let L=gsLiveL();
+	if(gs.applied||gsKey(gs.draft)===gs.base){
+		let old=gsItem(gs.sel);
+		gs.draft=L;
+		if(gs.applied){gs.hist=[];gs.fut=[];gs.applied=false}
+		if(old&&!gsItem(gs.sel))gs.sel=(L.find(t=>t.start===old.start)||{}).k||'';
+	} else {
+		let ids=new Set(gs.live.map(g=>g.id));
+		for(let t of gs.draft)if(t.id!=null&&!ids.has(t.id)){delete t.id;t.k='N'+(++gs.nk)}
+	}
+	gs.base=gsKey(L);
+	if(!gs.sel&&s.mainseg!=null)gs.sel='L'+s.mainseg;
+	gsRender();
+}
+// Record an undo step, change the draft and redraw.
+function gsDo(fn){
+	let snap=gsClone(gs.draft);
+	if(fn()===false)return;
+	gs.hist.push(snap);if(gs.hist.length>60)gs.hist.shift();
+	gs.fut=[];
+	gsSort();gsRender();gsEditFill();
+}
+function gsUndo(back){
+	let a=back?gs.hist:gs.fut,b=back?gs.fut:gs.hist;
+	if(!a.length)return;
+	b.push(gsClone(gs.draft));gs.draft=a.pop();
+	gsRender();gsEditFill();
+}
+function gsDirty(){return gsKey(gs.draft)!==gsKey(gsLiveL())}
+function gsChanges(){
+	let L=gsLiveL(),n=0,ids=new Set();
+	for(let t of gs.draft){
+		if(t.id==null){n++;continue}
+		ids.add(t.id);
+		let l=L.find(x=>x.id===t.id);
+		if(!l||GS_GEO.some(k=>l[k]!==t[k]))n++;
+	}
+	return n+L.filter(l=>!ids.has(l.id)).length;
+}
+
+// ---------- analysis ----------
+function gsGaps(a=gs.draft){
+	let N=gsN(),g=[],p=0;
+	for(let t of gsSort(a.slice())){if(t.start>p)g.push([p,Math.min(t.start,N)]);p=Math.max(p,t.stop)}
+	if(p<N)g.push([p,N]);
+	return g.filter(x=>x[1]>x[0]);
+}
+function gsOverlaps(){
+	let o=[],a=gs.draft;
+	for(let i=0;i<a.length;i++)for(let j=i+1;j<a.length;j++){
+		let x=Math.max(a[i].start,a[j].start),y=Math.min(a[i].stop,a[j].stop,gsN());
+		if(y>x)o.push({a:a[i],b:a[j],x,y});
+	}
+	return o;
+}
+function gsIssues(){
+	let N=gsN(),r=[],gaps=gsGaps(),free=gaps.reduce((s,g)=>s+g[1]-g[0],0),ov=gsOverlaps();
+	for(let t of gs.draft){
+		if(t.stop>N)r.push(['err',`${esc(gsName(t))} ends at LED ${t.stop-1}, past the last LED (${N-1}).`,'trim:'+t.k,'Trim']);
+		if(t.stop<=t.start)r.push(['err',`${esc(gsName(t))} has no LEDs.`,'del:'+t.k,'Remove']);
+	}
+	if(maxSeg&&gs.draft.length>maxSeg)r.push(['err',`${gs.draft.length} segments: this controller allows ${maxSeg}.`]);
+	for(let o of ov)r.push(['warn',`${esc(gsName(o.a))} and ${esc(gsName(o.b))} overlap by ${o.y-o.x} LED${o.y-o.x>1?'s':''}. Fine if intentional.`,'fixov:'+o.a.k+','+o.b.k,'Separate']);
+	if(free)r.push(['info',`${free} LED${free>1?'s':''} unassigned (${gaps.map(g=>g[1]-g[0]>1?`${g[0]}–${g[1]-1}`:g[0]).join(', ')}).`,'fill','Add segments']);
+	if(!r.length)r.push(['ok',`All ${N} LEDs assigned.`]);
+	return r;
+}
+
+// ---------- rendering ----------
+function gsOn(){return !simplifiedUI&&!isM}
+function gsRender(){
+	let root=gId('gsb');
+	if(!root)return;
+	gId('Segments').classList.toggle('gsOn',gsOn());
+	if(!gsOn())return;
+	let N=gsN(),k=gs.draft.length,free=gsGaps().reduce((s,g)=>s+g[1]-g[0],0);
+	gId('gsSum').textContent=`${N} LEDs • ${k} segment${k==1?'':'s'} • ${free?free+' unassigned':'All assigned'}`;
+	if(!gs.drag)gsTrack();
+	gId('gsWarn').innerHTML=gsIssues().map(([l,t,a,b])=>`<div class="gsW ${l}"><i></i><span>${t}</span>${a?`<button class="btn btn-s" data-a="${a}">${b}</button>`:''}</div>`).join('');
+	gsBulkBar();
+	if(!gs.hold)gsCards();
+	let dirty=gsDirty(),n=gsChanges();
+	gId('gsApply').classList.toggle('show',dirty||gs.hist.length>0||gs.fut.length>0);
+	gId('gsChg').textContent=dirty?`${n} change${n==1?'':'s'} not applied`:'No changes';
+	gId('gsApply').querySelector('[data-a=undo]').disabled=!gs.hist.length;
+	gId('gsApply').querySelector('[data-a=redo]').disabled=!gs.fut.length;
+	gId('gsApply').querySelector('[data-a=apply]').disabled=!dirty;
+	gId('gsApply').querySelector('[data-a=discard]').disabled=!dirty;
+}
+function gsArrows(t,px){
+	let i=gsDirI(t),n=gsC(Math.floor(px/20),1,8);
+	if(i<2)return GS_DIR[i][1].repeat(n);
+	let h=Math.max(1,n>>1),a=i==2?'←':'→',b=i==2?'→':'←';
+	return a.repeat(h)+'◆'+b.repeat(h);
+}
+function gsTrack(){
+	let N=gsN(),el=gId('gsTrack'),view=gId('gsView'),W=(view.clientWidth||320)*gs.zoom,h='',pct=x=>(x/N*100)+'%';
+	el.style.width=gs.zoom*100+'%';
+	for(let [a,b] of gsGaps())h+=`<div class="gsGap" style="left:${pct(a)};width:${pct(b-a)}" title="LED ${a}–${b-1} unassigned"></div>`;
+	for(let t of gs.draft){
+		let e=Math.min(t.stop,N),w=Math.max(0,e-t.start),px=w/N*W;
+		h+=`<div class="gsBlk${t.k===gs.sel?' sel':''}${gs.pick.has(t.k)&&gs.bulk?' pk':''}" data-a="pick" data-k="${t.k}" style="left:${pct(t.start)};width:${pct(w)};--c:${gsHue(t)}" title="${esc(gsName(t))}: LED ${t.start}–${e-1}">${px>16?`<span>${gsArrows(t,px)}</span>`:''}</div>`;
+		if(px>34)h+=`<div class="gsNm" style="left:${pct(t.start)};width:${pct(w)}">${esc(gsName(t))}</div>`;
+	}
+	for(let o of gsOverlaps())h+=`<div class="gsOvl" style="left:${pct(o.x)};width:${pct(o.y-o.x)}" title="Overlap: LED ${o.x}–${o.y-1}"></div>`;
+	let pts=[...new Set(gs.draft.flatMap(t=>[t.start,Math.min(t.stop,N)]))].sort((a,b)=>a-b);
+	for(let p of pts)h+=`<div class="gsH${gs.drag&&gs.drag.cur===p?' gsAct':''}" data-p="${p}" style="left:${pct(p)}" role="slider" tabindex="0" aria-label="Boundary at LED ${p}" aria-valuemin="0" aria-valuemax="${N}" aria-valuenow="${p}"></div>`;
+	let last=-99,ticks=[...new Set([0,...pts,N])].sort((a,b)=>a-b);
+	for(let p of ticks){
+		let x=p/N*W;
+		if(x-last<28&&p!==N)continue;
+		if(p===N&&x-last<28)h=h.replace(/<b class="gsT"[^>]*>[^<]*<\/b>$/,'');
+		h+=`<b class="gsT" style="left:${pct(p)}">${p}</b>`;last=x;
+	}
+	if(gs.drag)h+=`<div class="gsBub" style="left:${pct(gs.drag.cur)}">LED ${gs.drag.cur}</div>`;
+	el.innerHTML=h;
+	gId('gsZo').disabled=gs.zoom<=1;gId('gsZi').disabled=gs.zoom>=Math.max(1,N/16);
+}
+function gsCards(){
+	let h='';
+	for(let t of gs.draft){
+		let g=gsLiveSeg(t),N=gsN(),e=Math.min(t.stop,N),len=Math.max(0,e-t.start),d=GS_DIR[Math.max(0,gsDirI(t))];
+		let l=gsLiveL().find(x=>x.id===t.id),ch=t.id==null?'New':l&&GS_GEO.some(k=>l[k]!==t[k])?'Edited':'';
+		h+=`<div class="gsC${t.k===gs.sel?' sel':''}" data-a="pick" data-k="${t.k}" style="--c:${gsHue(t)}">`+
+		`<div class="gsC1">${gs.bulk?`<input type="checkbox" class="gsCk" data-a="pk" data-k="${t.k}" ${gs.pick.has(t.k)?'checked':''} aria-label="Select ${esc(gsName(t))}">`:''}<i class="gsSw"></i><b>${esc(gsName(t))}</b>${ch?`<em>${ch}</em>`:''}`+
+		(g?`<button class="gsPw${g.on?' gsOnP':''}" data-a="pwr" data-k="${t.k}" aria-label="Power ${g.on?'off':'on'}" aria-pressed="${!!g.on}"><i class="icons">&#xe08f;</i></button>`:'')+`</div>`+
+		`<div class="gsC2">LED ${t.start}–${e-1} · ${len} LED${len==1?'':'s'} · <span title="${d[0]}">${d[1]} ${d[0]}</span></div>`+
+		(g?`<div class="gsC3"><span>${esc(gsFx(g.fx))}</span><input type="range" class="noslide gsR" min="1" max="255" value="${g.bri}" style="--p:${(g.bri-1)/2.54}%" data-a="bri" data-k="${t.k}" aria-label="Brightness of ${esc(gsName(t))}"></div>`:`<div class="gsC3"><span class="gsMuted">Effect and brightness available after Apply</span></div>`)+
+		`<div class="gsC4"><button class="btn btn-s" data-a="ident" data-k="${t.k}">${gsP&&gsP.k===t.k?'Stop':'Identify'}</button><button class="btn btn-s" data-a="edit" data-k="${t.k}">Edit</button><button class="btn btn-s" data-a="more" data-k="${t.k}" aria-label="More actions">•••</button></div></div>`;
+	}
+	gId('gsCards').innerHTML=h;
+}
+function gsBulkBar(){
+	let b=gId('gsBulk');
+	gId('gsTools').querySelector('[data-a=bulk]').classList.toggle('gsAct',gs.bulk);
+	if(!gs.bulk){b.innerHTML='';return}
+	for(let k of gs.pick)if(!gsItem(k))gs.pick.delete(k);
+	let n=gs.pick.size,sets=[...new Set(gs.live.map(g=>g.set||0))];
+	b.innerHTML=`<div class="gsBT"><b>${n} segment${n==1?'':'s'} selected</b><button class="btn btn-s" data-a="bulk">Done</button></div>`+
+	`<div class="gsChips">${[['all','All'],['none','None'],['odd','Odd'],['even','Even'],['inv','Invert'],['third','Every third']].map(([a,l])=>`<button data-a="s:${a}">${l}</button>`).join('')}`+
+	(sets.length>1?sets.map(s=>`<button data-a="s:g${s}">Group ${'ABCD'[s]}</button>`).join(''):'')+`</div>`+
+	`<div class="gsBA"><button class="btn" data-a="b:col" ${n?'':'disabled'}>Color</button><button class="btn" data-a="b:fx" ${n?'':'disabled'}>Effect</button><button class="btn" data-a="b:dir" ${n?'':'disabled'}>Direction</button><button class="btn" data-a="b:more" ${n?'':'disabled'}>More</button></div>`;
+}
+
+// ---------- layout operations ----------
+function gsTake(list,a){ // free ids of replaced live segments are reused so they keep their look
+	let ids=list.filter(t=>t.id!=null).map(t=>t.id).sort((x,y)=>x-y);
+	for(let r of a)if(ids.length)r.id=ids.shift(),r.k='L'+r.id;
+	return a;
+}
+function gsAdd(){
+	let g=gsGaps().sort((a,b)=>(b[1]-b[0])-(a[1]-a[0]))[0];
+	if(g){
+		let t=gsNew({start:g[0],stop:g[1]});
+		gsDo(()=>{gs.draft.push(t)});gs.sel=t.k;gsRender();
+		gsToast(`Added a segment for LED ${g[0]}–${g[1]-1}`);
+		return;
+	}
+	let big=gs.draft.slice().sort((a,b)=>(b.stop-b.start)-(a.stop-a.start))[0];
+	if(!big||big.stop-big.start<2)return gsToast('No room for another segment');
+	gsSplit(big.k);
+	gsToast('All LEDs were assigned, so the largest segment was split');
+}
+function gsSplit(k){
+	let t=gsItem(k||gs.sel);
+	if(!t)return gsToast('Tap a segment first, then Split');
+	if(t.stop-t.start<2)return gsToast('This segment is too short to split');
+	let m=t.start+((t.stop-t.start)>>1),u=gsNew({...gsGeo(t),start:m,n:t.n?t.n+' 2':''});
+	gsDo(()=>{t.stop=m;gs.draft.push(u)});
+	gs.sel=u.k;gsRender();
+}
+function gsDup(k){
+	let t=gsItem(k);if(!t)return;
+	let len=t.stop-t.start,N=gsN(),s=t.stop+len<=N?t.stop:t.start;
+	let u=gsNew({...gsGeo(t),start:s,stop:s+len,n:t.n?t.n+' copy':''});
+	gsDo(()=>{gs.draft.push(u)});gs.sel=u.k;gsRender();
+	gsToast(s===t.start?'Copy overlaps the original: there was no room after it':'Copy placed right after the original');
+}
+function gsDel(keys){
+	keys=[].concat(keys);
+	if(gs.draft.length-keys.length<1)return gsToast('Keep at least one segment',true);
+	gsDo(()=>{gs.draft=gs.draft.filter(t=>!keys.includes(t.k))});
+	for(let k of keys)gs.pick.delete(k);
+}
+function gsFix(a){
+	let [c,v]=a.split(':'),N=gsN();
+	if(c==='trim')gsDo(()=>{let t=gsItem(v);t.stop=N;if(t.start>=N)t.start=N-1});
+	if(c==='del')gsDel(v);
+	if(c==='fill')gsDo(()=>{for(let [x,y] of gsGaps())gs.draft.push(gsNew({start:x,stop:y}))});
+	if(c==='fixov'){
+		let [p,q]=v.split(',').map(gsItem),[a2,b2]=p.start<=q.start?[p,q]:[q,p];
+		if(b2.stop<=a2.stop)return gsToast(`${gsName(b2)} lies inside ${gsName(a2)}. Edit one of them instead.`);
+		gsDo(()=>{b2.start=a2.stop});
+	}
+}
+function gsSetDir(keys,i,alt){
+	gsDo(()=>{
+		let a=gs.draft.filter(t=>keys.includes(t.k));
+		a.forEach((t,j)=>{let d=GS_DIR[alt?(j%2):i];t.rev=!!d[2];t.mi=!!d[3]});
+	});
+}
+
+// ---------- device requests ----------
+function gsApply(){
+	if(gsIssues().some(x=>x[0]==='err'))return gsToast('Fix the red warnings before applying',true);
+	let used=new Set(gs.draft.filter(t=>t.id!=null).map(t=>t.id)),seg=[],nid=0;
+	let main=gs.live.find(g=>g.id===gs.main)||gs.live[0]||{};
+	for(let g of gs.live)if(!used.has(g.id))seg.push({id:g.id,stop:0});
+	for(let t of gs.draft){
+		let o={id:t.id,start:t.start,stop:Math.min(t.stop,gsN()),n:t.n,rev:t.rev,mi:t.mi,grp:t.grp,spc:t.spc,of:t.of};
+		if(t.id==null){
+			while(used.has(nid))nid++;
+			used.add(o.id=nid);
+			for(let k of ['fx','pal','sx','ix','c1','c2','c3'])if(main[k]!=null)o[k]=main[k];
+			if(main.col)o.col=main.col;
+			o.on=true;o.bri=255;o.sel=false;
+		}
+		seg.push(o);
+	}
+	gs.applied=true;
+	requestJson({seg});
+	gsToast('Segments applied');
+}
+function gsDiscard(){gs.hist.push(gsClone(gs.draft));gs.fut=[];gs.draft=gsLiveL();gsRender();gsEditFill()}
+function gsSegReq(keys,o){
+	let seg=gs.draft.filter(t=>keys.includes(t.k)&&t.id!=null).map(t=>({id:t.id,...(typeof o==='function'?o(t):o)}));
+	if(seg.length)requestJson({seg});
+	else gsToast('Apply your changes first',true);
+}
+function gsSelect(keys){ // make the chosen segments the target of the Colors and Effects tabs
+	let ids=gs.draft.filter(t=>keys.includes(t.k)&&t.id!=null).map(t=>t.id);
+	if(!ids.length){gsToast('Apply your changes first',true);return false}
+	requestJson({mainseg:ids[0],seg:gs.live.map(g=>({id:g.id,sel:ids.includes(g.id)}))});
+	return true;
+}
+function gsCopy(k){
+	let g=gsLiveSeg(gsItem(k));
+	if(!g)return gsToast('Apply your changes first',true);
+	gs.clip={};for(let x of GS_LOOK)if(g[x]!=null)gs.clip[x]=g[x];
+	gsToast(`Copied settings from ${gsName(gsItem(k))}`);
+}
+function gsPaste(keys){
+	if(!gs.clip)return gsToast('Copy settings from a segment first',true);
+	gsSegReq(keys,{...gs.clip,on:true});
+}
+
+// Temporary overlay: ~gd0 dims the whole strip (multiply), ~gd1 lights the range on top.
+async function gsPost(o){
+	let r=await fetch(getURL('/json/state'),{method:'post',headers:{'Content-Type':'application/json'},body:JSON.stringify(o)});
+	if(!r.ok)throw new Error('HTTP '+r.status);
+	return r.json();
+}
+function gsHi(a,b,ends){
+	let len=b-a,o={start:a,stop:b,n:'~gd1',grp:1,spc:0,of:0,rev:false,mi:false,on:true,bri:255,sel:false,fx:0,bm:0,frz:false,col:[[200,200,200],[0,0,0],[0,0,0]]};
+	if(ends)o.i=len>2?[0,'00FF00',1,len-1,'C8C8C8',len-1,'FF0000']:len>1?[0,'00FF00',1,'FF0000']:[0,'00FF00'];
+	return o;
+}
+async function gsProbe(k,a,b,ends,ms){
+	b=Math.min(b,gsN());if(b<=a)return;
+	if(gsP&&gsP.busy){gsP.next=[k,a,b,ends,ms];return}
+	let first=!gsP;
+	if(first){
+		let base=gs.raw+1;
+		if(maxSeg&&base>=maxSeg)return gsToast('Segment limit reached: delete a segment to use Identify',true);
+		gsP={k,busy:true,wasOff:!isOn,dim:!maxSeg||base+1<maxSeg};
+	}
+	clearTimeout(gsP.t);
+	gsP.k=k;gsP.busy=true;
+	try{
+		if(first){
+			let seg=[];
+			if(gsP.dim)seg.push({id:gs.raw+1,n:'~gd0',start:0,stop:gsN(),grp:1,spc:0,of:0,rev:false,mi:false,on:true,bri:255,sel:false,fx:0,bm:6,frz:false,col:[[40,40,40],[0,0,0],[0,0,0]]});
+			seg.push({id:gs.raw+1+seg.length,...gsHi(a,b,ends)});
+			let s=await gsPost({tt:0,on:true,seg,v:true});
+			gsP.ids=(s.seg||[]).filter(gsTmp).map(g=>g.id);
+			gsP.hi=(s.seg||[]).find(g=>g.n==='~gd1')?.id;
+		} else if(gsP.hi!=null) await gsPost({tt:0,seg:[{id:gsP.hi,...gsHi(a,b,ends)}]});
+	}catch(e){gsToast('Could not reach the controller',true)}
+	if(!gsP)return;
+	gsP.busy=false;
+	if(gsP.stop)return gsStop();
+	if(gsP.next){let n=gsP.next;gsP.next=null;return gsProbe(...n)}
+	gsP.t=setTimeout(gsStop,ms||6000);
+	if(!gs.hold)gsCards();
+}
+async function gsStop(){
+	if(!gsP)return;
+	if(gsP.busy){gsP.stop=true;return}
+	let p=gsP;clearTimeout(p.t);gsP=null;
+	try{
+		let o={tt:0,seg:(p.ids||[]).sort((a,b)=>b-a).map(id=>({id,stop:0}))};
+		if(p.wasOff)o.on=false;
+		await gsPost(o);
+	}catch(e){}
+	gsClean();
+	if(!gs.hold)gsCards();
+	let l=gId('gsLocBtn');if(l)l.textContent='Light up LED';
+}
+async function gsClean(){ // remove overlays left by an interrupted session
+	if(gsP)return;
+	try{
+		let s=await (await fetch(getURL('/json/state'))).json(),ids=(s.seg||[]).filter(gsTmp).map(g=>g.id).sort((a,b)=>b-a);
+		if(ids.length&&!gsP)await gsPost({tt:0,seg:ids.map(id=>({id,stop:0}))});
+	}catch(e){}
+}
+function gsIdent(k){
+	if(gsP&&gsP.k===k)return gsStop();
+	let t=gsItem(k);if(!t)return;
+	gsProbe(k,t.start,t.stop,true,6000);
+	gsToast(`${gsName(t)}: green is the first LED, red the last`);
+}
+
+// ---------- drag, keys and taps ----------
+function gsEdges(p){
+	let N=gsN(),e=[],lo=0,hi=N;
+	for(let t of gs.draft){
+		if(t.start===p){e.push([t,'start']);hi=Math.min(hi,t.stop-1)}
+		if(Math.min(t.stop,N)===p){e.push([t,'stop']);lo=Math.max(lo,t.start+1)}
+	}
+	return {e,lo,hi};
+}
+function gsDown(ev){
+	let h=ev.target.closest('.gsH');if(!h)return;
+	ev.preventDefault();
+	let p=+h.dataset.p,{e,lo,hi}=gsEdges(p);
+	if(lo>hi)return;
+	gs.drag={p,cur:p,e,lo,hi,snap:gsClone(gs.draft)};
+	gId('gsView').setPointerCapture(ev.pointerId);
+	gsTrack();
+}
+function gsMove(ev){
+	let g=gs.drag;if(!g)return;
+	let r=gId('gsTrack').getBoundingClientRect(),q=gsC(Math.round((ev.clientX-r.left)/r.width*gsN()),g.lo,g.hi);
+	if(q===g.cur)return;
+	g.cur=q;for(let [t,f] of g.e)t[f]=q;
+	gsTrack();
+}
+function gsUp(){
+	let g=gs.drag;if(!g)return;
+	gs.drag=null;
+	if(g.cur!==g.p){gs.hist.push(g.snap);gs.fut=[];gsSort()}
+	gsRender();
+}
+function gsKeys(ev){
+	let h=ev.target.closest('.gsH');
+	if(!h||!['ArrowLeft','ArrowRight'].includes(ev.key))return;
+	ev.preventDefault();
+	let p=+h.dataset.p,{e,lo,hi}=gsEdges(p),q=gsC(p+(ev.key==='ArrowLeft'?-1:1)*(ev.shiftKey?10:1),lo,hi);
+	if(q===p)return;
+	gsDo(()=>{for(let [t,f] of e)t[f]=q});
+	gId('gsTrack').querySelector(`.gsH[data-p="${q}"]`)?.focus();
+}
+function gsPick(k,scroll){
+	if(gs.bulk){gs.pick.has(k)?gs.pick.delete(k):gs.pick.add(k);gsRender();return}
+	gs.sel=k;gsRender();
+	let t=gsItem(k);
+	if(t&&t.id!=null&&(gs.live.filter(g=>g.sel).length!==1||!gsLiveSeg(t).sel))gsSelect([k]);
+	if(scroll)gId('gsCards').querySelector(`.gsC[data-k="${k}"]`)?.scrollIntoView({block:'nearest',behavior:'smooth'});
+}
+function gsZoom(f){
+	let v=gId('gsView'),c=(v.scrollLeft+v.clientWidth/2)/(v.scrollWidth||1);
+	gs.zoom=gsC(gs.zoom*f,1,Math.max(1,gsN()/16));
+	gsTrack();
+	v.scrollLeft=c*v.scrollWidth-v.clientWidth/2;
+}
+function gsBulkPick(a){
+	let all=gs.draft.map(t=>t.k),p=gs.pick;
+	if(a==='all')all.forEach(k=>p.add(k));
+	if(a==='none')p.clear();
+	if(a==='inv')all.forEach(k=>p.has(k)?p.delete(k):p.add(k));
+	if(['odd','even','third'].includes(a)){p.clear();all.forEach((k,i)=>{if(a==='third'?i%3==0:i%2==(a==='odd'?0:1))p.add(k)})}
+	if(a[0]==='g'){p.clear();gs.draft.forEach(t=>{let g=gsLiveSeg(t);if(g&&(g.set||0)==+a[1])p.add(t.k)})}
+	gsRender();
+}
+function gsClick(ev){
+	let el=ev.target.closest('[data-a]');if(!el||el.disabled)return;
+	let a=el.dataset.a,k=el.dataset.k,keys=[...gs.pick];
+	if(a==='bri'||a==='pk'&&ev.type!=='change')return;
+	if(el.tagName==='BUTTON'||a==='pk')ev.stopPropagation();
+	switch(a){
+		case 'pick':return gsPick(k,el.classList.contains('gsBlk'));
+		case 'pk':return gsPick(k);
+		case 'add':return gsAdd();
+		case 'split':return gsSplit();
+		case 'auto':return gsAuto();
+		case 'tpl':return gsTplOpen();
+		case 'bulk':
+			gs.bulk=!gs.bulk;
+			if(gs.bulk){gs.pick=new Set(gs.draft.filter(t=>gsLiveSeg(t)?.sel).map(t=>t.k))}
+			return gsRender();
+		case 'undo':return gsUndo(true);
+		case 'redo':return gsUndo(false);
+		case 'apply':return gsApply();
+		case 'discard':return gsDiscard();
+		case 'pwr':{let g=gsLiveSeg(gsItem(k));return gsSegReq([k],{on:!g.on})}
+		case 'ident':return gsIdent(k);
+		case 'edit':return gsEdit(k);
+		case 'more':return gsMoreMenu([k]);
+		case 'b:col':case 'b:fx':if(gsSelect(keys))openTab(a==='b:col'?0:1);return;
+		case 'b:dir':return gsMenu('Direction',[...GS_DIR.map((d,i)=>[d[1]+' '+d[0],()=>gsSetDir(keys,i)]),['→ ┃ ← Alternating',()=>gsSetDir(keys,0,true)]]);
+		case 'b:more':return gsMoreMenu(keys);
+	}
+	if(a.startsWith('s:'))return gsBulkPick(a.slice(2));
+	if(a.includes(':')||a==='fill')return gsFix(a);
+}
+function gsMoreMenu(keys){
+	let one=keys.length===1,t=gsItem(keys[0]);
+	gsMenu(one?gsName(t):`${keys.length} segments`,[
+		['Turn on',()=>gsSegReq(keys,{on:true})],
+		['Turn off',()=>gsSegReq(keys,{on:false})],
+		one&&['Duplicate',()=>gsDup(keys[0])],
+		one&&['Split in half',()=>gsSplit(keys[0])],
+		['Copy settings',()=>gsCopy(keys[0])],
+		['Paste settings',()=>gsPaste(keys)],
+		['Repeat as a pattern…',()=>{gs.pick=new Set(keys);gsAuto('repeat')}],
+		[one?'Delete':'Delete selected',()=>gsDel(keys),'danger']
+	].filter(Boolean));
+}
+
+// ---------- sheets ----------
+function gsSheet(id,title,done='Done'){
+	let s=gId(id);
+	if(s)return s;
+	s=d.createElement('dialog');s.id=id;s.className='sheet gsSheet';
+	s.innerHTML=`<div class="sheeth"><span>${title}</span><button class="btn btn-s" data-x>${done}</button></div><div class="gsBody"></div>`;
+	s.addEventListener('click',e=>{
+		if(e.target.closest('[data-x]'))return s.close();
+		let r=s.getBoundingClientRect();
+		if(e.target===s&&(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom))s.close();
+	});
+	d.body.append(s);
+	return s;
+}
+function gsMenu(title,items){
+	let s=gsSheet('gsAct','');
+	s.querySelector('.sheeth span').textContent=title;
+	let b=s.querySelector('.gsBody');
+	b.replaceChildren(...items.map(([l,fn,c])=>{let x=d.createElement('button');x.className='btn gsMi '+(c||'');x.textContent=l;x.onclick=()=>{s.close();fn()};return x}));
+	s.showModal();
+}
+
+// Edit drawer
+function gsEdit(k){
+	gs.edit=k;
+	let s=gsSheet('gsEdit','Edit Segment'),N=gsN();
+	s.querySelector('.gsBody').innerHTML=
+	`<label class="gsF">Name<input id="gsEn" type="text" maxlength="${lastinfo.arch=='esp8266'?32:64}" placeholder="e.g. Garage Left" autocomplete="off"></label>`+
+	`<div class="gsRow"><label class="gsF">Starting LED<input id="gsEs" type="number" inputmode="numeric" min="0" max="${N-1}"></label><label class="gsF">Number of LEDs<input id="gsEl" type="number" inputmode="numeric" min="1" max="${N}"></label></div>`+
+	`<p class="gsHint"><span id="gsElast"></span><button class="btn btn-s" data-e="ident">Identify</button></p>`+
+	`<div class="gsLbl">Direction</div><div class="gsDirs">${GS_DIR.map((x,i)=>`<button class="btn" data-e="dir${i}"><b>${x[0]}</b><small>${['● → → → ●','● ← ← ← ●','● ← ◆ → ●','● → ◆ ← ●'][i]}</small></button>`).join('')}</div>`+
+	`<div id="gsElive"><div class="gsLbl">Brightness <span id="gsEbv"></span></div><input id="gsEb" type="range" class="noslide gsR" min="1" max="255">`+
+	`<div class="gsLbl">Effect</div><button class="btn pick" data-e="fx"><span class="pickn" id="gsEfx"></span></button>`+
+	`<div class="gsLbl">Color</div><div class="gsCols">${GS_COL.map((c,i)=>`<button data-e="c${i}" style="background:rgb(${c})" aria-label="Color ${['red','green','blue','purple','yellow','white'][i]}"></button>`).join('')}<button data-e="cmore" aria-label="More colors">+</button></div></div>`+
+	`<p id="gsEnew" class="gsHint">Brightness, effect and color become available after Apply.</p>`+
+	`<details id="gsLoc"><summary>Find LEDs on the strip</summary><p class="gsHint">Move the slider until the lit LED reaches the spot, then set it as this segment's start or end.</p>`+
+	`<div class="gsLocN" id="gsLocN"></div><div class="gsSteps">${[-10,-1,1,10].map(v=>`<button class="btn btn-s" data-e="st${v}">${v>0?'+':'−'}${Math.abs(v)}</button>`).join('')}</div>`+
+	`<input id="gsLocR" type="range" class="noslide gsR" min="0" max="${N-1}" value="0" aria-label="LED to light up">`+
+	`<div class="gsRow"><button class="btn" data-e="lstart">Set as Start</button><button class="btn" data-e="lend">Set as End</button></div><button class="btn btn-s" id="gsLocBtn" data-e="lshow">Light up LED</button></details>`+
+	`<details id="gsAdv"><summary>Advanced settings</summary>`+
+	`<div class="gsRow"><label class="gsF">Grouping<input id="gsEg" type="number" min="1" max="255"></label><label class="gsF">Spacing<input id="gsEsp" type="number" min="0" max="255"></label><label class="gsF">Offset<input id="gsEo" type="number" min="0"></label></div>`+
+	`<div id="gsEadv"><label class="check gsTg">Freeze effect<input type="checkbox" id="gsEfz"><span class="checkmark"></span></label>`+
+	`<div class="gsLbl">Segment group</div><div class="gsSets">${'ABCD'.split('').map((x,i)=>`<button class="btn btn-s" data-e="set${i}">${x}</button>`).join('')}</div>`+
+	`<label class="gsF">Blend mode<select id="gsEbm">${['Top/Default','Bottom/None','Add','Subtract','Difference','Average','Multiply','Divide','Lighten','Darken','Screen','Overlay','Hard Light','Soft Light','Dodge','Burn','Stencil'].map((x,i)=>`<option value="${i}">${x}</option>`).join('')}</select></label>`+
+	`<label class="gsF">Sound simulation<select id="gsEsi">${['BeatSin','WeWillRockYou','10/13','14/3'].map((x,i)=>`<option value="${i}">${x}</option>`).join('')}</select></label></div>`+
+	`<p class="gsHint">Matrix (2D) options such as mapping and transpose appear in the classic editor on matrix setups.</p></details>`+
+	`<div class="gsRow gsEnd"><button class="btn" data-e="dup">Duplicate</button><button class="btn danger" data-e="del">Delete</button></div>`;
+	if(!s.dataset.w){
+		s.dataset.w=1;
+		s.addEventListener('click',gsEditClick);
+		s.addEventListener('change',gsEditChange);
+		s.addEventListener('input',gsEditInput);
+		s.addEventListener('close',()=>{gs.edit='';if(gsP&&gsP.k==='loc')gsStop()});
+	}
+	s.showModal();
+	gsEditFill(true);
+}
+function gsEditFill(force){
+	let s=gId('gsEdit');
+	if(!s||!s.open)return;
+	let t=gsItem(gs.edit);
+	if(!t){s.close();return}
+	let g=gsLiveSeg(t),N=gsN(),f=s.contains(d.activeElement)&&!force?d.activeElement:null,set=(id,v)=>{let e=gId(id);if(e&&e!==f)e.value=v};
+	set('gsEn',t.n);set('gsEs',t.start);set('gsEl',t.stop-t.start);set('gsEg',t.grp);set('gsEsp',t.spc);set('gsEo',t.of);
+	gId('gsElast').textContent=`Last LED: ${Math.min(t.stop,N)-1}`;
+	let di=gsDirI(t);
+	s.querySelectorAll('.gsDirs button').forEach((b,i)=>b.classList.toggle('gsAct',i===di));
+	gId('gsElive').hidden=!g;gId('gsEnew').hidden=!!g;gId('gsEadv').hidden=!g;
+	if(g){
+		set('gsEb',g.bri);gsFill(gId('gsEb'));gId('gsEbv').textContent=Math.round(g.bri/2.55)+'%';
+		gId('gsEfx').textContent=gsFx(g.fx);
+		gId('gsEfz').checked=!!g.frz;
+		set('gsEbm',g.bm||0);set('gsEsi',g.si||0);
+		s.querySelectorAll('.gsSets button').forEach((b,i)=>b.classList.toggle('gsAct',i===(g.set||0)));
+		let c=(g.col&&g.col[0])||[];
+		s.querySelectorAll('.gsCols button').forEach((b,i)=>b.classList.toggle('gsAct',!!GS_COL[i]&&GS_COL[i].every((v,j)=>v===c[j])));
+	}
+	if(force)gsLocSet(t.start,false);
+}
+function gsLocSet(p,show=true){
+	let N=gsN();p=gsC(p,0,N-1);
+	gId('gsLocR').value=p;gsFill(gId('gsLocR'));
+	gId('gsLocN').textContent=`LED ${p} of ${N}`;
+	if(show){gsProbe('loc',p,p+1,false,90000);gId('gsLocBtn').textContent='Lit up on the strip';}
+}
+function gsEditClick(ev){
+	let b=ev.target.closest('[data-e]');if(!b)return;
+	let e=b.dataset.e,k=gs.edit,t=gsItem(k),N=gsN(),p=+gId('gsLocR').value;
+	if(!t)return;
+	if(e.startsWith('dir'))return gsSetDir([k],+e[3]);
+	if(e.startsWith('st'))return gsLocSet(p+ +e.slice(2));
+	if(e.startsWith('set'))return gsSegReq([k],{set:+e[3]});
+	if(e==='cmore'||e==='fx'){if(gsSelect([k])){gId('gsEdit').close();openTab(e==='fx'?1:0)}return}
+	if(e[0]==='c')return gsSegReq([k],{col:[GS_COL[+e[1]]],on:true});
+	switch(e){
+		case 'ident':return gsIdent(k);
+		case 'lshow':return gsLocSet(p);
+		case 'lstart':
+			if(p>=t.stop)gsDo(()=>{t.start=p;t.stop=p+1});else gsDo(()=>{t.start=p});
+			return gsToast(`Starts at LED ${p}`);
+		case 'lend':
+			if(p<t.start)return gsToast('That LED is before the start. Set it as Start instead.',true);
+			gsDo(()=>{t.stop=p+1});
+			return gsToast(`Ends at LED ${p}`);
+		case 'dup':gId('gsEdit').close();return gsDup(k);
+		case 'del':gId('gsEdit').close();return gsDel(k);
+	}
+}
+function gsEditInput(ev){
+	let id=ev.target.id,t=gsItem(gs.edit);if(!t)return;
+	if(id==='gsEb')gId('gsEbv').textContent=Math.round(ev.target.value/2.55)+'%';
+	if(id==='gsEs'||id==='gsEl')gId('gsElast').textContent=`Last LED: ${gsNum(gId('gsEs').value)+Math.max(1,gsNum(gId('gsEl').value))-1}`;
+	if(id==='gsLocR')gsLocSet(+ev.target.value);
+}
+function gsEditChange(ev){
+	let id=ev.target.id,t=gsItem(gs.edit),N=gsN(),v=ev.target.value;if(!t)return;
+	switch(id){
+		case 'gsEn':return gsDo(()=>{t.n=v.trim()});
+		case 'gsEs':{let s=gsC(gsNum(v),0,N-1),l=t.stop-t.start;return gsDo(()=>{t.start=s;t.stop=Math.min(N,s+l)})}
+		case 'gsEl':return gsDo(()=>{t.stop=Math.min(N,t.start+gsC(gsNum(v),1,N))});
+		case 'gsEg':return gsDo(()=>{t.grp=gsC(gsNum(v),1,255)});
+		case 'gsEsp':return gsDo(()=>{t.spc=gsC(gsNum(v),0,255)});
+		case 'gsEo':return gsDo(()=>{t.of=gsC(gsNum(v),0,Math.max(0,t.stop-t.start-1))});
+		case 'gsEb':return gsSegReq([gs.edit],{bri:+v});
+		case 'gsEfz':return gsSegReq([gs.edit],{frz:ev.target.checked});
+		case 'gsEbm':return gsSegReq([gs.edit],{bm:+v});
+		case 'gsEsi':return gsSegReq([gs.edit],{si:+v});
+	}
+}
+
+// Auto setup. Every mode returns rows {n,len,rev,mi} laid out from the starting LED.
+const GS_MODES=[['equal','Equal sections'],['fixed','Fixed LED count'],['custom','Custom lengths'],['output','By output'],['measure','By measurement'],['center','Center-out'],['repeat','Repeat pattern']];
+// [name, purpose, parameter label, default, rows(L LEDs, parameter)]
+const GS_TPL=[
+	['Whole strip','One segment for every LED',0,0,L=>[{n:'All',len:L}]],
+	['Roofline','Walls, eaves and peaks that light outward from each peak','Peaks',1,(L,k)=>{
+		k=gsC(k,1,8);let r=[['Left wall',1],['Left eave',3]];
+		for(let j=1;j<=k;j++){let s=k>1?' '+j:'';r.push([`Peak${s} left`,2,1],[`Peak${s} right`,2]);if(j<k)r.push([`Valley ${j}`,2])}
+		r.push(['Right eave',3],['Right wall',1]);return gsWeigh(L,r)}],
+	['Chromance','Repeating geometric edges','LEDs per edge',14,(L,p)=>Array.from({length:Math.floor(L/Math.max(1,p))},(_,i)=>({n:'Edge '+gsPad(i+1,L/p),len:Math.max(1,p)}))],
+	['Hockey sticks','Blade, shaft and handle','Sticks',1,(L,k)=>{k=gsC(k,1,16);let r=[];for(let j=1;j<=k;j++){let s=k>1?`Stick ${j} `:'';r.push([s+'blade',5],[s+'shaft',13],[s+'handle',2])}return gsWeigh(L,r)}],
+	['Lightbox','One segment per letter','Letters','GLOW',(L,w)=>{let c=[...String(w).replace(/\s/g,'')];return c.length?gsSplitL(L,c.length).map((n,i)=>({n:c[i],len:n})):[]}],
+	['Center hub','Branches running outward from a center','Branches',6,(L,k)=>gsSplitL(L,gsC(k,1,64)).map((n,i)=>({n:'Branch '+(i+1),len:n}))],
+	['Matrix','Rows of a zig-zag (serpentine) panel','Rows',8,(L,k)=>gsSplitL(L,gsC(k,1,64)).map((n,i)=>({n:'Row '+gsPad(i+1,k),len:n,rev:i%2==1}))]
+];
+function gsSplitL(L,k){k=Math.max(1,k);let b=Math.floor(L/k),r=L-b*k;return Array.from({length:k},(_,i)=>b+(i<r?1:0)).filter(x=>x>0)}
+function gsWeigh(L,r){ // largest remainder split by weight
+	let W=r.reduce((s,x)=>s+x[1],0),a=r.map(x=>L*x[1]/W),f=a.map(Math.floor),rest=L-f.reduce((s,x)=>s+x,0);
+	a.map((x,i)=>[x-f[i],i]).sort((x,y)=>y[0]-x[0]).slice(0,rest).forEach(([,i])=>f[i]++);
+	return r.map((x,i)=>({n:x[0],len:f[i],rev:!!x[2]})).filter(x=>x.len>0);
+}
+function gsRows(){
+	let a=gsA,N=gsN(),lo=gsC(gsNum(a.start),0,N-1),hi=Math.min(N,lo+Math.max(1,gsNum(a.total)||N)),span=hi-lo,gap=a.gap?gsC(gsNum(a.gapN),0,N):0,rows=[],note='';
+	let fixed=p=>{p=Math.max(1,p);let k=Math.floor((span+gap)/(p+gap));return Array(k).fill(0).map(()=>({len:p}))};
+	let eq=k=>{k=gsC(k,1,span);return gsSplitL(span-gap*(k-1),k).map(len=>({len}))};
+	switch(a.mode){
+		case 'equal':rows=eq(gsNum(a.count));break;
+		case 'fixed':rows=fixed(gsNum(a.per));break;
+		case 'measure':{
+			let m=parseFloat(a.len)*({in:.0254,ft:.3048,cm:.01,m:1}[a.unit]),p=Math.round(m*parseFloat(a.dens));
+			note=p>0?`${p} LEDs per section`:'';rows=p>0?fixed(p):[];break}
+		case 'custom':rows=String(a.list).split(/[\s,;]+/).map(gsNum).filter(x=>x>0).map(len=>({len}));break;
+		case 'center':{
+			let k=gsC(gsNum(a.count),1,Math.floor(span/2));
+			for(let [i,L] of gsSplitL(span-gap*(k-1),k).entries()){let s=k>1?' '+(i+1):'',h=L>>1;rows.push({n:'Left'+s,len:h,rev:true},{n:'Right'+s,len:L-h,gap:i<k-1})}
+			break}
+		case 'tpl':{let T=GS_TPL[a.tpl];rows=T[4](span,T[2]=='Letters'?a.tp:gsNum(a.tp));break}
+		case 'output':
+			if(!gsIns)return {rows:[],note:'Reading outputs…',rem:0,lo:0,hi:N};
+			return gsLay(gsIns.map((o,i)=>({n:`Output ${i+1}${o.pin&&o.pin.length?' · GPIO '+o.pin[0]:''}`,start:o.start,stop:o.start+o.len})),0,N,'');
+		case 'repeat':{
+			let P=gsSort(gs.draft.filter(t=>gs.pick.has(t.k)));
+			if(!P.length)P=gs.draft.filter(t=>t.k===gs.sel);
+			if(!P.length)return {rows:[],note:'Select the segments to repeat first',rem:0,lo:0,hi:N,keep:gs.draft};
+			let s=Math.min(...P.map(t=>t.start)),e=Math.max(...P.map(t=>t.stop)),L=e-s,max=Math.floor((N-e)/L),c=gsNum(a.times)>0?Math.min(gsNum(a.times),max):max,out=[];
+			for(let j=1;j<=c;j++)for(let t of P)out.push({...gsGeo(t),n:a.name?`${t.n||'Segment'} (${j+1})`:'',start:t.start+j*L,stop:t.stop+j*L});
+			let keep=gs.draft.filter(t=>t.stop<=e||t.start>=e+c*L),rep=gs.draft.length-keep.length;
+			return {rows:out,keep,rem:N-(e+c*L),lo:e,hi:N,note:`${P.length} segment${P.length>1?'s':''} (LED ${s}–${e-1}) repeated ${c} time${c==1?'':'s'}`+(rep?`, replacing ${rep} segment${rep>1?'s':''} after them`:'')};
+		}
+	}
+	let p=lo,out=[],k=rows.length;
+	rows.forEach((r,i)=>{
+		if(p>=hi)return;
+		let rev=!!r.rev!==(a.alt&&i%2==1),n=a.name?(r.n||`${a.prefix||'Segment'} ${gsPad(i+1,k)}`):'';
+		out.push({n,start:p,stop:Math.min(hi,p+r.len),rev,mi:a.mi||!!r.mi});
+		p+=r.len+(r.gap===false?0:gap);
+	});
+	if(rows.length>out.length||rows.reduce((s,r)=>s+r.len,0)+gap*(rows.length-1)>span)note=(note?note+'. ':'')+'Not everything fits: the last section was shortened or dropped';
+	return gsLay(out,lo,hi,note);
+}
+function gsLay(rows,lo,hi,note){
+	let used=rows.reduce((s,r)=>s+r.stop-r.start,0),keep=gs.draft.filter(t=>t.stop<=lo||t.start>=hi);
+	if(gsA.mode==='output')keep=[];
+	return {rows,lo,hi,rem:hi-lo-used,note,keep};
+}
+function gsAuto(mode){
+	if(mode)gsA.mode=mode;
+	if(!gsA.total||gsA.total>gsN())gsA.total=gsN();
+	if(gsA.mode==='output'&&!gsIns)gsLoadIns();
+	let s=gsSheet('gsAuto','Auto Setup','Close'),b=s.querySelector('.gsBody'),a=gsA,T=GS_TPL[a.tpl];
+	let num=(k,l,x='')=>`<label class="gsF">${l}<input type="number" inputmode="numeric" data-g="${k}" value="${esc(a[k])}" ${x}></label>`;
+	let ck=(k,l)=>`<label class="check gsTg">${l}<input type="checkbox" data-g="${k}" ${a[k]?'checked':''}><span class="checkmark"></span></label>`;
+	let f='';
+	if(a.mode==='equal'||a.mode==='center')f=num('count',a.mode==='center'?'Number of sections (each splits in two)':'Number of sections','min="1"');
+	if(a.mode==='fixed')f=num('per','LEDs per section','min="1"');
+	if(a.mode==='custom')f=`<label class="gsF">Lengths, in order<input type="text" data-g="list" value="${esc(a.list)}" placeholder="45, 60, 30, 45"></label>`;
+	if(a.mode==='measure')f=`<div class="gsRow">${num('len','Section length','step="any" min="0"')}<label class="gsF">Unit<select data-g="unit">${['in','ft','cm','m'].map(u=>`<option ${u===a.unit?'selected':''}>${u}</option>`).join('')}</select></label></div>`+num('dens','LEDs per meter','min="1"');
+	if(a.mode==='repeat')f=num('times','Repeat count (0 = until the end)','min="0"');
+	if(a.mode==='tpl'&&T[2])f=T[2]==='Letters'?`<label class="gsF">Letters<input type="text" data-g="tp" value="${esc(a.tp)}"></label>`:num('tp',T[2],'min="1"');
+	b.innerHTML=
+	(a.mode==='tpl'?`<p class="gsHint"><b>Template: ${T[0]}</b> · ${T[1]}. <button class="btn btn-s" data-m="equal">Other modes</button></p>`:
+	`<div class="gsModes">${GS_MODES.map(([m,l])=>`<button class="btn btn-s${m===a.mode?' gsAct':''}" data-m="${m}">${l}</button>`).join('')}</div>`)+
+	(['output','repeat'].includes(a.mode)?'':`<div class="gsRow">${num('start','Starting LED',`min="0" max="${gsN()-1}"`)}${num('total','LEDs to use',`min="1" max="${gsN()}"`)}</div>`)+f+
+	(a.mode==='output'?'<p class="gsHint">One segment for each LED output configured on the controller.</p>':'')+
+	(a.mode==='repeat'?'<p class="gsHint">Copies the selected segments, keeping their spacing, after the last one.</p>':'')+
+	`<div class="gsOpts">${ck('name','Automatically name segments')}${a.name&&!['tpl','output','center','repeat'].includes(a.mode)?`<label class="gsF">Name prefix<input type="text" data-g="prefix" value="${esc(a.prefix)}"></label>`:''}`+
+	(['output','repeat'].includes(a.mode)?'':ck('alt','Alternate direction')+ck('mi','Mirror each segment')+ck('gap','Leave gaps between sections')+(a.gap?num('gapN','Gap size (LEDs)','min="0"'):''))+`</div>`+
+	`<div id="gsAsum"></div><button class="btn gsPri gsGo" data-go>Generate Segments</button>`;
+	if(!s.dataset.w){
+		s.dataset.w=1;
+		s.addEventListener('input',e=>{let k=e.target.dataset.g;if(!k)return;gsA[k]=e.target.type==='checkbox'?e.target.checked:e.target.value;gsAsum()});
+		s.addEventListener('change',e=>{if(['name','gap'].includes(e.target.dataset.g))gsAuto()});
+		s.addEventListener('click',e=>{
+			let m=e.target.closest('[data-m]');if(m)return gsAuto(m.dataset.m);
+			if(e.target.closest('[data-go]'))gsGen();
+		});
+	}
+	gsAsum();
+	if(!s.open)s.showModal();
+}
+function gsAsum(){
+	let r=gsRows(),N=gsN(),n=r.rows.length,tot=n+(r.keep||[]).length,el=gId('gsAsum');if(!el)return;
+	let bar=[...(r.keep||[]).map(t=>[t,'#5558']),...r.rows.map((t,i)=>[t,GS_HUE[i%GS_HUE.length]])].map(([t,c])=>`<i style="left:${t.start/N*100}%;width:${(Math.min(t.stop,N)-t.start)/N*100}%;background:${c}"></i>`).join('');
+	let kept=gsA.mode!=='repeat'&&r.keep&&r.keep.length?`<br>${r.keep.length} existing segment${r.keep.length>1?'s':''} outside LED ${r.lo}–${r.hi-1} will be kept.`:'';
+	el.innerHTML=`<div class="gsMini">${bar}</div><p class="gsSum"><b>${n} segment${n==1?'':'s'} will be created</b><br>${r.rem} LED${r.rem==1?'':'s'} remaining${kept}${r.note?'<br>'+esc(r.note):''}</p>`+
+	(maxSeg&&tot>maxSeg?`<p class="gsW err"><i></i><span>${tot} segments in total: this controller allows ${maxSeg}.</span></p>`:'');
+	let go=gId('gsAuto').querySelector('[data-go]');go.disabled=!n||(maxSeg&&tot>maxSeg);
+}
+function gsGen(){
+	let r=gsRows();if(!r.rows.length)return;
+	let rep=gs.draft.filter(t=>!r.keep.includes(t)),rows=r.rows.map(x=>gsNew(x));
+	gsTake(rep,rows);
+	gsDo(()=>{gs.draft=[...r.keep,...rows]});
+	gs.bulk=false;gs.sel=rows[0].k;
+	gId('gsAuto').close();gsRender();
+	gsToast(`${rows.length} segments ready: review them, then tap Apply`);
+}
+async function gsLoadIns(){
+	try{let c=await (await fetch(getURL('/json/cfg'))).json();gsIns=(c.hw&&c.hw.led&&c.hw.led.ins||[]).filter(o=>o.len>0)}
+	catch(e){gsIns=[];gsToast('Could not read the LED outputs',true)}
+	if(gId('gsAuto')?.open)gsAsum();
+}
+
+// Templates and saved layouts
+function gsSaved(){try{return JSON.parse(localStorage.getItem('gdLayouts')||'[]')}catch(e){return []}}
+function gsTplOpen(){
+	let s=gsSheet('gsTpl','Layouts'),b=s.querySelector('.gsBody'),L=gsSaved();
+	b.innerHTML=`<div class="gsLbl">Templates</div><div class="gsTpls">${GS_TPL.map((t,i)=>`<button class="btn" data-t="${i}"><b>${t[0]}</b><small>${t[1]}</small></button>`).join('')}</div>`+
+	`<div class="gsLbl">My layouts</div>${L.length?L.map((x,i)=>`<div class="gsSv"><span><b>${esc(x.name)}</b><small>${x.seg.length} segments · ${x.leds} LEDs</small></span><button class="btn btn-s" data-l="${i}">Load</button><button class="btn btn-s" data-r="${i}" aria-label="Delete ${esc(x.name)}">✕</button></div>`).join(''):'<p class="gsHint">Save the current layout to reuse it later or move it to another GlowDeck.</p>'}`+
+	`<div class="gsRow"><input id="gsSvN" type="text" placeholder="Layout name" maxlength="32"><button class="btn btn-s" data-sv>Save current</button></div>`+
+	`<div class="gsRow"><button class="btn btn-s" data-ex>Export file</button><label class="btn btn-s">Import file<input type="file" accept=".json,application/json" hidden data-im></label></div>`;
+	if(!s.dataset.w){
+		s.dataset.w=1;
+		s.addEventListener('click',e=>{
+			let x=e.target.closest('[data-t],[data-l],[data-r],[data-sv],[data-ex]');if(!x)return;
+			let L=gsSaved();
+			if(x.dataset.t!=null){let i=+x.dataset.t;Object.assign(gsA,{tpl:i,tp:GS_TPL[i][3],start:0,total:gsN(),alt:false,mi:false,gap:false,name:true});s.close();return gsAuto('tpl')}
+			if(x.dataset.l!=null){s.close();return gsLoad(L[+x.dataset.l])}
+			if(x.dataset.r!=null){L.splice(+x.dataset.r,1);localStorage.setItem('gdLayouts',JSON.stringify(L));return gsTplOpen()}
+			if(x.dataset.sv!=null){
+				let n=gId('gsSvN').value.trim()||`Layout ${L.length+1}`;
+				L.unshift(gsExport(n));
+				try{localStorage.setItem('gdLayouts',JSON.stringify(L.slice(0,20)))}catch(e){return gsToast('Storage unavailable',true)}
+				gsToast('Layout saved in this browser');return gsTplOpen();
+			}
+			if(x.dataset.ex!=null){
+				let a=d.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(gsExport(lastinfo.name||'GlowDeck'),null,1)],{type:'application/json'}));
+				a.download=(lastinfo.name||'glowdeck').replace(/[^\w-]+/g,'_')+'-segments.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000);
+			}
+		});
+		s.addEventListener('change',async e=>{
+			if(!e.target.dataset.hasOwnProperty('im'))return;
+			let f=e.target.files[0];e.target.value='';if(!f)return;
+			try{let j=JSON.parse(await f.text());if(!Array.isArray(j.seg))throw 0;s.close();gsLoad(j)}catch(x){gsToast('Not a GlowDeck layout file',true)}
+		});
+	}
+	if(!s.open)s.showModal();
+}
+function gsExport(name){return {gdLayout:1,name,leds:gsN(),seg:gs.draft.map(gsGeo)}}
+function gsLoad(j){
+	let N=gsN(),rows=j.seg.filter(x=>x.start<N&&x.stop>x.start).map(x=>gsNew({...gsGeo(x),stop:Math.min(N,x.stop)}));
+	if(!rows.length)return gsToast('This layout has no LEDs within this controller',true);
+	gsTake(gs.draft,rows);
+	gsDo(()=>{gs.draft=rows});
+	gsToast(j.leds!==N?`Layout was made for ${j.leds} LEDs: check it, then Apply`:'Layout loaded: tap Apply to use it');
+}
+
+function gsFill(t){t.style.setProperty('--p',(t.value-t.min)/((t.max-t.min)||1)*100+'%')}
+function gsInit(){
+	d.addEventListener('input',e=>{let t=e.target;if(t.classList&&t.classList.contains('gsR'))gsFill(t)});
+	let r=gId('gsb');if(!r||r.dataset.w)return;
+	r.dataset.w=1;
+	r.addEventListener('click',gsClick);
+	r.addEventListener('change',e=>{
+		let el=e.target;
+		if(el.dataset.a==='pk')return gsClick(e);
+		if(el.dataset.a==='bri'){gs.hold=0;gsSegReq([el.dataset.k],{bri:+el.value})}
+	});
+	r.addEventListener('pointerdown',e=>{if(e.target.dataset.a==='bri')gs.hold=1});
+	r.addEventListener('pointerup',()=>{if(gs.hold){gs.hold=0;setTimeout(gsRender,400)}});
+	let v=gId('gsView');
+	v.addEventListener('pointerdown',gsDown);
+	v.addEventListener('pointermove',gsMove);
+	v.addEventListener('pointerup',gsUp);
+	v.addEventListener('pointercancel',gsUp);
+	v.addEventListener('keydown',gsKeys);
+	for(let t of ['touchstart','mousedown'])v.addEventListener(t,e=>e.stopPropagation()); // no tab swipe while dragging
+	gId('gsZi').onclick=()=>gsZoom(2);
+	gId('gsZo').onclick=()=>gsZoom(.5);
+	window.addEventListener('resize',()=>{if(!gs.drag)gsTrack()});
+	window.addEventListener('pagehide',()=>{if(gsP&&gsP.ids)fetch(getURL('/json/state'),{method:'post',keepalive:true,headers:{'Content-Type':'application/json'},body:JSON.stringify({tt:0,seg:gsP.ids.map(id=>({id,stop:0}))})})});
+}
+// AI: end
