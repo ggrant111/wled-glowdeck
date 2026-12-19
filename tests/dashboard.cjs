@@ -2,12 +2,12 @@ const {chromium}=require('playwright');
 const fs=require('fs'),assert=require('assert/strict');
 const path=require('node:path');
 const html=fs.readFileSync(path.join(__dirname,'../web/sports.htm'),'utf8');
-const info={name:'Hockey room',glowdeck:{version:'2.8.0',team:'UTA',league:'nhl',teamId:0,share:false,delay:20,limit:100,presets:Array(12).fill(0),armed:false,testing:false,active:'',held:'',pending:0,feed:'No game',error:'',age:-1,state:'',away:'',home:'',as:-1,hs:-1,period:0,clock:'',inter:false,strength:'',log:[]}};
+const info={name:'Hockey room',glowdeck:{version:'2.9.0',team:'UTA',league:'nhl',teamId:0,share:false,ntfy:'',alerts:3086,alertError:'',alertAge:-1,delay:20,limit:100,presets:Array(12).fill(0),armed:false,testing:false,active:'',held:'',pending:0,feed:'No game',error:'',age:-1,state:'',away:'',home:'',as:-1,hs:-1,period:0,clock:'',inter:false,strength:'',log:[]}};
 const g=info.glowdeck;
 info.ip='192.168.1.50';
 info.leds={count:120};
 Object.assign(g,{mask:'255.255.255.0',gw:'192.168.1.1',nodes:[],receiversActive:0,colors:true,temporary:false,identifying:''});
-const config=()=>Object.fromEntries(['team','league','teamId','delay','limit','presets','nodes','colors','share'].map(k=>[k,g[k]]));
+const config=()=>Object.fromEntries(['team','league','teamId','delay','limit','presets','nodes','colors','share','ntfy','alerts'].map(k=>[k,g[k]]));
 let stored=config();
 const porch={ip:'192.168.1.23',name:'Porch',mac:'aabbccdd0023',leds:287};
 const matrix={ip:'192.168.1.26',name:'Chromance',mac:'aabbccdd0180',leds:560};
@@ -65,6 +65,7 @@ await p.route('**/*',async r=>{
    const cmd=req.postDataJSON().glowdeck;
    writes.push(cmd);
    const {cmd:kind,event,...cfg}=cmd;
+   if(kind==='alert'){g.alertAge=0;return r.fulfill({json:{success:true}})}
    if(kind==='identify'){
      Object.assign(g,{testing:true,identifying:cfg.nodes[0].ip,receiversActive:1});
      return r.fulfill({json:{success:true}});
@@ -385,6 +386,31 @@ await p.locator('#save').click();
 await p.locator('#save:enabled').waitFor();
 assert.deepEqual(stored.nodes,[moved,manual]);
 
+// Phone alerts: a random topic, event choices, a test message and Save.
+await p.locator('#phone summary').click();
+assert.equal(await p.locator('#testalert').isDisabled(),true);
+await p.locator('#newtopic').click();
+const topic=await p.locator('#ntfy').inputValue();
+assert.match(topic,/^https:\/\/ntfy\.sh\/glowdeck-[a-z2-9]{16}$/);
+assert.match(await p.locator('#topic').textContent(),/subscribe to glowdeck-/);
+assert.equal(await p.locator('#a_goal').isChecked(),true);
+await p.locator('#a_against').uncheck();
+await p.locator('#testalert').click();
+await p.waitForFunction(()=>/delivered/.test(document.getElementById('alertstate').textContent));
+assert.deepEqual(writes.at(-1),{cmd:'alert',ntfy:topic});
+await p.locator('#ntfy').fill('http://ntfy.sh/x');
+const beforeBad=writes.length;
+await p.locator('#save').click();
+assert.equal(writes.length,beforeBad);
+await p.locator('#ntfy').fill(topic);
+await p.locator('#save').click();
+await p.locator('#save:enabled').waitFor();
+assert.equal(writes.at(-1).ntfy,topic);
+assert.equal(writes.at(-1).alerts,3086&~8);
+assert.equal(stored.alerts,3078);
+await p.locator('#phone').scrollIntoViewIfNeeded();
+await shot('alerts');
+
 // ESPN leagues: the picker waits for a team, then sends its id and colors.
 await p.locator('#league').selectOption('nba');
 assert.equal(await p.locator('#team').inputValue(),'');
@@ -412,6 +438,7 @@ await refreshUI();
 assert.equal(await p.locator('#period').textContent(),'Halftime');
 assert.equal(await p.locator('#strength').textContent(),'');
 assert.equal(await p.locator('#event option[value="shootout"]').textContent(),'Field goal');
+assert.equal(await p.locator('#a_goal').evaluate(e=>e.parentNode.textContent),'Touchdown');
 await p.locator('#league').selectOption('nhl');
 await waitValue('#team','UTA');
 assert.equal(writes.at(-1).league,'nhl');

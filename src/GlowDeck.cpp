@@ -4,6 +4,7 @@
 #include "Feed.h"
 #include "Lights.h"
 #include "Native.h"
+#include "Alerts.h"
 #ifndef GD_FILESYSTEM_UI
 #include "Web.h"
 #endif
@@ -21,6 +22,10 @@ struct Settings {
   uint8_t colors=1, league=0; // league was a reserved zero byte before 2.6
   uint32_t espnTeam=0;     // ESPN team id for leagues other than the NHL
   uint32_t tint[2]={};     // ESPN team colors from the dashboard, 0 if unknown
+  // 2.9: ntfy topic URL for phone alerts (empty = off) and one bit per Effect.
+  char ntfy[Alerts::urlSize]={};
+  uint16_t alerts=defaultAlerts, spare=0;
+  static constexpr uint16_t defaultAlerts=1<<Start|1<<Goal|1<<Against|1<<Win|1<<Loss;
   static bool validTeam(const char* team) {
     static const char teams[]="ANABOSBUFCARCBJCGYCHICOLDALEDMDETFLALAKMINMTLNJDNSHNYINYROTTPHIPITSEASJSSTLTBLTORUTAVANVGKWPGWSH";
     if(!team || strlen(team)!=3)return false;
@@ -30,6 +35,7 @@ struct Settings {
   bool valid() const {
     if(!limit || delay>180 || team[3] || league>=leagueCount)return false;
     if(league && (!espnTeam || espnTeam>9999999))return false;
+    if(ntfy[sizeof(ntfy)-1] || !Alerts::valid(ntfy) || alerts>=1<<None)return false;
     if(tint[0]>0xFFFFFF || tint[1]>0xFFFFFF)return false;
     for(auto p:presets)if(p>250)return false;
     for(auto& id:ids)if(!id.valid())return false;
@@ -44,10 +50,11 @@ struct Settings {
     static_assert(offsetof(Settings,receivers)==18,"Keep the original GlowDeck settings prefix");
     static_assert(offsetof(Settings,ids)==42,"Keep 2.0.1 receiver layout");
     static_assert(offsetof(Settings,espnTeam)==224,"Keep the 2.5 settings layout");
-    static_assert(sizeof(Settings)==236,"Settings must have no padding");
+    static_assert(offsetof(Settings,ntfy)==236,"Keep the 2.6 settings layout");
+    static_assert(sizeof(Settings)==336,"Settings must have no padding");
     bool ok=write ? nvs_set_blob(h,"sports_v2",this,n)==ESP_OK && nvs_commit(h)==ESP_OK
                   : nvs_get_blob(h,"sports_v2",&copy,&n)==ESP_OK &&
-                    (n==sizeof(Settings) || n==offsetof(Settings,espnTeam) || n==offsetof(Settings,receivers) ||
+                    (n==sizeof(Settings) || n==offsetof(Settings,ntfy) || n==offsetof(Settings,espnTeam) || n==offsetof(Settings,receivers) ||
                      n==offsetof(Settings,ids)) && copy.valid();
     nvs_close(h);
     if(!write && ok)*this=copy;
@@ -71,6 +78,11 @@ struct Settings {
     JsonArray c=json["tint"].as<JsonArray>();
     tint[0]=tint[1]=0;
     if(league && c.size()==2) { tint[0]=c[0].as<uint32_t>(); tint[1]=c[1].as<uint32_t>(); }
+    // Clients from before 2.9 send no alert settings; alerts then stay off.
+    const char* url=json["ntfy"]|"";
+    if(strlen(url)>=sizeof(ntfy) || !Alerts::valid(url))return false;
+    strcpy(ntfy,url);
+    alerts=json["alerts"].is<uint16_t>()?json["alerts"].as<uint16_t>():defaultAlerts;
     delay=json["delay"];
     limit=json["limit"];
     for(unsigned i=0;i<None;++i) {
@@ -81,7 +93,7 @@ struct Settings {
   }
 };
 
-enum Action : uint8_t { Invalid, Arm, Stop, Test, Save, Refresh, Locked, BadNodes, Identify, Revert, Share };
+enum Action : uint8_t { Invalid, Arm, Stop, Test, Save, Refresh, Locked, BadNodes, Identify, Revert, Share, AlertTest };
 struct Command {
   Action type=Invalid;
   Settings options;
@@ -100,6 +112,8 @@ struct Status {
   uint8_t receiversActive=0;
   bool recovering=false, temporary=false;
   char identifying[16]={};
+  const char* alertError="";
+  uint32_t alertAt=0;
   const char* nodeError="";
   Receiver failedNode;
   uint32_t updated=0;
@@ -117,7 +131,7 @@ struct Status {
     static const char* const phases[]={"","FUT","PRE","LIVE","FINAL"};
     static const char* const strengths[]={"","even","power","kill"};
     JsonObject o=root.createNestedObject("glowdeck");
-    o["version"]="2.8.0";
+    o["version"]="2.9.0";
     o["colors"]=bool(cfg.colors&1);
     o["share"]=bool(cfg.colors&2);
     o["temporary"]=temporary;
@@ -128,6 +142,11 @@ struct Status {
     o["team"]=String(cfg.team);
     o["league"]=leagues[cfg.league].code;
     o["teamId"]=cfg.espnTeam;
+    // The topic URL is shown on the local network so the dashboard can edit it.
+    o["ntfy"]=String(cfg.ntfy);
+    o["alerts"]=cfg.alerts;
+    o["alertError"]=alertError;
+    o["alertAge"]=alertAt?int((now-alertAt)/1000):-1;
     o["ac"]=game.color[0]; o["hc"]=game.color[1];
     o["delay"]=cfg.delay;
     o["limit"]=cfg.limit;
@@ -176,7 +195,8 @@ class Sports final : public Usermod {
   uint32_t ticket=0, nextPoll=0, testEnd=0, lastPublish=0;
   uint32_t detailId=0, group=0;
   uint8_t failures=0;
-  Effect attempted=None;
+  Effect attempted=None, alerted=None;
+  Alerts alerts;
   bool once=false, restoring=false;
   bool waitingForLock=false;
   uint32_t retryAfter=0;
@@ -190,6 +210,8 @@ class Sports final : public Usermod {
     view.failedNode=remote.failedNode();
     view.pending=engine.pending();
     view.held=engine.held();
+    view.alertError=alerts.error();
+    view.alertAt=alerts.sentAt();
     if(published)xQueueOverwrite(published,&view);
     lastPublish=millis();
   }
@@ -212,6 +234,10 @@ class Sports final : public Usermod {
       view.error="";
     }
     if(fx==attempted)return;
+    if(fx!=alerted) {
+      alerted=fx;
+      if(fx<None && view.armed && !view.testing)alert(fx);
+    }
     if(fx==None){release();return;}
     if(restoring)return;
     attempted=fx;
@@ -237,6 +263,27 @@ class Sports final : public Usermod {
       if(!restoring)view.error=why;
       attempted=fx; // don't retry an invalid preset on every animation frame
     }
+  }
+  // Titles follow the sport, in Effect order. Tags are ntfy emoji short codes.
+  void alert(Effect fx) {
+    const Settings& c=view.cfg;
+    const Game& g=view.game;
+    if(!c.ntfy[0] || !(c.alerts>>fx&1) || !g.away[0] || !g.home[0])return;
+    static const char* const titles[4][None]={
+      {"Pregame","Puck drop","Goal!","Opponent goal","Power play","Penalty kill","Intermission","Period start","Overtime","Shootout","Win!","Loss"},
+      {"Pregame","Tip-off","Scoring run!","Opponent run","Crunch time","","Break","Period start","Overtime","Took the lead","Win!","Loss"},
+      {"Pregame","Kickoff","Touchdown!","Opponent scores","Red zone","Opponent red zone","Break","Quarter start","Overtime","Field goal","Win!","Loss"},
+      {"Pregame","First pitch","Run scored!","Opponent run","Runners in scoring position","Opponent threat","Between innings","New inning","Extra innings","Took the lead","Win!","Loss"}};
+    static const char* const tags[None]={"hourglass","checkered_flag","tada","disappointed","zap","shield",
+                                         "coffee","bell","stopwatch","dart","trophy","x"};
+    const char* title=titles[leagues[c.league].kind][fx];
+    if(!*title)return;
+    char text[48], click[40];
+    if(g.phase==Live || g.phase==Final)
+      snprintf(text,sizeof(text),"%s %d - %d %s",g.away,int(g.awayScore),int(g.homeScore),g.home);
+    else snprintf(text,sizeof(text),"%s at %s",g.away,g.home);
+    snprintf(click,sizeof(click),"http://%s/sports",WLEDNetwork.localIP().toString().c_str());
+    alerts.queue(c.ntfy,title,text,tags[fx],fx==Goal||fx==Win?4:3,click,millis());
   }
   // NHL colors come from the built-in table. ESPN colors come from the
   // dashboard's team list, then from the feed.
@@ -267,7 +314,13 @@ class Sports final : public Usermod {
       view.armed=view.testing=once=false;
       view.feed="Stopped"; view.error=""; view.http=0;
       engine.reset();
+      alerted=None;
       release();
+      return;
+    }
+    if(c.type==AlertTest) {
+      if(!alerts.queue(c.options.ntfy,"GlowDeck test","Phone alerts are working","white_check_mark",3,nullptr,now))
+        view.error="Enter an ntfy topic URL first";
       return;
     }
     if(c.type==Share) {
@@ -323,6 +376,7 @@ class Sports final : public Usermod {
     view.http=0;
     attempted=None;
     engine.reset();
+    alerted=None;
     if(c.type==Arm) {
       view.armed=true;
       nextPoll=now;
@@ -367,7 +421,7 @@ class Sports final : public Usermod {
       }
       publish();
     }
-    if(!view.testing && (view.armed || once) && !network.busy() && !remote.busy() && due(now,nextPoll)) {
+    if(!view.testing && (view.armed || once) && !network.busy() && !remote.busy() && !alerts.busy() && due(now,nextPoll)) {
       once=false;
       char id[12];
       snprintf(id,sizeof(id),"%lu",(unsigned long)view.cfg.espnTeam); // valid() caps it at 7 digits
@@ -410,6 +464,7 @@ public:
       if(view.active!=Matchup)view.note(view.active,"Restored");
       view.active=None;
     }
+    alerts.loop(network.busy() || remote.busy(),now,ESP.getFreeHeap());
     poll(now);
     if(view.testing && due(now,testEnd)) {
       view.testing=false;
@@ -427,7 +482,7 @@ public:
     const Effect event=identify ? (view.testing?Before:None) : playing?view.active:split?Matchup:None;
     Lights::Pair mine, away, home;
     remote.loop(identify?probe:view.cfg.receivers, identify?&probeId:view.cfg.ids,
-                event,own(mine),identify?probeLevel:view.cfg.limit,identify,now,network.busy(),
+                event,own(mine),identify?probeLevel:view.cfg.limit,identify,now,network.busy() || alerts.busy(),
                 event==Matchup?side(0,away):nullptr,event==Matchup?side(1,home):nullptr);
     if(identify && !view.testing && !remote.pending()) {
       probeLevel=0;
@@ -445,6 +500,14 @@ public:
     Command c;
     if(!strcmp(op,"stop")) {
       c.type=Stop;
+      xQueueOverwrite(commands,&c);
+      return;
+    }
+    if(!strcmp(op,"alert")) {
+      const char* url=obj["ntfy"]|"";
+      if(!*url || strlen(url)>=sizeof(c.options.ntfy) || !Alerts::valid(url))return;
+      strcpy(c.options.ntfy,url);
+      c.type=AlertTest;
       xQueueOverwrite(commands,&c);
       return;
     }
