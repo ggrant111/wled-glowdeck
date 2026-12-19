@@ -34,7 +34,7 @@ Keep the pioarduino platform setting. The default platform for this revision omi
 
 The standalone helper applies `patches/wled-lwip-dns.patch` to the pinned build automatically. For a manual build, copy the patch to the WLED root and run `git apply wled-lwip-dns.patch` once before compiling. This protects WLED's asynchronous DNS lookup with the lwIP core lock required by the ESP32 SDK. Without it, saving a time server hostname can restart the controller before the setting is written.
 
-It also applies `patches/wled-ui-theme.patch`, which restyles WLED's main control page (Colors, Effects, Segments and Presets) to match the Sports dashboard. It changes only `index.css`, the theme colors in `index.js` and the page's theme color. It adds about 1 KB to the compressed page. Apply it the same way with `git apply wled-ui-theme.patch`, or leave it out to keep WLED's stock look.
+It also applies `patches/wled-ui-theme.patch`, which restyles WLED's main control page (Colors, Effects, Segments and Presets) to match the Sports dashboard. The effect and palette lists become pickers: a button shows the current choice and opens a searchable sheet. The patch changes `index.css`, the theme colors in `index.js`, adds the picker code to `index.js` and sets the page's theme color. WLED's simplified UI still uses its own dialogs. The patch adds about 1.8 KB to the compressed page. Apply it the same way with `git apply wled-ui-theme.patch`, or leave it out to keep WLED's stock look.
 
 From the complete WLED tree, an example build and check is
 

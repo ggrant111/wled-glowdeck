@@ -11,12 +11,12 @@ This is a **preview build** based on [WLED 17.0.0-devV5 at c9fca5cb](https://git
 
 </details>
 
-The build also restyles WLED's main page (Colors, Effects, Segments and Presets) in the same navy and ice colors, with larger controls and a clearer highlight on the selected item. WLED's controls and settings work the same as before.
+The build also restyles WLED's main page (Colors, Effects, Segments and Presets) in the same navy and ice colors, with larger controls and a clearer highlight on the selected item. Instead of long scrolling lists, Effects and Palettes each show the current choice as a button. Tap it to search and pick from a sheet, which closes once you choose. Other controls and settings work the same as before.
 
 <details>
 <summary>Restyled WLED main page</summary>
 
-<img src="WLED-ui-example.png" width="320" alt="WLED effects list in the GlowDeck theme with the selected effect highlighted">
+<img src="WLED-ui-example.png" width="320" alt="WLED effect picker sheet in the GlowDeck theme with the current effect highlighted">
 
 </details>
 
