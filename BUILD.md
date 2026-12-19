@@ -119,3 +119,5 @@ pregame start goal against power kill intermission period overtime shootout win 
 
 If reporting a problem, record the board marking, profile, WLED version, free heap, team, game ID, game clock and displayed error. Keep private network credentials and complete configuration backups out of public reports.
 For manual builds copy the four files in web/glowdeck/ into wled00/data/ before bundling WLED. These files incorporate the UI theme and palette sheet and replace the former wled-ui-theme.patch step.
+
+The C3 build omits the optional upstream upgrade survey from its bundled interface to save space. This does not change OTA installation.

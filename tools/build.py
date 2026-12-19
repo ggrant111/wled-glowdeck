@@ -37,6 +37,16 @@ shutil.copy2(ROOT/'platformio_override.ini',checkout)
 # Keep supporting assets from the pinned WLED checkout.
 for name in ('index.htm', 'index.css', 'index.js', 'common.js'):
     shutil.copyfile(ROOT / 'web' / 'glowdeck' / name, checkout / 'wled00' / 'data' / name)
+if args.profile == 'gd_c3_4m':
+    # Trim the optional upstream upgrade survey only in the disposable C3 copy.
+    ui = checkout / 'wled00/data/index.js'
+    js = ui.read_text()
+    begin = js.index('// Version reporting feature')
+    end = js.index('\nsize();', begin)
+    js = js[:begin].replace('checkVersionUpgrade(i);', '') + js[end:]
+    if 'checkVersionUpgrade(' in js:
+        sys.exit('Unexpected upgrade reporting call')
+    ui.write_text(js)
 run('npm', 'ci')
 run('npm', 'run', 'build')
 run('pio','run','-e',args.profile,'-j',str(args.jobs))
