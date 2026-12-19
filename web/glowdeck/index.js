@@ -401,7 +401,7 @@ function showToast(text, error = false)
 
 function showErrorToast()
 {
-	gId('connind').style.backgroundColor = "var(--c-r)";
+	gdConn('r');
 	showToast('Connection to light failed!', true);
 }
 
@@ -1195,6 +1195,7 @@ function loadNodes()
 function updateTrail(e)
 {
 	if (e==null) return;
+	if (e.id==='sliderBri') gdBriPct(e.value);
 	let sd = e.parentNode.getElementsByClassName('sliderdisplay')[0];
 	if (sd && getComputedStyle(sd).getPropertyValue("--bg").trim() !== "none") { // trim() for Safari
 		var max = e.hasAttribute('max') ? e.attributes.max.value : 255;
@@ -1211,7 +1212,7 @@ function updateTrail(e)
 function toggleBubble(e)
 {
 	var b = e.target.parentNode.parentNode.getElementsByTagName('output')[0];
-	b.classList.toggle('sliderbubbleshow');
+	if (b) b.classList.toggle('sliderbubbleshow');
 }
 
 // updates segment length upon input of segment values
@@ -1466,7 +1467,7 @@ function makeWS() {
 		jsonTimeout = null;
 		lastUpdate = new Date();
 		clearErrorToast();
-		gId('connind').style.backgroundColor = "var(--c-l)";
+		gdConn('l');
 		// json object should contain json.info AND json.state (but may not)
 		var i = json.info;
 		if (i) {
@@ -1479,7 +1480,7 @@ function makeWS() {
 		readState(s);
 	};
 	ws.onclose = (e)=>{
-		gId('connind').style.backgroundColor = "var(--c-r)";
+		gdConn('r');
 		if (wsRpt++ < 10) setTimeout(makeWS,wsRpt * 200); // retry WS connection
 		ws = null;
 	}
@@ -1702,33 +1703,29 @@ function setEffectParameters(idx)
 	d.querySelectorAll("#csl button").forEach((e,i)=>{
 		var btn = gId("csl" + i);
 		// if no controlDefined or coOnOff has a value
+		// AI: GlowDeck names each color slot in words under its swatch
 		if (coOnOff.length>i && coOnOff[i] != "") {
 			btn.classList.remove('hide');
 			btn.dataset.hide = 0;
-			if (coOnOff[i] != "!") {
-				var abbreviation = coOnOff[i].substr(0,2);
-				btn.innerHTML = abbreviation;
-				if (abbreviation != coOnOff[i]) {
-					cslLabel += sep + abbreviation + '=' + coOnOff[i];
-					sep = ', ';
-				}
-			}
-			else if (i==0) btn.innerHTML = "Fx";
-			else if (i==1) btn.innerHTML = "Bg";
-			else btn.innerHTML = "Cs";
+			btn.dataset.name = coOnOff[i] != "!" ? coOnOff[i] : ["Main","Background","Accent"][i];
+			btn.innerHTML = "";
 			if (!cslCnt || oCsel==i) selectSlot(i); // select 1st displayed slot or old one
 			cslCnt++;
 		} else if (!controlDefined) { // if no controls then all buttons should be shown for color 1..3
 			btn.classList.remove('hide');
 			btn.dataset.hide = 0;
-			btn.innerHTML = `${i+1}`;
+			btn.dataset.name = `Color ${i+1}`;
+			btn.innerHTML = "";
 			if (!cslCnt || oCsel==i) selectSlot(i); // select 1st displayed slot or old one
 			cslCnt++;
 		} else {
 			btn.classList.add('hide');
 			btn.dataset.hide = 1;
 			btn.innerHTML = `${i+1}`; // name hidden buttons 1..3 for * palettes
+			delete btn.dataset.name;
 		}
+		btn.title = btn.dataset.name ? `${btn.dataset.name} color` : "Select slot";
+		btn.setAttribute('aria-label', btn.title);
 	});
 	gId("cslLabel").innerHTML = cslLabel;
 	if (cslLabel!=="") gId("cslLabel").classList.remove("hide");
@@ -1751,7 +1748,7 @@ function setEffectParameters(idx)
 		if (paOnOff.length>0 && paOnOff[0] != "!") text = paOnOff[0];
 	} else {
 		// disable palette list
-		text += ' not used';
+		text = 'This effect doesn\'t use a palette';
 		palw.style.display = "none";
 		// Close palette dialog if not available
 		if (palw.lastElementChild.tagName == "DIALOG") {
@@ -1773,7 +1770,7 @@ var jsonTimeout;
 var reqsLegal = false;
 async function requestJson(command=null, retry=0) {
 	return new Promise((resolve, reject) => {
-		gId('connind').style.backgroundColor = "var(--c-y)";
+		gdConn('y');
 		if (command && !reqsLegal) {resolve(); return;}
 		if (!jsonTimeout) jsonTimeout = setTimeout(()=>{if (ws) ws.close(); ws=null; showErrorToast()}, 3000);
 
@@ -1811,7 +1808,7 @@ async function requestJson(command=null, retry=0) {
 		.then(json => {
 			lastUpdate = new Date();
 			clearErrorToast(3000);
-			gId('connind').style.backgroundColor = "var(--c-g)";
+			gdConn('g');
 			if (!json) { showToast('Empty response', true); resolve(); return; }
 			if (json.success) {resolve(); return;}
 			if (json.info) {
@@ -3184,6 +3181,7 @@ function size()
 	if (isLv) h -= 4;
 	sCol('--tp', h + "px");
 	togglePcMode();
+	gdJumpSync();
 	lastw = wW;
 }
 
@@ -3202,6 +3200,7 @@ function togglePcMode(fromB = false)
 	gId('bot').style.height = (pcMode && !cfg.comp.pcmbot) ? "0":"auto";
 	sCol('--bh', gId('bot').clientHeight + "px");
 	_C.style.width = (pcMode || simplifiedUI)?'100%':'400%';
+	gdJumpSync();
 }
 
 function mergeDeep(target, ...sources)
@@ -4691,16 +4690,16 @@ function gdNavInit(){
 	menu.innerHTML='<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>';
 	gId('devBanner').prepend(menu);
 	dlg.id='gdNav';dlg.setAttribute('aria-label','Menu');
-	dlg.innerHTML='<div class="gdNavH"><b>GLOW<span>DECK</span></b><button type="button" class="gdNavX" aria-label="Close menu">✕</button></div><div id="gdNavList"></div><p class="gdNavL">Tools</p><div id="gdNavTools"></div>';
+	dlg.innerHTML='<div class="gdNavH"><b>GLOW<span>DECK</span></b><button type="button" class="gdNavX" aria-label="Close menu">✕</button></div><div id="gdNavList"></div><p class="gdNavL">Tools</p><div id="gdNavTools"></div><p class="gdNavL">Display</p><div id="gdNavPrefs"><button type="button" id="gdTheme" role="switch" aria-checked="false" onclick="gdTheme()"><i class="icons">&#xe2a6;</i><span class="tab-label">Light theme</span></button></div>';
 	d.body.append(dlg);
-	menu.onclick=()=>dlg.showModal();
+	menu.onclick=()=>{gdThemeRow();dlg.showModal()};
 	// a tap anywhere on a tool row, including its label, opens that tool
 	gId('gdNavTools').addEventListener('click',e=>{let r=e.target.closest('#gdNavTools>div');if(r&&!e.target.closest('button'))r.querySelector('button').click()});
 	dlg.addEventListener('click',e=>{
 		if(e.target===dlg||e.target.closest('.gdNavX'))return dlg.close();
 		let b=e.target.closest('button');
-		// Timer and Sync are toggles: stay open so the new state is visible
-		if(b&&!['buttonNl','buttonSync'].includes(b.id))dlg.close();
+		// toggles stay open so the new state is visible
+		if(b&&!['buttonNl','buttonSync','buttonSr','gdTheme'].includes(b.id))dlg.close();
 	});
 	gdNavMq.addEventListener('change',gdNavPlace);
 	gdNavPlace();
@@ -4708,19 +4707,46 @@ function gdNavInit(){
 function gdNavPlace(){
  gId('top').inert=!!gId('gdPanel').firstChild&&gdNavMq.matches;
 	if(!gdNav)return;
-	let n=gdNav,on=gdNavMq.matches&&!simplifiedUI;
-	if(on===n.on)return;
-	n.on=on;
-	d.body.classList.toggle('gdNavOn',on);
-	if(on){
+	// phone: controls and tools in the menu; desktop: tools only; simplified UI: no menu
+	let n=gdNav,mode=simplifiedUI?'':gdNavMq.matches?'m':'d';
+	if(mode===n.on)return;
+	n.on=mode;
+	d.body.classList.toggle('gdNavOn',mode==='m');
+	d.body.classList.toggle('gdMenuOn',!!mode);
+	if(!mode&&n.dlg.open)n.dlg.close();
+	if(mode==='m'){
 		gId('devBanner').append(gId('buttonPower'));
 		gId('gdNavList').append(...n.btns.filter(b=>b.id!=='buttonPower'&&b.id!=='buttonPcm'));
-		gId('gdNavTools').append(...n.tools);
-	}else{
-		if(n.dlg.open)n.dlg.close();
-		n.wrap.append(...n.btns);
-		gId('btns').append(...n.tools);
-	}
+	}else n.wrap.append(...n.btns);
+	gdNavLabels(mode==='m');
+	if(mode)gId('gdNavTools').append(...n.tools);
+	else gId('btns').append(...n.tools);
 	size();
+}
+// Menu rows use fuller names than the compact top bar
+function gdNavLabels(menu){
+	let set=(id,t)=>{let l=gId(id)&&gId(id).querySelector('.tab-label');if(l)l.textContent=t};
+	set('buttonSr',menu?'Live preview':'Preview');
+}
+// Header connection dot, with words for people and screen readers
+function gdConn(c){
+	let e=gId('connind');if(!e)return;
+	let t={g:'Connected',l:'Connected',y:'Updating',r:'Reconnecting…'}[c]||'';
+	e.style.backgroundColor=`var(--c-${c})`;
+	e.dataset.s=c;e.title=t;e.setAttribute('aria-label','Connection: '+t);
+}
+// Brightness as a percentage next to the slider
+function gdBriPct(v){
+	let e=gId('gdBriPct');if(e)e.textContent=Math.round(v/2.55)+'%';
+}
+// The header Sports link is only needed when the bottom tab bar is hidden
+function gdJumpSync(){
+	let j=gId('gdJump'),b=gId('bot');if(j&&b)j.style.display=b.clientHeight?'none':'block';
+}
+function gdTheme(){
+	tglTheme();gdThemeRow();
+}
+function gdThemeRow(){
+	let r=gId('gdTheme');if(r)r.setAttribute('aria-checked',cfg.theme.base==='light');
 }
 // AI: end

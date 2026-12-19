@@ -27,7 +27,9 @@ The WLED settings, update and file pages use the GlowDeck header and colors from
 
 ## Editing the interface
  
-On phones, Power sits in the GlowDeck header and the ☰ menu holds Timer, Sync, Peek, Info, Nodes and Config, plus the Files, Palettes and UI Update tools. UI Update opens /gd to install a new .gdu. Wider screens keep the full top bar. Simplified mode keeps its original layout.
+The ☰ menu holds the Files, Palettes and UI Update tools and the light theme switch. UI Update opens /gd to install a new .gdu. On phones, Power sits in the GlowDeck header and the menu also holds Timer, Sync, Live preview, Info, Nodes and Settings, with switches showing which are on. Wider screens keep these in the top bar. The header shows Reconnecting… when the controller stops answering. Simplified mode keeps its original layout.
+
+On the Colors tab, each color slot is named under its swatch (Main, Background, Accent, or the effect's own names), and the sliders under the wheel are labeled. The brightness slider shows a percentage.
 
 Search by name or filter by category in Effects. Tap a tile to apply its effect and adjust available controls. The dots simulate supported effect IDs at sample settings with synthetic audio for reactive effects. Copy Segment depends on the source segment. Tiles without a simulation show the name only. The controller renders the actual effect when selected. Favorites and the ten latest choices are stored in this browser for this controller. Simplified mode keeps its original selector.
 
