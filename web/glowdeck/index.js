@@ -3301,6 +3301,7 @@ function makePicker(id, wrap, els, title) {
 function initPickers() {
 	gdInit();
 	gsInit();
+	gdNavInit();
 	makePicker('palpick', gId('palw'), [...gId('palw').children], 'Palettes');
 }
 // put the lists back in place, used before switching to the simple UI
@@ -3416,6 +3417,7 @@ function simplifyUI() {
 
 	// Hide buttons for pixel art and custom palettes (add / delete)
 	gId("btns").style.display = "none";
+	gdNavPlace(); // simplified mode keeps the classic top bar
 }
 
 // Version reporting feature
@@ -4672,5 +4674,49 @@ function gsInit(){
 	gId('gsZo').onclick=()=>gsZoom(.5);
 	window.addEventListener('resize',()=>{if(!gs.drag)gsTrack()});
 	window.addEventListener('pagehide',()=>{if(gsP&&gsP.ids)fetch(getURL('/json/state'),{method:'post',keepalive:true,headers:{'Content-Type':'application/json'},body:JSON.stringify({tt:0,seg:gsP.ids.map(id=>({id,stop:0}))})})});
+}
+// AI: end
+
+// AI: GlowDeck mobile menu. On phones the top-row buttons and the Colors tools move into a
+// slide-in drawer and Power moves into the header. The original elements are moved, not copied,
+// so their IDs, handlers and active states keep working. Wider screens keep the classic layout.
+const gdNavMq=matchMedia('(max-width:1023px)');
+let gdNav=null;
+function gdNavInit(){
+	if(gdNav)return;
+	let wrap=d.querySelector('#top .btnwrap'),menu=d.createElement('button'),dlg=d.createElement('dialog');
+	gdNav={wrap,btns:[...wrap.children],tools:[...gId('btns').children],menu,dlg,on:false};
+	menu.id='gdMenu';menu.type='button';menu.setAttribute('aria-label','Menu');menu.setAttribute('aria-haspopup','dialog');
+	menu.innerHTML='<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>';
+	gId('devBanner').prepend(menu);
+	dlg.id='gdNav';dlg.setAttribute('aria-label','Menu');
+	dlg.innerHTML='<div class="gdNavH"><b>GLOW<span>DECK</span></b><button type="button" class="gdNavX" aria-label="Close menu">✕</button></div><div id="gdNavList"></div><p class="gdNavL">Tools</p><div id="gdNavTools"></div>';
+	d.body.append(dlg);
+	menu.onclick=()=>dlg.showModal();
+	dlg.addEventListener('click',e=>{
+		if(e.target===dlg||e.target.closest('.gdNavX'))return dlg.close();
+		let b=e.target.closest('button');
+		// Timer and Sync are toggles: stay open so the new state is visible
+		if(b&&!['buttonNl','buttonSync'].includes(b.id))dlg.close();
+	});
+	gdNavMq.addEventListener('change',gdNavPlace);
+	gdNavPlace();
+}
+function gdNavPlace(){
+	if(!gdNav)return;
+	let n=gdNav,on=gdNavMq.matches&&!simplifiedUI;
+	if(on===n.on)return;
+	n.on=on;
+	d.body.classList.toggle('gdNavOn',on);
+	if(on){
+		gId('devBanner').append(gId('buttonPower'));
+		gId('gdNavList').append(...n.btns.filter(b=>b.id!=='buttonPower'&&b.id!=='buttonPcm'));
+		gId('gdNavTools').append(...n.tools);
+	}else{
+		if(n.dlg.open)n.dlg.close();
+		n.wrap.append(...n.btns);
+		gId('btns').append(...n.tools);
+	}
+	size();
 }
 // AI: end

@@ -25,6 +25,8 @@ If the UI is missing or damaged, reopen **/gd** directly. Firmware update and se
 
 ## Editing the interface
  
+On phones, Power sits in the GlowDeck header and the ☰ menu holds Timer, Sync, Peek, Info, Nodes and Config, plus the Files, PixelForge, Palettes and UI Update tools. UI Update opens /gd to install a new .gdu. Wider screens keep the full top bar. Simplified mode keeps its original layout.
+
 Search by name or filter by category in Effects. Tap a tile to apply its effect and adjust available controls. The dots simulate supported effect IDs at sample settings with synthetic audio for reactive effects. Copy Segment depends on the source segment. Tiles without a simulation show the name only. The controller renders the actual effect when selected. Favorites and the ten latest choices are stored in this browser for this controller. Simplified mode keeps its original selector.
 
 Segments shows the whole strip as colored sections. Drag a white boundary to resize the segments on both sides, or select a boundary and use the arrow keys (Shift moves 10). Tap a section or card to select that segment for Colors and Effects. Zoom in for long installations. The arrows show each segment's direction. Hatched gray marks unassigned LEDs and orange stripes mark overlaps. The warnings list gaps, overlaps, segments past the last LED and the controller's segment limit. Overlaps are allowed.

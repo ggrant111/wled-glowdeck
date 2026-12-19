@@ -1859,3 +1859,38 @@ dialog.gsSheet .btn.pick{width:100%;margin:0}
 #gsb .gsBA .btn{padding:8px 2px;font-size:13px}
 .gsNm{box-sizing:border-box;padding:0 3px}
 .gsPw i{color:inherit!important}
+/* AI: GlowDeck mobile menu */
+#gdMenu{display:none}
+.gdNavOn #gdMenu{display:flex;align-items:center;justify-content:center;width:38px;height:38px;margin-left:-8px;color:#f4f7fb}
+.gdNavOn #top .btnwrap{display:none}
+.gdNavOn #briwrap{padding-top:6px}
+.gdNavOn #devBanner #buttonPower{flex:none;width:34px;height:34px;min-height:0;min-width:0;padding:0;border-radius:50%;background:#1b2432;color:#8a97a8;box-shadow:none;display:flex;align-items:center;justify-content:center}
+.gdNavOn #devBanner #buttonPower.active{background:#bbf763;color:#111}
+.gdNavOn #devBanner #buttonPower .icons{margin:0;font-size:19px!important}
+.gdNavOn #devBanner #buttonPower .tab-label{display:none}
+#gdNav{box-sizing:border-box;margin:0 auto 0 0;height:100%;max-height:100%;width:min(300px,86vw);max-width:none;padding:0 0 16px;border:0;border-right:1px solid var(--c-4);background:var(--c-1);color:var(--c-f);text-align:left;font:15px system-ui,sans-serif;overflow-y:auto}
+#gdNav[open]{animation:gdNavIn .2s ease-out}
+@keyframes gdNavIn{from{transform:translateX(-40px);opacity:0}}
+#gdNav::backdrop{background:#0009}
+.gdNavH{display:flex;align-items:center;justify-content:space-between;height:var(--dbh);padding:0 8px 0 18px;background:#0b0f16}
+.gdNavH b{font:italic 900 17px Arial;letter-spacing:-.8px;color:#f4f7fb}
+.gdNavH span{color:#bbf763}
+.gdNavX{width:38px;height:38px;border:0;background:none;color:#c2cede;font-size:18px;cursor:pointer}
+#gdNavList,#gdNavTools{display:flex;flex-direction:column;padding:6px 8px}
+#gdNavList button{display:flex;align-items:center;gap:14px;width:100%;min-height:48px;padding:0 12px;margin:0;border:0;border-radius:12px;background:none;color:var(--c-e);font:500 15px system-ui;text-align:left;cursor:pointer}
+#gdNavList button .icons{margin:0;font-size:22px!important;width:26px;text-align:center}
+#gdNavList button .tab-label{margin:0;display:block}
+#gdNavList button:hover,#gdNavTools>div:hover{background:var(--c-2)}
+#gdNavList button.active{color:#bbf763;background:#202e29}
+.gdNavL{margin:10px 20px 0;font:600 12px system-ui;letter-spacing:.06em;text-transform:uppercase;color:var(--c-8)}
+#gdNavTools>div{position:relative;display:flex;align-items:center;gap:14px;min-height:48px;padding:0 12px;border-radius:12px}
+#gdNavTools .btn{width:26px;height:26px;min-width:0;margin:0;padding:0;border:0;background:none;position:static;box-shadow:none}
+#gdNavTools .btn:after{content:"";position:absolute;inset:0}
+#gdNavTools .btn-icon{font-size:22px;color:var(--c-e)}
+#gdNavTools .iconlabel{font:500 15px system-ui;color:var(--c-e)}
+@media (prefers-reduced-motion:reduce){#gdNav[open]{animation:none}}
+#gdNavTools .btn.btn-xs{flex:none;width:26px!important;height:26px!important;min-width:0;min-height:0;margin:0;padding:0;display:flex;align-items:center;justify-content:center}
+#gdNavTools .btn-icon{margin:0;line-height:1}
+#gdNavTools .iconlabel{margin:0}
+.gdUpd{display:block;margin:auto;color:var(--c-f)}
+#gdNavTools .gdUpd{width:22px;height:22px;color:var(--c-e)}
