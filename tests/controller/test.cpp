@@ -748,7 +748,20 @@ static void phoneAlerts() {
   tick(app);
   assert(!workerTask);
 }
+static void snapshotFields() {
+  assert(gd::Lights::validTeam("ANA") && gd::Lights::validTeam("WSH"));
+  for (const char* invalid : {"", "AN", "ANAA", "ana", "XYZ"})
+    assert(!gd::Lights::validTeam(invalid));
+  assert(!gd::Lights::validTeam(nullptr));
+
+  DynamicJsonDocument doc(256);
+  char team[]="UTA";
+  gd::copyField(doc.to<JsonObject>(), "team", team);
+  team[0]='X';
+  assert(doc["team"]=="UTA");
+}
 int main() {
+  snapshotFields();
   settings();
   previews();
   glowdeck.setup(); // New instance loads saved NVS configuration.

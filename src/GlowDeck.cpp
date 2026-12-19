@@ -26,12 +26,6 @@ struct Settings {
   char ntfy[Alerts::urlSize]={};
   uint16_t alerts=defaultAlerts, spare=0;
   static constexpr uint16_t defaultAlerts=1<<Start|1<<Goal|1<<Against|1<<Win|1<<Loss;
-  static bool validTeam(const char* team) {
-    static const char teams[]="ANABOSBUFCARCBJCGYCHICOLDALEDMDETFLALAKMINMTLNJDNSHNYINYROTTPHIPITSEASJSSTLTBLTORUTAVANVGKWPGWSH";
-    if(!team || strlen(team)!=3)return false;
-    for(const char* t=teams;*t;t+=3)if(!memcmp(t,team,3))return true;
-    return false;
-  }
   bool valid() const {
     if(!limit || delay>180 || team[3] || league>=leagueCount)return false;
     if(league && (!espnTeam || espnTeam>9999999))return false;
@@ -39,7 +33,7 @@ struct Settings {
     if(tint[0]>0xFFFFFF || tint[1]>0xFFFFFF)return false;
     for(auto p:presets)if(p>250)return false;
     for(auto& id:ids)if(!id.valid())return false;
-    return colors<=3 && validTeam(team) && receivers.valid();
+    return colors<=3 && Lights::validTeam(team) && receivers.valid();
   }
   bool store(bool write) {
     nvs_handle_t h;
@@ -131,19 +125,18 @@ struct Status {
     static const char* const phases[]={"","FUT","PRE","LIVE","FINAL"};
     static const char* const strengths[]={"","even","power","kill"};
     JsonObject o=root.createNestedObject("glowdeck");
-    o["version"]="2.9.0";
+    o["version"]="2.9.1";
     o["colors"]=bool(cfg.colors&1);
     o["share"]=bool(cfg.colors&2);
     o["temporary"]=temporary;
-    o["identifying"]=String(identifying);
+    copyField(o,"identifying",identifying);
     o["mask"]=WLEDNetwork.subnetMask().toString();
     o["gw"]=WLEDNetwork.gatewayIP().toString();
-    // Copy character buffers. This snapshot goes out of scope before WLED sends JSON.
-    o["team"]=String(cfg.team);
+    copyField(o,"team",cfg.team);
     o["league"]=leagues[cfg.league].code;
     o["teamId"]=cfg.espnTeam;
     // The topic URL is shown on the local network so the dashboard can edit it.
-    o["ntfy"]=String(cfg.ntfy);
+    copyField(o,"ntfy",cfg.ntfy);
     o["alerts"]=cfg.alerts;
     o["alertError"]=alertError;
     o["alertAge"]=alertAt?int((now-alertAt)/1000):-1;
@@ -164,12 +157,12 @@ struct Status {
     o["active"]=nameOf(active); o["held"]=nameOf(held); o["pending"]=pending;
     o["error"]=error; o["feed"]=feed;
     o["http"]=http; o["updating"]=updating;
-    o["startUTC"]=String(game.startUTC);
+    copyField(o,"startUTC",game.startUTC);
     o["age"]=seen?int((now-updated)/1000):-1;
     o["state"]=phases[game.phase];
-    o["away"]=String(game.away); o["home"]=String(game.home);
+    copyField(o,"away",game.away); copyField(o,"home",game.home);
     o["as"]=int(game.awayScore); o["hs"]=int(game.homeScore);
-    o["clock"]=String(game.clock);
+    copyField(o,"clock",game.clock);
     o["period"]=game.period; o["inter"]=game.inter; o["ot"]=game.ot; o["so"]=game.so;
     o["strength"]=strengths[game.strength];
     JsonArray entries=o.createNestedArray("log");
@@ -523,7 +516,7 @@ public:
       const int league=leagueIndex(obj["league"]|"nhl");
       const uint32_t id=obj["teamId"]|0;
       if(!obj.containsKey("team"))c.type=Refresh;
-      else if(Settings::validTeam(obj["team"].as<const char*>()) && league>=0 &&
+      else if(Lights::validTeam(obj["team"].as<const char*>()) && league>=0 &&
               (!league || (id && id<=9999999))) {
         memcpy(c.options.team,obj["team"].as<const char*>(),4);
         c.options.league=uint8_t(league);

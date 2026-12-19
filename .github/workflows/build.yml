@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
     inputs:
       profile:
-        description: WLED board and memory profile
+        description: WLED profile or all UI packages only
         type: choice
         required: true
         options:
@@ -17,6 +17,7 @@ on:
           - gd_esp32_4m
           - gd_esp32_8m
           - gd_c3_4m
+          - ui-only
 permissions:
   contents: read
 jobs:
@@ -24,17 +25,23 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '22'
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: python -m pip install platformio==6.2.0
+      - if: inputs.profile == 'ui-only'
+        run: python tools/build.py --ui-only
+      - if: inputs.profile != 'ui-only'
+        run: python -m pip install platformio==6.2.0
       - name: Build and check app image
+        if: inputs.profile != 'ui-only'
         env:
           BOARD: ${{ inputs.profile || 'gd_c3_4m' }}
-        run: python tools/build.py "$BOARD"
+        run: python tools/build.py "$BOARD" --jobs "$(nproc)"
       - run: python tools/check.py .build/WLED
       - uses: actions/upload-artifact@v4
         with:

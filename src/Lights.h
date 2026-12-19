@@ -19,6 +19,7 @@ class Lights {
 
   // Team colors: NHL from the table below, other leagues from ESPN.
   struct Pair { uint32_t primary, secondary; };
+  static bool validTeam(const char* team) { return lookup(team) != nullptr; }
   static bool colors(const char* team, Pair& out) {
     const Colors* c = lookup(team);
     if (c) out = {c->primary, c->secondary};

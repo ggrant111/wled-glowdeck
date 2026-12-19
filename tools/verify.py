@@ -1,5 +1,5 @@
 """Validate the chip, flash layout and dashboard in a GlowDeck PlatformIO build."""
-import argparse, base64, subprocess
+import argparse, base64, os, subprocess
 import gzip
 import hashlib
 import re
@@ -49,7 +49,7 @@ def compact_page(wled):
     return base64.b64decode(encoded, validate=True)
 
 
-def verify(wled, target):
+def verify(wled, target, *, expected_sport=None):
     out = wled / '.pio/build' / target
     app = (out / 'firmware.bin').read_bytes()
     parts = (out / 'partitions.bin').read_bytes()
@@ -69,13 +69,20 @@ def verify(wled, target):
     page = bytes(map(int, re.findall(r'\d+', data)))
     if gzip.decompress(page) != (ROOT / 'web/sports.htm').read_bytes():
         raise ValueError('Stale sports header')
-    from ui_package import unpack,recovery
+    from ui_package import unpack,recovery,main_page
     main,sport=unpack((wled/'glowdeck.gdu').read_bytes(),target)
-    if sport!=compact_page(wled) or any(x in app for x in (page,sport,main)):
+    if expected_sport is None:
+        expected_sport = compact_page(wled)
+    if main != main_page(wled) or sport != expected_sport or any(x in app for x in (page,sport,main)):
         raise ValueError('Incorrect bundle or UI still in application')
     if any(x not in app for x in (recovery(),b'/gd/install',b'/sports',b'https://api-web.nhle.com')):
         raise ValueError('Missing recovery, routes or game engine')
-    print(f'{target}  {len(app):,} bytes of {size:,}, {size-len(app):,} spare')
+    usage = f'{target}  {len(app):,} bytes of {size:,}, {size-len(app):,} spare'
+    print(usage)
+    if summary := os.getenv('GITHUB_STEP_SUMMARY'):
+        with open(summary, 'a', encoding='utf-8') as report:
+            print(f'- OTA `{target}` uses **{len(app):,}** of {size:,} bytes ({len(app)/size:.2%}). '
+                  f'**{size-len(app):,} bytes free**.', file=report)
     print(hashlib.sha256(app).hexdigest(), target+'.ota.bin')
     print(hashlib.sha256(factory).hexdigest(), target+'.factory.bin')
     return app, factory

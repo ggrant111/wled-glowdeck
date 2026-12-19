@@ -42,9 +42,14 @@ jobs:
           python-version: '3.12'
       - run: python -m pip install platformio==6.2.0
       - name: Build factory and OTA files and verify the final images
-        run: python tools/build.py "$BOARD"
-      - name: Run host tests
-        run: python tools/check.py .build/WLED
+        run: python tools/build.py "$BOARD" --jobs "$(nproc)"
+      - name: Run common tests once and exercise every board's UI store
+        run: |
+          if [[ "$BOARD" == gd_c3_4m ]]; then
+            python tools/check.py .build/WLED
+          else
+            python tools/check.py .build/WLED --store-only
+          fi
       - uses: actions/upload-artifact@v4
         with:
           name: firmware-${{ matrix.board }}

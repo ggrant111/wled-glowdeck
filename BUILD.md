@@ -1,4 +1,4 @@
-# Building and testing GlowDeck 2.9.0 preview
+# Building and testing GlowDeck 2.9.1 preview
 
 ## Standalone source
 
@@ -22,9 +22,24 @@ Choose the profile in [README.md](README.md) before building. The example is for
 
 The optional GitHub Actions workflow expects the contents of this folder at the repository root. Select **Actions → GlowDeck firmware → Run workflow** and choose one profile. It builds and tests the selected profile, then makes the two binaries and UI package available as a workflow artifact. It does not publish a release. Existing projects can place these files in a subdirectory and adjust the workflow's working directory and artifact path.
 
+Pass `--jobs N` to set PlatformIO's compiler parallelism. The local default is two jobs. GitHub Actions uses the runner's CPU count. Run one profile at a time in a local checkout because they share the generated headers and UI package. The pinned WLED pre-build hook installs the npm dependencies and rebuilds updated web assets. Keep the disposable checkout between builds to reuse generated assets and compiled objects.
+
+The two tightest targets, `gd_c3_4m` and `gd_esp32_4m`, use link-time optimization (`-flto=2` with the SDK's `-fno-lto` removed). This can increase link time when editing a single file. To compare with the previous compiler behavior, remove both LTO options for that profile and rebuild. Always compare the final OTA file against the slot limit. PlatformIO's flash percentage can omit sections. GitHub Actions reports the verified file size and remaining slot space in each firmware job summary.
+
+## Interface-only builds
+
+For compatible changes confined to `web/sports.htm` or `web/glowdeck/index.htm`, `index.css` and `index.js`, select **ui-only** in the manual workflow or run
+
+```sh
+python3 tools/build.py --ui-only
+python3 tools/check.py .build/WLED
+```
+
+This generates all eight board-specific packages under `dist/ui/` using Git, Python, Node and npm. PlatformIO is unnecessary. The helper compresses Sports once and builds two main pages because the C3 omits the upgrade survey. Each board still gets its own header and digest. This option does not publish a release or update firmware images. Use a full build for changes to shared `common.js`, `style.css`, recovery, firmware, or the UI contract. The manual workflow runs the common host tests. Only a full build checks the matching firmware and storage harness.
+
 ## Automatic release builds
 
-Publishing a GitHub release or prerelease from a commit containing `.github/workflows/release.yml` starts the **Release firmware** workflow. It builds the two SuperMini profiles, original ESP32 4 MB and 8 MB, ESP32-S3 4 MB and 8 MB, S3 N8R8 and S3 N16R8. Each job checks both images and runs the host tests. Once all eight pass, GitHub attaches 16 binaries, eight UI packages and `SHA256SUMS.txt` to the triggering release. The downloads appear after the jobs finish.
+Publishing a GitHub release or prerelease from a commit containing `.github/workflows/release.yml` starts the **Release firmware** workflow. It builds the two SuperMini profiles, original ESP32 4 MB and 8 MB, ESP32-S3 4 MB and 8 MB, S3 N8R8 and S3 N16R8. Each job checks both images and exercises its board-specific filesystem installer. The C3 job also runs the six common C++ suites against the pinned WLED headers. Once all eight pass, GitHub attaches 16 binaries, eight UI packages and `SHA256SUMS.txt` to the triggering release. The downloads appear after the jobs finish.
 
 Prepare new tags from the intended code revision. Leave the generated filenames free. The workflow never replaces existing downloads. When a pull request changes the workflow, the same build and packaging jobs run with read-only access and publishing is skipped. The manual **GlowDeck firmware** workflow remains available for a single profile.
 

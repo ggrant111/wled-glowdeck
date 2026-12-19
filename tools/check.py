@@ -1,27 +1,32 @@
 """Run host tests and check that the embedded dashboard matches its source."""
 from pathlib import Path
-import gzip, os, re, subprocess, sys, tempfile
+import argparse, gzip, os, re, subprocess, sys, tempfile
 
 root = Path(__file__).resolve().parents[1]
-wled = Path(sys.argv[1]).resolve() if len(sys.argv)>1 else root.parents[1]
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument('wled', nargs='?', type=Path, default=root.parents[1])
+parser.add_argument('--store-only', action='store_true', help='Skip common C++ suites on additional Linux release jobs')
+args = parser.parse_args()
+wled = args.wled.resolve()
+if args.store_only and (not sys.platform.startswith('linux') or not (wled/'glowdeck.gdu').is_file()):
+    parser.error('--store-only requires Linux and a generated glowdeck.gdu')
 assert (wled/'wled00/wled.h').is_file(), 'Pass the WLED checkout as the first argument'
 data = (root/'src/Web.h').read_text().split('{',1)[1].split('}',1)[0]
 assert gzip.decompress(bytes(map(int,re.findall(r'\d+',data)))) == (root/'web/sports.htm').read_bytes()
 web = (root/'web/sports.htm').read_text()
-controller = (root/'src/GlowDeck.cpp').read_text()
 lighting = (root/'src/Lights.h').read_text()
 engine = (root/'src/Engine.h').read_text()
 page_colors = sorted(re.findall(r"([A-Z]{3}):\['[^']+','(\w{6})','(\w{6})'", web))
 firmware_colors = sorted(re.findall(r'\{"([A-Z]{3})",0x(\w{6}),0x(\w{6})\}', lighting))
-teams = re.search(r'teams\[\]="([A-Z]+)"', controller)[1]
 assert len(page_colors)==32 and page_colors==firmware_colors
-assert sorted(re.findall('[A-Z]{3}', teams))==[t[0] for t in page_colors]
+assert len({team for team, _, _ in firmware_colors})==32
 keys = re.findall(r"([a-z]+):'",web.split('const EVENTS={')[1].split('}')[0])
 ids = re.findall(r'"([a-z]+)"',engine.split('keys[] = {')[1].split('}')[0])
 assert keys==ids and len(ids)==12
 print('Embedded page, 32 team palettes and 12 event mappings verified',flush=True)
 with tempfile.TemporaryDirectory() as tmp:
-    for part in ('engine','parser','espn','lights','controller','dns'):
+    suites = () if args.store_only else ('engine','parser','espn','lights','controller','dns')
+    for part in suites:
         exe = Path(tmp)/(part+('.exe' if os.name=='nt' else ''))
         flags=['-std=c++11'] if part in ('engine','parser','espn') else ['-std=c++17']
         src='tests/'+part+'.cpp'

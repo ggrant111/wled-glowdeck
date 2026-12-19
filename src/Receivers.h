@@ -63,6 +63,12 @@ struct Identity {
   }
 };
 
+// ArduinoJson keeps const char* values by reference. Copy snapshot buffers
+// into the document so they survive until WLED sends its response.
+inline void copyField(JsonObject o,const char* key,const char* value) {
+  o[key]=String(value);
+}
+
 struct Receivers {
   static constexpr unsigned maximum=4;
   Receiver list[maximum];
@@ -99,10 +105,10 @@ struct Receivers {
       JsonObject entry=nodes.createNestedObject();
       char s[16];
       snprintf(s,sizeof(s),"%u.%u.%u.%u",r.addr[0],r.addr[1],r.addr[2],r.addr[3]);
-      entry["ip"]=String(s);
+      copyField(entry,"ip",s);
       if(r.leds!=Receiver::unknown)entry["leds"]=r.leds;
-      if(ids[i].name[0])entry["name"]=String(ids[i].name);
-      if(ids[i].mac[0])entry["mac"]=String(ids[i].mac);
+      if(ids[i].name[0])copyField(entry,"name",ids[i].name);
+      if(ids[i].mac[0])copyField(entry,"mac",ids[i].mac);
     }
   }
 };

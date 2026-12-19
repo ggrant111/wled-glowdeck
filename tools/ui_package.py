@@ -9,7 +9,10 @@ VERSION=json.loads((ROOT/'library.json').read_text())['version']
 def pack(board,main,sport):
     assert len(board)<24 and len(VERSION)<24
     data=HEADER.pack(MAGIC,board.encode(),VERSION.encode(),len(main),len(sport))+main+sport
-    return data+hashlib.sha256(data).digest()
+    data+=hashlib.sha256(data).digest()
+    if unpack(data,board)!=(main,sport):
+        raise ValueError('UI package does not match generated pages')
+    return data
 
 def unpack(data,board):
     if not 96<=len(data)<=163840 or hashlib.sha256(data[:-32]).digest()!=data[-32:]:
@@ -25,13 +28,13 @@ def unpack(data,board):
 def recovery():
     return gzip.compress((ROOT/'web/recovery.htm').read_bytes(),compresslevel=9,mtime=0)
 
-def prepare(wled,board,sport):
+def main_page(wled):
     src=wled/'wled00'
     header=(src/'html_ui.h').read_text().split('PAGE_index[]',1)[1].split('}',1)[0]
-    main=bytes(int(n,16) for n in re.findall(r'0x([0-9a-fA-F]{2})',header))
-    data=pack(board,main,sport)
-    unpack(data,board)
-    (wled/'glowdeck.gdu').write_bytes(data)
+    return bytes(int(n,16) for n in re.findall(r'0x([0-9a-fA-F]{2})',header))
+
+def prepare(wled,board):
+    src=wled/'wled00'
     (src/'gd_recovery.h').write_text('#define GD_BOARD "'+board+'"\nstatic const uint8_t gdRecovery[] PROGMEM={'+','.join(map(str,recovery()))+'};\n')
     (src/'gd_store.h').write_bytes((ROOT/'firmware/ui_store.h').read_bytes())
     path=src/'wled_server.cpp'
@@ -42,4 +45,3 @@ def prepare(wled,board,sport):
         if s.count(init)!=1 or s.count(serve)!=1:raise ValueError('Unexpected WLED routes')
         s=s.replace(init,'#include "gd_store.h"\n'+init+'\n  gdu::routes();').replace(serve,'gdu::page(request,false);')
         path.write_text(s)
-    print('UI package:',len(data),'bytes; recovery:',len(recovery()),'bytes')
