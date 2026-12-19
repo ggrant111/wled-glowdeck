@@ -3885,6 +3885,22 @@ function gdPaint(canvas,t){
     b=(id<150?x:d/10)<.55+.4*sin(t*8+id);c=id==143?25:i*12+id;break;
    case 161:c=42;b=.6+.4*sin(i+t*6);break;
    case 221:b='10101000111011101110001010100000'[r%32]=='1';break;
+   // 1D particle system (PS) effects
+   case 202:{let q=19*(1-a*a);b=abs(i-q)<1.2?1:i<2&&a>.85?1-(a-.85)*6:0;c=205;break}
+   case 203:b=0;for(let n=0;n<3;n++)if(abs(i-19*abs(sin(t*(1.6+n*.4)+n*2)))<.9){b=1;c=n*120+30;break}break;
+   case 204:b=max(0,sin(i*.5+t*3)*sin(i*.21-t*2));c=i*18+t*40;break;
+   case 205:if(a<.5){b=abs(i-a*36)<1;c=40}else{b=max(0,1-abs(i-18)/((a-.5)*30+1))*(1-a)*2;c=j*97+i*9}break;
+   case 206:b=v>.7?1:.12+.1*sin(i+t*9);c=j*60+i*5;break;
+   case 207:b=i<floor(a*20)||abs(i-(19-(t*30)%20))<.5;c=i%2?30:200;break;
+   case 208:b=max(0,1-abs(i-(a*40+u*6)%20)/3)*(1-x*.7);c=x*200;break;
+   case 209:{let m=10+8*sin(t*1.5);b=abs(i-m)<5?1-abs(i-m)/5:0;c=x*300;break}
+   case 210:b=(i+floor(t*10))%6<3;c=i*20+t*30;break;
+   case 211:{let m=(j*7)%20;b=max(0,1-abs(i-m)/(a*8+1))*(1-a);c=j*53+abs(i-m)*20;break}
+   case 212:b=max(0,sin(t*6+i*2.3))*(.5+.5*u);c=i*18;break;
+   case 213:b=max(0,1-x*1.3+.3*sin(i*3+t*12)*u);c=10+40*(1-x);break;
+   case 214:b=.2+.8*max(0,sin(i*.9-t*12))*abs(s);c=i*15+h;break;
+   case 215:b=max(0,1-abs(d-a*10)/1.5);c=h+d*20;break;
+   case 216:b=0;for(let n=0;n<5;n++)if(abs(i-n*4-2-1.5*sin(t*5+n))<.8){b=1;c=n*72;break}break;
    default:canvas.remove();return
   }
   // canvas.look (from gdLook) swaps the illustrative hues for the selected colors or palette
