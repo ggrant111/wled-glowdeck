@@ -2,12 +2,12 @@ const {chromium}=require('playwright');
 const fs=require('fs'),assert=require('assert/strict');
 const path=require('node:path');
 const html=fs.readFileSync(path.join(__dirname,'../web/sports.htm'),'utf8');
-const info={name:'Hockey room',glowdeck:{version:'2.6.0',team:'UTA',league:'nhl',teamId:0,delay:20,limit:100,presets:Array(12).fill(0),armed:false,testing:false,active:'',held:'',pending:0,feed:'No game',error:'',age:-1,state:'',away:'',home:'',as:-1,hs:-1,period:0,clock:'',inter:false,strength:'',log:[]}};
+const info={name:'Hockey room',glowdeck:{version:'2.6.0',team:'UTA',league:'nhl',teamId:0,share:false,delay:20,limit:100,presets:Array(12).fill(0),armed:false,testing:false,active:'',held:'',pending:0,feed:'No game',error:'',age:-1,state:'',away:'',home:'',as:-1,hs:-1,period:0,clock:'',inter:false,strength:'',log:[]}};
 const g=info.glowdeck;
 info.ip='192.168.1.50';
 info.leds={count:120};
 Object.assign(g,{mask:'255.255.255.0',gw:'192.168.1.1',nodes:[],receiversActive:0,colors:true,temporary:false,identifying:''});
-const config=()=>Object.fromEntries(['team','league','teamId','delay','limit','presets','nodes','colors'].map(k=>[k,g[k]]));
+const config=()=>Object.fromEntries(['team','league','teamId','delay','limit','presets','nodes','colors','share'].map(k=>[k,g[k]]));
 let stored=config();
 const porch={ip:'192.168.1.23',name:'Porch',mac:'aabbccdd0023',leds:287};
 const matrix={ip:'192.168.1.26',name:'Chromance',mac:'aabbccdd0180',leds:560};
@@ -70,7 +70,7 @@ await p.route('**/*',async r=>{
      return r.fulfill({json:{success:true}});
    }
    // The controller clears the ESPN id when an NHL team is chosen.
-   Object.assign(g,kind==='revert'?stored:{teamId:0,...cfg});
+   Object.assign(g,kind==='revert'?stored:kind==='share'?cfg:{teamId:0,...cfg});
    delete g.tint;
    if(kind==='save')stored=config();
    g.temporary=JSON.stringify(stored)!==JSON.stringify(config());
@@ -245,6 +245,7 @@ await p.locator('#stop:enabled').waitFor();
 assert.deepEqual(writes.map(x=>x.cmd),['save','start']);
 assert.deepEqual(writes[1].nodes,nodes);
 assert.equal(writes[1].colors,false);
+assert.equal(writes[1].share,false);
 assert.equal(await found.isDisabled(),true);
 assert.equal(await sizes.first().isDisabled(),true);
 assert.match(await p.locator('#sharing').textContent(),/Native effects .*2 of 2/);
@@ -260,6 +261,13 @@ Object.assign(g,{active:'matchup',held:'matchup',strength:'even',receiversActive
 await refreshUI();
 assert.match(await p.locator('#hold').textContent(),/Team colors · CGY \/ UTA/);
 await shot('colors');
+// Receivers' team colors can be switched while monitoring.
+assert.equal(await p.locator('#share').isEnabled(),true);
+await p.locator('#share').check();
+await p.waitForFunction(()=>!document.getElementById('share').disabled);
+assert.deepEqual(writes.pop(),{cmd:'share',share:true});
+assert.equal(g.share,true);
+assert.equal(await p.locator('#share').isChecked(),true);
 Object.assign(g,{active:'power',held:'power',strength:'power',receiversActive:1,colors:false,log:[['power','Started',23]]});
 await refreshUI();
 await p.setViewportSize({width:1024,height:768});

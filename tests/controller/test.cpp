@@ -37,6 +37,15 @@ static void send(gd::Sports& app,const char* cmd,const char* team="DAL",int limi
   assert(!request.overflowed());
   app.readFromJsonState(root);
 }
+static void shareColors(gd::Sports& app,bool on) {
+  DynamicJsonDocument request(256);
+  JsonObject root=request.to<JsonObject>();
+  auto obj=root.createNestedObject("glowdeck");
+  obj["cmd"]="share";
+  obj["share"]=on;
+  app.readFromJsonState(root);
+  tick(app);
+}
 static JsonObject status(gd::Sports& app) {
   static DynamicJsonDocument info(8192);
   auto root=info.to<JsonObject>();
@@ -556,6 +565,20 @@ static void phaseTwo() {
   exchange(app,21,0,0,true);
   exchange(app,22,0,0,true);
   assert(status(app)["receiversActive"]==0 && status(app)["active"]=="matchup");
+  // Team colors on receivers can be switched on and off while monitoring.
+  shareColors(app,true);
+  assert(status(app)["share"]==true && status(app)["temporary"]==true && status(app)["armed"]==true);
+  exchange(app,21,98,60);
+  exchange(app,22,98,60);
+  for(JsonObject seg:lastPost(22)["seg"].as<JsonArray>()) {
+    assert(seg["sx"]==255 && seg["ix"]==50);
+    assert(seg["col"][0][0]==0xC8 && seg["col"][0][1]==0x10 && seg["col"][1][1]==0x68 && seg["col"][1][2]==0x47);
+  }
+  assert(status(app)["receiversActive"]==2 && status(app)["active"]=="matchup");
+  shareColors(app,false);
+  exchange(app,21,0,0,true);
+  exchange(app,22,0,0,true);
+  assert(status(app)["receiversActive"]==0 && status(app)["share"]==false);
   posts.clear();
   send(app,"stop");
   tick(app);

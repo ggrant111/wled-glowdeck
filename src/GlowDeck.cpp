@@ -17,6 +17,7 @@ struct Settings {
   Receivers receivers;
   // Append fields only, keep the 18 and 42 byte NVS layouts readable.
   Identity ids[Receivers::maximum];
+  // Bit 0: team colors on the primary. Bit 1: also on receivers (2.6).
   uint8_t colors=1, league=0; // league was a reserved zero byte before 2.6
   uint32_t espnTeam=0;     // ESPN team id for leagues other than the NHL
   uint32_t tint[2]={};     // ESPN team colors from the dashboard, 0 if unknown
@@ -32,7 +33,7 @@ struct Settings {
     if(tint[0]>0xFFFFFF || tint[1]>0xFFFFFF)return false;
     for(auto p:presets)if(p>250)return false;
     for(auto& id:ids)if(!id.valid())return false;
-    return colors<=1 && validTeam(team) && receivers.valid();
+    return colors<=3 && validTeam(team) && receivers.valid();
   }
   bool store(bool write) {
     nvs_handle_t h;
@@ -62,7 +63,7 @@ struct Settings {
        !json["limit"].is<uint8_t>() || a.size()!=None)return false;
     memcpy(team,t,4);
     // A legacy API client sends the original settings without colors or league.
-    colors=json["colors"]|false;
+    colors=uint8_t(json["colors"]|false) | uint8_t(json["share"]|false)<<1;
     const int l=leagueIndex(json["league"]|"nhl");
     if(l<0)return false;
     league=uint8_t(l);
@@ -80,7 +81,7 @@ struct Settings {
   }
 };
 
-enum Action : uint8_t { Invalid, Arm, Stop, Test, Save, Refresh, Locked, BadNodes, Identify, Revert };
+enum Action : uint8_t { Invalid, Arm, Stop, Test, Save, Refresh, Locked, BadNodes, Identify, Revert, Share };
 struct Command {
   Action type=Invalid;
   Settings options;
@@ -117,7 +118,8 @@ struct Status {
     static const char* const strengths[]={"","even","power","kill"};
     JsonObject o=root.createNestedObject("glowdeck");
     o["version"]="2.6.0";
-    o["colors"]=bool(cfg.colors);
+    o["colors"]=bool(cfg.colors&1);
+    o["share"]=bool(cfg.colors&2);
     o["temporary"]=temporary;
     o["identifying"]=String(identifying);
     o["mask"]=WLEDNetwork.subnetMask().toString();
@@ -268,6 +270,11 @@ class Sports final : public Usermod {
       release();
       return;
     }
+    if(c.type==Share) {
+      // Changes take effect at once, even while monitoring. Save keeps them.
+      view.cfg.colors=(view.cfg.colors&1)|(c.options.colors&2);
+      return;
+    }
     if(!view.armed && !view.testing && remote.pending()) {
       return; // Keep the original targets until the final restore completes.
     }
@@ -408,16 +415,20 @@ public:
       view.testing=false;
       release();
     }
+    Effect shown=None;
     if(view.armed) {
       engine.tick(now,view.cfg.delay);
-      show(engine.visible());
+      shown=engine.visible();
+      show(shown==Matchup && !(view.cfg.colors&1) ? None : shown);
     }
     const bool identify=probeLevel!=0;
     const bool playing=(view.armed || view.testing) && view.active<None && !restoring;
-    const Effect event=identify ? (view.testing?Before:None) : playing?view.active:None;
-    Lights::Pair mine;
+    const bool split=view.armed && shown==Matchup && (view.cfg.colors&2) && !restoring;
+    const Effect event=identify ? (view.testing?Before:None) : playing?view.active:split?Matchup:None;
+    Lights::Pair mine, away, home;
     remote.loop(identify?probe:view.cfg.receivers, identify?&probeId:view.cfg.ids,
-                event,own(mine),identify?probeLevel:view.cfg.limit,identify,now,network.busy());
+                event,own(mine),identify?probeLevel:view.cfg.limit,identify,now,network.busy(),
+                event==Matchup?side(0,away):nullptr,event==Matchup?side(1,home):nullptr);
     if(identify && !view.testing && !remote.pending()) {
       probeLevel=0;
       view.identifying[0]=0;
@@ -434,6 +445,13 @@ public:
     Command c;
     if(!strcmp(op,"stop")) {
       c.type=Stop;
+      xQueueOverwrite(commands,&c);
+      return;
+    }
+    if(!strcmp(op,"share")) {
+      if(!obj["share"].is<bool>())return;
+      c.type=Share;
+      c.options.colors=obj["share"].as<bool>()?2:0;
       xQueueOverwrite(commands,&c);
       return;
     }

@@ -21,7 +21,8 @@ select{flex:1}
 #match{border:0;padding-top:0}
 #league,#team,#refresh{background:none;border:0}
 #league{flex:none;font-size:15px;color:var(--mut,inherit);padding-left:0;padding-right:4px}
-#rules label[hidden]{display:none}
+#rules label[hidden],#sharerow[hidden]{display:none}
+#sharerow{margin-top:10px;gap:16px}
 #team{flex:0 1 auto;font-size:17px;font-weight:650;padding-left:0}
 #refresh{line-height:0;min-width:44px;padding:0}
 #device{overflow-wrap:anywhere}
@@ -93,11 +94,11 @@ label{margin:14px 0 6px;font-size:15px;color:var(--ice)}
 #lineup b{display:block;color:var(--ice);font-size:15px}
 #peers .use{margin-top:8px;color:var(--ice);border-color:var(--blue)}
 #targets .row input:first-child{flex:1}
-#colors{appearance:none;-webkit-appearance:none;flex:none;width:46px;min-height:0;height:28px;padding:0;border-radius:99px;background:#2d4966;border:0;position:relative;cursor:pointer;transition:background .2s}
-#colors:before{content:"";position:absolute;inset:3px auto 3px 3px;width:22px;border-radius:50%;background:var(--ice);transition:transform .2s}
-#colors:checked{background:var(--blue)}
-#colors:checked:before{transform:translateX(18px)}
-@media(prefers-reduced-motion:reduce){#colors,#colors:before,summary:after{transition:none}}
+#colors,#share{appearance:none;-webkit-appearance:none;flex:none;width:46px;min-height:0;height:28px;padding:0;border-radius:99px;background:#2d4966;border:0;position:relative;cursor:pointer;transition:background .2s}
+#colors:before,#share:before{content:"";position:absolute;inset:3px auto 3px 3px;width:22px;border-radius:50%;background:var(--ice);transition:transform .2s}
+#colors:checked,#share:checked{background:var(--blue)}
+#colors:checked:before,#share:checked:before{transform:translateX(18px)}
+@media(prefers-reduced-motion:reduce){#colors,#colors:before,#share,#share:before,summary:after{transition:none}}
 #mode{padding:3px 9px;border-radius:99px;border:1px solid currentColor;font-weight:600;font-size:12px}
 #revert{flex-shrink:0}
 #save{flex:1}
@@ -137,6 +138,7 @@ footer{text-align:center;padding-top:16px;border-top:1px solid var(--line)}
 <div class="item row"><b id="device">WLED</b><small id="link"></small></div>
 <div class="item row"><b>Other WLED lights</b><small id="mode"></small></div>
 <div id="lineup"></div>
+<label class="row" id="sharerow">Team colors on other lights<input id="share" type="checkbox" disabled></label>
 <small id="more">Monitoring runs on the controller. Once started, you can close this page.</small>
 <small id="sync" hidden>Live scores need the correct time. Turn on “Get time from NTP server” in <a href="/settings/time">Time &amp; Macros</a>.</small>
 </section>
@@ -155,7 +157,7 @@ footer{text-align:center;padding-top:16px;border-top:1px solid var(--line)}
 <summary>Settings</summary>
 <small>Start and Test use your changes until restart. Save keeps them on the controller. Revert loads the last save.</small>
 <label class="row">Team colors<input id="colors" type="checkbox" disabled></label>
-<small>During live play, the primary strip shows away colors on the first half and home colors on the second. Game events take priority.</small>
+<small>During live play, the primary strip shows away colors on the first half and home colors on the second. Game events take priority. Turn on <b>Team colors on other lights</b> under Game lights to split them the same way; you can change that while monitoring.</small>
 <label for="delay">TV delay in seconds</label>
 <input id="delay" type="number" inputmode="numeric" min="0" max="180" required disabled>
 <label for="limit">Built-in brightness limit (1–255)</label>
@@ -466,6 +468,8 @@ function controls(){
   for(const e of targets.querySelectorAll('input,button'))e.disabled=disabled;
   const ips=Array.from(targets.querySelectorAll('input:not([type])'),e=>e.value.trim());
   for(const o of found.options)o.disabled=!!o.value&&o.value!=='manual'&&ips.includes(o.value);
+  $('share').disabled=busy||!online||!targets.childElementCount;
+  $('sharerow').hidden=!targets.childElementCount;
   $('stop').hidden=!running;
   $('stop').disabled=busy||!!state?.recovering;
   $('start').hidden=running;
@@ -493,7 +497,7 @@ function readSettings(single){
     }
     nodes.push(row.node());
   }
-  return single?{limit,nodes}:{...choice(),delay,limit,presets,nodes,colors:$('colors').checked};
+  return single?{limit,nodes}:{...choice(),delay,limit,presets,nodes,colors:$('colors').checked,share:$('share').checked};
 }
 // The controller keeps an NHL team for legacy clients, plus the ESPN id and colors.
 function choice(){
@@ -570,6 +574,7 @@ function render(info){
     relabel(league);
     [g.delay,g.limit,...g.presets].forEach((n,i)=>fields[i].value=n);
     $('colors').checked=g.colors!==false;
+    $('share').checked=!!g.share;
     const nodes=g.nodes||[];
     if(nodes.length!==rows().length||rows().some((r,i)=>{
       const a=r.node(),b=nodes[i];
@@ -649,6 +654,7 @@ async function command(cmd,single){
   if(busy)return;
   if(cmd==='refresh'&&!online)return poll();
   const data={cmd};
+  if(cmd==='share')data.share=$('share').checked;
   if(cmd==='refresh'&&!locked()){
     if(!$('team').value)return;
     Object.assign(data,choice());
@@ -693,6 +699,11 @@ async function command(cmd,single){
 for(const e of [$('team'),$('colors'),...fields])e.oninput=()=>{
   changed();
   if(state)renderScore(state);
+};
+// While monitoring this applies at once; otherwise it's a setting like the others.
+$('share').onchange=()=>{
+  if(locked())return command('share');
+  changed();
 };
 $('team').onchange=()=>{picked[$('league').value]=$('team').value;command('refresh')};
 $('league').onchange=()=>{

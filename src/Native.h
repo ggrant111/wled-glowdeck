@@ -235,7 +235,8 @@ class NativeReceivers {
   }
 
   void loop(const Receivers& targets,const Identity* ids,Effect want,const Lights::Pair* team,
-            uint8_t limit,bool identify,uint32_t now,bool feedBusy) {
+            uint8_t limit,bool identify,uint32_t now,bool feedBusy,
+            const Lights::Pair* away=nullptr,const Lights::Pair* home=nullptr) {
     if(want!=desired) {
       desired=want;
       if(want!=None)warning="";
@@ -259,6 +260,10 @@ class NativeReceivers {
           if(identify) {
             event.level=limit;
             event.colors[0][1]=event.colors[0][2]=255;
+          } else if(sent==Matchup) {
+            // WLED's Percent effect at 50% splits each segment: away color, then home.
+            if(!Lights::recipe(event,0,away,limit,home,true)){failed(now);return;}
+            event.fx=98; event.speed=255; event.intensity=50;
           } else if(sent!=None && !Lights::recipe(event,sent,team,limit,nullptr)) {
             failed(now);return;
           }
