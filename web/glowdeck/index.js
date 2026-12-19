@@ -501,9 +501,9 @@ function presetError(empty)
 		if (bckstr.length > 10) hasBackup = true;
 	} catch (e) {}
 
-	var cn = `<div class="pres c" style="padding:8px;margin-bottom:8px;${empty?'':'cursor:pointer;'}" ${empty?'':'onclick="loadPresets();"'}>`;
+	var cn = `<div class="pres c${empty?' gdEmpty':''}" style="padding:8px;margin-bottom:8px;${empty?'':'cursor:pointer;'}" ${empty?'':'onclick="loadPresets();"'}>`;
 	if (empty)
-		cn += `You have no presets yet!`;
+		cn += `No presets yet. Save the current colors and effect as a preset to bring them back with one tap.`;
 	else
 		cn += `Sorry, there was an issue loading your presets!`;
 
@@ -666,6 +666,7 @@ function populatePresets(fromls)
 	} else { presetError(true); }
 	updatePA();
 	populateQL();
+	gdQP(pQL.length?pQL.map(q=>q[0]):is);
 }
 
 function parseInfo(i) {
@@ -1310,6 +1311,7 @@ function updatePA()
 		acv = gId(`p${currentPreset}qlb`);
 		if (acv) acv.classList.add('selected');
 	}
+	for (let b of gId('gdQP').children) b.classList.toggle('gdOn', b.dataset.p == currentPreset);
 }
 
 function updateUI()
@@ -2233,7 +2235,7 @@ function resetPUtil()
 	let p = gId('putil');
 	p.classList.add('staybot');
 	p.classList.remove('pres');
-	p.innerHTML = `<button class="btn btn-s" onclick="makePUtil()" style="float:left;"><i class="icons btn-icon">&#xe18a;</i>Preset</button>`
+	p.innerHTML = `<button class="btn btn-s gdPri" onclick="makePUtil()" style="float:left;"><i class="icons btn-icon">&#xe18a;</i>Preset</button>`
 	+ `<button class="btn btn-s" onclick="makePlUtil()" style="float:right;"><i class="icons btn-icon">&#xe18a;</i>Playlist</button>`;
 }
 
@@ -3730,6 +3732,12 @@ function gdInit(){
  gId('fx').classList.add('library');
  gdRender();
 }
+// AI: quick preset row under brightness (quick-load presets, otherwise the first 12)
+function gdQP(ids){
+ let r=gId('gdQP');ids=ids.slice(0,12);
+ r.innerHTML=ids.map(i=>`<button data-p="${i}" onclick="setPreset(${i})">${pName(i)}</button>`).join('');
+ r.hidden=!ids.length;updatePA();size();
+}
 function gdDock(){
  let s=gId('gdAdjust');gId('Effects').style.paddingBottom=s&&s.open?s.offsetHeight+'px':'';
 }
@@ -4733,7 +4741,7 @@ function gdNavPlace(){
 	// wide screens: brightness moves into the header and the top bar empties
 	let bw=gId('briwrap');
 	if(mode==='w')gId('namelabel').before(bw);
-	else gId('liveview').before(bw);
+	else gId('gdQP').before(bw);
 	gdNavLabels(on);
 	size();
 }

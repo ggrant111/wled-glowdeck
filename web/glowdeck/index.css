@@ -1976,3 +1976,16 @@ body.gdWide #putil .btn-s{width:auto;min-width:0}
 body.gdWide #gdAdjust[open]{left:23%;right:auto;width:31%;bottom:0;border-radius:18px 18px 0 0}
 .gdNavOn #top #briwrap{float:none;margin:0 auto;display:inline-block}
 .gdNavOn #top #briwrap .hd{display:none!important}
+/* segments tools in one row; quick presets; primary preset button */
+#gsTools{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
+#gsTools .btn{min-width:0;min-height:44px;margin:0;padding:4px 2px;font-size:13px;line-height:1.15;white-space:normal}
+body.gdWide #gsTools .btn{padding:4px 0;font-size:12px;text-overflow:clip}
+.gsZm .btn{display:inline-flex;align-items:center;justify-content:center}
+#gdQP{display:flex;justify-content:safe center;gap:6px;overflow-x:auto;padding:2px 12px 8px;scrollbar-width:none}
+#gdQP[hidden],body:not(.gdNavOn) #gdQP{display:none}
+#gdQP::-webkit-scrollbar{display:none}
+#gdQP button{flex:none;width:auto;max-width:160px;height:32px;padding:0 14px;border:1px solid var(--c-4);border-radius:16px;background:var(--c-2);color:var(--c-e);font:600 13px system-ui,sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}
+#gdQP button.gdOn{background:#bbf763;border-color:#bbf763;color:#0b0f16}
+body.gdWide #gdQP{padding-top:8px}
+#putil .gdPri{background:#bbf763;color:#0b0f16}
+.pres.gdEmpty{background:none;box-shadow:none;color:var(--c-b);font-size:15px;line-height:1.5}
