@@ -37,6 +37,7 @@ shutil.copy2(ROOT/'platformio_override.ini',checkout)
 run('npm', 'ci')
 run('npm', 'run', 'build')
 run('pio','run','-e',args.profile,'-j',str(args.jobs))
+print('Final OTA bytes:', (checkout / '.pio' / 'build' / args.profile / 'firmware.bin').stat().st_size, flush=True)
 app, factory = verify(checkout, args.profile)
 out = ROOT / 'dist'
 out.mkdir(exist_ok=True)
