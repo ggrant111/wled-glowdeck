@@ -45,6 +45,7 @@ With Playwright and Chromium available, use these checks after the UI build. Set
 node tests/gdu.cjs dist/ui/gd_esp32_4m.gdu
 node tests/gdu.cjs dist/ui/gd_c3_4m.gdu
 node tests/segments.cjs
+node tests/controllers.cjs
 node tests/dashboard.cjs
 node tests/recovery.cjs dist/ui/gd_c3_4m.gdu
 node --test pwa/test.cjs
