@@ -35,7 +35,7 @@ python3 tools/build.py --ui-only
 python3 tools/check.py .build/WLED
 ```
 
-This generates all eight board-specific packages under `dist/ui/` using Git, Python, Node and npm. PlatformIO is unnecessary. The helper compresses Sports once and builds two main pages because the C3 omits the upgrade survey. Each board still gets its own header and digest. This option does not publish a release or update firmware images. Use a full build for changes to shared `common.js`, `style.css`, recovery, firmware, or the UI contract. The manual workflow runs the common host tests. Only a full build checks the matching firmware and storage harness.
+This generates all eight board-specific packages under `dist/ui/` using Git, Python, Node and npm. PlatformIO is unnecessary. The helper builds the main page and compresses Sports once for every board. Each board still gets its own header and digest. This option does not publish a release or update firmware images. Use a full build for changes to shared `common.js`, `style.css`, recovery, firmware, or the UI contract. The manual workflow runs the common host tests. Only a full build checks the matching firmware and storage harness.
 
 ### Browser checks
 
@@ -171,6 +171,6 @@ pregame start goal against power kill intermission period overtime shootout win 
 If reporting a problem, record the board marking, profile, WLED version, free heap, team, game ID, game clock and displayed error. Keep private network credentials and complete configuration backups out of public reports.
 For manual builds copy the four files in web/glowdeck/ into wled00/data/ before bundling WLED. These files incorporate the UI theme and palette sheet and replace the former wled-ui-theme.patch step.
 
-The C3 build omits the optional upstream upgrade survey from its bundled interface to save space. This does not change OTA installation.
+GlowDeck removes the upstream upgrade survey (`version-info.json` prompt) from its interface on every board. This does not change OTA installation.
 
 The filesystem package uses WLED's pinned HTML minifier and Zopfli dependencies for the copy of the Sports page in the disposable checkout. The original page is preserved for manual builds. The verifier regenerates the compact version for comparison. Run `node tests/preview.cjs` to check the 1D browser previews. After a build, run `node tests/segments.cjs .build/WLED` to drive the Segments page against a simulated controller. It uses `iro.js` and `rangetouch.js` from that checkout and checks dragging, Undo, the drawer, Apply, Auto Setup, Identify cleanup, bulk power, warnings, templates and the 2D fallback. Distinct frames test coverage and motion, not exact agreement with firmware timing, live audio or user colors.

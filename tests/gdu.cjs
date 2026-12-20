@@ -23,6 +23,7 @@ async function run() {
       contentType:'text/html', body:gunzipSync(data.subarray(split,-32))
     }));
     await p.route('**/presets.json', route => route.fulfill({json:{1:{n:'Aurora'},2:{n:'Ocean'}}}));
+    await p.route('**/gd/status', route => route.fulfill({json:{fw:'2.11.0',version:'2.11.1'}}));
     await p.goto('http://wled.local/');
     await p.waitForSelector('#gdQP button');
     const tap = selector => p.locator(selector).first().tap();
@@ -95,6 +96,14 @@ async function run() {
         await tap('.gdNavX');
       }
     }
+    // Info shows GlowDeck versions and leaves controller switching to the menu.
+    await p.evaluate(() => toggleInfo());
+    await p.waitForSelector('#gdVer', {state:'visible'});
+    assert.equal(await p.textContent('#gdVer td+td'), 'firmware 2.11.0, interface 2.11.1');
+    const infoButtons = await p.locator('#info .ibtn').allTextContents();
+    assert.ok(infoButtons.includes('Restart controller') && infoButtons.includes('Updates'));
+    assert.ok(!infoButtons.some(t => /Instance|Reboot/.test(t)));
+    assert.equal(await p.evaluate(() => typeof checkVersionUpgrade), 'undefined');
     assert.deepEqual(errors,[]);
     console.log('Packaged touch controls, Sports integration and responsive layouts passed');
   } finally { await browser.close(); }

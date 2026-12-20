@@ -37,20 +37,10 @@ for filename in ('wled-lwip-dns.patch',):
 run(sys.executable, str(ROOT/'tools/embed.py'),cwd=ROOT)
 run('node', str(ROOT/'tests/preview.cjs'),cwd=ROOT)
 
-def compact_ui(profile):
-    return profile=='gd_c3_4m'
-
-def stage_web(compact):
+def stage_web():
     # WLED's bundler checks input mtimes. Leave unchanged inputs alone.
     for name in ('index.htm','index.css','index.js','common.js','style.css'):
         data=(ROOT/'web/glowdeck'/name).read_bytes()
-        if name=='index.js' and compact:
-            # Keep the existing C3 variant without the optional upgrade survey.
-            begin=data.index(b'// Version reporting feature')
-            end=data.index(b'\nsize();',begin)
-            data=data[:begin].replace(b'checkVersionUpgrade(i);',b'')+data[end:]
-            if b'checkVersionUpgrade(' in data:
-                sys.exit('Unexpected upgrade reporting call')
         path=checkout/'wled00/data'/name
         if not path.exists() or path.read_bytes()!=data:
             # Force regeneration even on filesystems with coarse timestamps.
@@ -61,19 +51,15 @@ out=ROOT/'dist'
 if args.ui_only:
     run('npm','ci')
     sport=compact_page(checkout)
-    # Build the shared main screen once and the C3 variant once.
+    # Every board shares one main screen and one Sports page.
     (out/'ui').mkdir(parents=True,exist_ok=True)
-    groups = {}
+    stage_web()
+    run('npm','run','build')
+    main=main_page(checkout)
     for profile in profiles:
-        groups.setdefault(compact_ui(profile), []).append(profile)
-    for compact, group in groups.items():
-        stage_web(compact)
-        run('npm','run','build')
-        main=main_page(checkout)
-        for profile in group:
-            data=pack(profile,main,sport)
-            (out/'ui'/(profile+'.gdu')).write_bytes(data)
-            print(profile, len(data), 'bytes')
+        data=pack(profile,main,sport)
+        (out/'ui'/(profile+'.gdu')).write_bytes(data)
+        print(profile, len(data), 'bytes')
     sys.exit(0)
 
 dest=checkout/'usermods/GlowDeck'
@@ -83,7 +69,7 @@ shutil.copy2(ROOT/'library.json',dest)
 shutil.copy2(ROOT/'platformio_override.ini',checkout)
 module=dest/'src/GlowDeck.cpp'
 module.write_text('#define GD_FILESYSTEM_UI 1\n'+module.read_text())
-stage_web(compact_ui(args.profile))
+stage_web()
 prepare(checkout,args.profile)
 # The pinned WLED pre-build hook runs npm ci and npm run build.
 run('pio','run','-e',args.profile,'-j',str(args.jobs))
