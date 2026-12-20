@@ -1,4 +1,4 @@
-# GlowDeck Sports 2.10.0 for WLED
+# GlowDeck Sports for WLED
 
 The ESP32 follows one team in the NHL, NBA, MLB, NFL, college football (FBS) or men's college basketball (Division I), shows both clubs' colors on the primary strip and can trigger native effects on up to four other WLED controllers. Open **Sports** in GlowDeck on the primary to set up the lights. Once **Monitoring** appears, you can close the browser or lock your phone. Keep the primary powered and connected to the internet.
 
