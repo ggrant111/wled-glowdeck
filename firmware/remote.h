@@ -9,6 +9,8 @@
 #include <esp_http_client.h>
 #include <esp_crt_bundle.h>
 #include <esp_ota_ops.h>
+#include <esp_attr.h>
+#include <esp_system.h>
 #include <mbedtls/sha256.h>
 #include <sys/time.h>
 #include <memory>
@@ -30,13 +32,56 @@ struct State {
   bool tight=false;         // the user agreed to use the presets margin for the interface
   volatile bool ok=false;   // outcome of the last job
   char tag[32]="";          // latest release tag from the last successful check
-  char msg[112]="";
+  char msg[160]="";
   Job job=Check;
 } st;
 constexpr size_t urlMax=1536;
 constexpr char site[]="https://github.com/" GD_REPO "/releases/";
 
 void say(const char* m){strncpy(st.msg,m,sizeof(st.msg)-1);st.msg[sizeof(st.msg)-1]=0;}
+bool tagOk(const char* t,size_t n);
+// Survives a crash, watchdog or brownout restart (not a power cut), so the controller can say
+// afterwards that an update was cut short, or whether new firmware started.
+struct Trace { uint32_t magic; uint32_t phase; uint32_t size; char tag[32]; };
+constexpr uint32_t traceMagic=0x47445550;
+RTC_NOINIT_ATTR Trace trace;
+void mark(Phase p){
+  st.phase=p;
+  trace.phase=p;
+  trace.size=st.size;
+  memcpy(trace.tag,st.tag,sizeof(trace.tag));
+  trace.magic=traceMagic;
+}
+const char* resetWhy(){
+  switch(esp_reset_reason()){
+    case ESP_RST_PANIC: return "crashed";
+    case ESP_RST_INT_WDT: case ESP_RST_TASK_WDT: case ESP_RST_WDT: return "stopped responding";
+    case ESP_RST_BROWNOUT: return "had a power dip (brownout)";
+    default: return "restarted";
+  }
+}
+// After a restart: report an update that a restart cut short, or whether the new firmware runs.
+void resume(){
+  if(trace.magic!=traceMagic)return;
+  trace.magic=0;
+  const Phase was=Phase(trace.phase);
+  trace.tag[sizeof(trace.tag)-1]=0;
+  if(!tagOk(trace.tag,strlen(trace.tag)) || (was!=Firmware && was!=Interface && was!=Restarting))return;
+  // Keep the release from before, so the page offers it again without checking GitHub.
+  memcpy(st.tag,trace.tag,sizeof(st.tag));
+  st.size=trace.size;
+  const char* latest=st.tag[0]=='v'?st.tag+1:st.tag;
+  if(was==Restarting){
+    st.ok=!strcmp(latest,GD_VERSION);
+    if(st.ok)snprintf(st.msg,sizeof(st.msg),"Updated to %s",latest);
+    else snprintf(st.msg,sizeof(st.msg),"The new firmware did not start, so the controller went back to %s. The interface was installed. Try again, or use Install from files.",GD_VERSION);
+    return;
+  }
+  st.ok=false;
+  snprintf(st.msg,sizeof(st.msg),"The controller %s during the %s download, so nothing was installed. Try again%s.",
+    resetWhy(),was==Firmware?"firmware":"interface",
+    esp_reset_reason()==ESP_RST_BROWNOUT?" with a stronger power supply or the LEDs dimmed":"");
+}
 bool tagOk(const char* t,size_t n){
   if(!n || n>=sizeof(st.tag))return false;
   for(size_t i=0;i<n;i++){
@@ -288,7 +333,7 @@ const char* run(){
     return nullptr;
   }
   uint8_t fwSum[32],uiSum[32];
-  st.phase=st.job==All?Firmware:Interface;
+  mark(st.job==All?Firmware:Interface);
   if(const char* e=sums(fwSum,uiSum))return e;
   if(st.job==All){
     UsermodManager::onUpdateBegin(true);
@@ -300,7 +345,7 @@ const char* run(){
       return e;
     }
   }
-  st.phase=Interface;
+  mark(Interface);
   st.done=0;st.total=0;
   const char* e=interface(uiSum);
   if(st.job==All){
@@ -318,7 +363,7 @@ const char* run(){
     }
     backupConfig();
     bootloopCheckOTA();
-    st.phase=Restarting;
+    mark(Restarting);
     say("Update installed. Restarting…");
     doReboot=true;
     return nullptr;
@@ -331,7 +376,8 @@ void worker(void*){
   const char* e=run();
   if(e)say(e);
   st.ok=!e;
-  if(st.phase!=Restarting)st.phase=Idle;
+  // A finished job, failed or not, leaves nothing to report after a restart.
+  if(st.phase!=Restarting){st.phase=Idle;trace.magic=0;}
   gdu::fetching=false;
   vTaskDelete(nullptr);
 }
@@ -375,6 +421,7 @@ void status(char* at,size_t size){
     unsigned(st.phase),unsigned(st.done),unsigned(st.total),st.tag,unsigned(st.size),st.ok?"true":"false",st.msg);
 }
 void routes(){
+  resume();
   server.on("/gd/check",HTTP_POST,[](Request* q){start(q,Check);});
   server.on("/gd/fetch",HTTP_POST,[](Request* q){start(q,q->hasParam("fw")?All:Ui,q->hasParam("tight"));});
 }

@@ -162,10 +162,11 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
    return route.fulfill({status:202,body:'Started'});
   };
   const status=state;
-  let hang=0;
+  let hang=0,down=0;
   await page.unroute('**/gd/status').catch(()=>{});
   await page.route('**/gd/status',route=>{
    if(hang){hang--;return}  // never answered, as a controller busy with a download can do
+   if(down){down--;return route.abort()}
    if(restart===1){restart=2;return route.fulfill({json:status})}
    if(restart===2){restart=3;Object.assign(status.gh,{phase:4});return route.fulfill({json:status})}
    if(restart===3){restart=4;return route.abort()}
@@ -187,6 +188,26 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
   await page.click('#all');
   await page.getByText(/Updated to 2\.11\.0/).waitFor({timeout:20000});
   assert.deepEqual(calls.slice(-1),['/gd/fetch?fw=1']);
+  // The controller stops answering during the firmware download and comes back on the old
+  // firmware: the page says it is busy (not restarting), then shows the controller's reason.
+  Object.assign(status,{fw:'2.10.0',version:'2.10.0',gh:{phase:0,done:0,total:0,tag:'v2.11.0',size:0,ok:true,msg:'Checked GitHub'}});
+  await page.click('#chk');
+  const usual=github;
+  github=(url,route)=>{
+   calls.push(url.pathname+url.search);
+   if(url.pathname==='/gd/check')Object.assign(state.gh,{tag:'v2.11.0',ok:true,msg:'Checked GitHub'});
+   else {Object.assign(state.gh,{phase:2,done:5,total:100});down=4;}
+   return route.fulfill({status:202,body:'Started'});
+  };
+  await page.click('#all');
+  await page.getByText(/busy with the update and not answering yet/).waitFor({timeout:20000});
+  assert(!/restart/.test(await page.textContent('#ghmsg')));
+  Object.assign(status.gh,{phase:0,ok:false,msg:'The controller crashed during the firmware download, so nothing was installed. Try again.'});
+  await page.getByText(/crashed during the firmware download/).waitFor({timeout:20000});
+  assert.equal(await page.getAttribute('#ghmsg','class'),'no');
+  assert(await page.isVisible('#all'));
+  github=usual;
+  Object.assign(status,{fw:'2.11.0',version:'2.11.0'});
   // Firmware current, interface behind: offer the interface alone and show progress.
   Object.assign(status,{version:'2.10.0'});
   await page.click('#chk');

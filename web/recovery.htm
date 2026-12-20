@@ -92,14 +92,24 @@ function github(s){
  else if(!checked&&!g.tag){checked=true;start('/gd/check')}
 }
 async function poll(){
- try{await refresh();fails=0;if(target&&statusData.fw===target){$('ghmsg').textContent='Updated to '+target+'. Open GlowDeck to use it.';target=''}}
- catch(e){
-  // A missed answer while downloading keeps the last progress and asks again. During a firmware
-  // update the controller restarts, so keep asking until it is back.
-  const restart=lastPhase===4||!!target;
-  if(restart)$('ghmsg').textContent='Waiting for the controller to restart\u2026';
-  else if(++fails>20){$('ghmsg').textContent='The controller is not answering. Reload this page to see the result.';return}
-  timer=setTimeout(poll,restart?3000:2000);
+ try{
+  await refresh();fails=0;
+  if(target&&!statusData.gh?.phase){
+   // Back from a firmware update. Otherwise the controller's own message says what happened.
+   if(statusData.fw===target)$('ghmsg').textContent='Updated to '+target+'. Open GlowDeck to use it.';
+   target='';
+  }
+ }catch(e){
+  // A missed answer keeps the last progress and asks again. Erasing and writing firmware keeps
+  // the controller from answering for a while, and after an update it restarts.
+  ++fails;
+  if(lastPhase===4)$('ghmsg').textContent='Waiting for the controller to restart\u2026';
+  else if(target||lastPhase>0){
+   if(fails>=3)$('ghmsg').textContent='The controller is busy with the update and not answering yet. Keep this page open\u2026';
+   if(fails>150){$('ghmsg').textContent='The controller is not answering. Reload this page to see the result.';return}
+  }
+  else if(fails>20){$('ghmsg').textContent='The controller is not answering. Reload this page to see the result.';return}
+  timer=setTimeout(poll,lastPhase===4||target?3000:2000);
  }
 }
 async function start(path){
