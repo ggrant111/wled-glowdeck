@@ -48,6 +48,12 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
    await page.click('#install');
    await page.getByText('Done').waitFor();
   }
+  // Without room to keep the current interface, the update replaces it and says so.
+  state.keep=data.length-1;
+  await page.reload();
+  await select(data);
+  await page.getByText(/not room to keep the current interface during the update, so it is removed first/).waitFor();
+  assert(!await page.isDisabled('#install'));
   assert.equal(await page.locator('button').count(),1,'no rollback button');
   assert(await page.isVisible('#open'));
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
