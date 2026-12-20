@@ -127,9 +127,42 @@ int main(int argc,char** argv){
   correctPIN=false;
   upload(a,403);
   correctPIN=true;
+  auto sealed=[](Bytes x){SHA256(x.data(),x.size()-32,x.data()+x.size()-32);return x;};
+  auto banks=[&](){return int(files.count(bank(0))+files.count(bank(1)));};
+  // A valid package grown by n bytes at the end of the Sports stream.
+  auto grow=[&](size_t n){
+    Bytes x=a;
+    x.insert(x.end()-32,n,0);
+    uint32_t sports;memcpy(&sports,x.data()+60,4);sports+=n;memcpy(x.data()+60,&sports,4);
+    return sealed(x);
+  };
+  // Room for one interface only: a package for this board replaces the active one.
   WLED_FS.capacity=WLED_FS.usedBytes()+49152+a.size()-1;
-  upload(a,409);
-  WLED_FS.capacity=262144;
+  upload(a,200);
+  assert(current(h)==0 && banks()==1 && files[bank(0)]==a && files["/presets.json"]==Bytes(4000,42));
+  server.get("/gd/status",&q);
+  assert(q.payload.find(R"("keep":)"+std::to_string(a.size()-1)+"}")!=String::npos);
+  assert(q.payload.find(R"("room":)"+std::to_string(2*a.size()-1)+",")!=String::npos);
+  // Too big even without the active interface, or built for another board: nothing is removed.
+  WLED_FS.capacity=WLED_FS.usedBytes()+49152;
+  upload(grow(4096),409);
+  assert(current(h)==0 && files[bank(0)]==a);
+  Bytes other=a;
+  other[8]^=1;
+  upload(sealed(other),409);
+  assert(current(h)==0 && files[bank(0)]==a);
+  // A replacement that fails verification leaves the embedded recovery page.
+  WLED_FS.capacity=WLED_FS.usedBytes()+49152+a.size()-1;
+  Bytes bad=a;
+  bad.back()^=1;
+  upload(bad,422);
+  assert(current(h)==-1 && banks()==0 && !files.count(marker) && files["/presets.json"]==Bytes(4000,42));
+  page(&q,false);
+  assert(q.body.empty());
+  upload(a,200);
+  assert(current(h)==0 && banks()==1);
+  // With room for both, the active interface stays until the new one is verified.
+  WLED_FS.capacity=std::max<size_t>(262144,WLED_FS.usedBytes()+49152+a.size()+4096);
   Bytes b=a;
   b.back()^=1;
   upload(b,422);
@@ -141,7 +174,6 @@ int main(int argc,char** argv){
   b=a;
   b[32]='7';
   seal();
-  auto banks=[&](){return int(files.count(bank(0))+files.count(bank(1)));};
   upload(b,200);
   // Only the new interface is kept.
   assert(current(h)==1 && h.version[0]=='7' && banks()==1 && !files.count(bank(0)));

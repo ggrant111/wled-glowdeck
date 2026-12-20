@@ -2,6 +2,8 @@
 // All filesystem operations are serialized by the AsyncTCP server callbacks.
 // One interface is kept. Uploads alternate between two file names so the active package
 // stays usable until its replacement is verified, then the replaced file is deleted.
+// When storage cannot hold both, an upload whose header matches this board deletes the
+// active package first. If that upload then fails, the embedded recovery page is served.
 #pragma once
 #include <mbedtls/md.h>
 #include "gd_recovery.h"
@@ -19,13 +21,18 @@ constexpr char temp[]="/gd-switch";
 const char* bank(int n){return n?"/gd-b.gdu":"/gd-a.gdu";}
 Request* writer=nullptr;
 bool failed=false;
-bool valid(fs::File &f, Header &h){
-  if(!f || f.size()<96 || f.size()>maxSize || !f.seek(0) ||
-     f.read((uint8_t*)&h,sizeof(h))!=sizeof(h) || memcmp(h.magic,"GDU2501!",8) ||
+// Header checks that need no file access: magic, board, version and sizes against the total.
+bool headerOk(const Header &h, size_t total){
+  if(total<96 || total>maxSize || memcmp(h.magic,"GDU2501!",8) ||
      strncmp(h.board,GD_BOARD,sizeof(h.board)) || !h.version[0] || h.version[23] ||
      h.mainSize<20 || h.sportsSize<20 || h.mainSize>maxSize || h.sportsSize>maxSize ||
-     f.size()!=96+h.mainSize+h.sportsSize) return false;
+     total!=96+h.mainSize+h.sportsSize) return false;
   for(char c:h.version) if(c && !isalnum((unsigned char)c) && c!='.' && c!='-') return false;
+  return true;
+}
+bool valid(fs::File &f, Header &h){
+  if(!f || f.size()<96 || f.size()>maxSize || !f.seek(0) ||
+     f.read((uint8_t*)&h,sizeof(h))!=sizeof(h) || !headerOk(h,f.size())) return false;
   for(size_t start:{size_t(64),size_t(64+h.mainSize)})
     if(!f.seek(start) || f.read()!=31 || f.read()!=139 || f.read()!=8) return false;
   if(!f.seek(0)) return false;
@@ -106,6 +113,20 @@ size_t room(){
   size_t used=WLED_FS.usedBytes()+reserve,total=WLED_FS.totalBytes();
   return total>used?total-used:0;
 }
+// Bytes the active package occupies, which an upload may reclaim.
+size_t installed(){
+  Header h{};
+  int n=current(h);
+  if(n<0)return 0;
+  auto f=WLED_FS.open(bank(n),"r");
+  return f?f.size():0;
+}
+// Delete the active package and its marker; afterwards page() serves recovery.
+void dropActive(){
+  for(int i=0;i<2;i++)if(WLED_FS.exists(bank(i)))WLED_FS.remove(bank(i));
+  if(WLED_FS.exists(marker))WLED_FS.remove(marker);
+  updateFSInfo();
+}
 bool allowed(Request* q){
   if(!q->hasHeader("Origin") || q->getHeader("Origin")->value()!=String("http://")+q->host())return false;
   return correctPIN && inLocalSubnet(q->client()->remoteIP()) && isTrustedSource(q,true)
@@ -122,7 +143,16 @@ void receive(Request* q,uint8_t* data,size_t len,size_t index,size_t total){
   if(!index){
     if(writer || !allowed(q) || total<96 || total>maxSize)return;
     prune();
-    if(total>room())return;
+    if(total>room()){
+      // Not enough room to keep the active interface: replace it, but only with a package
+      // for this board that will fit once the old one is gone.
+      Header h{};
+      if(len<sizeof(h))return;
+      memcpy(&h,data,sizeof(h));
+      if(!headerOk(h,total) || total>room()+installed())return;
+      dropActive();
+      if(total>room())return;
+    }
     writer=q;
     q->onDisconnect([q](){finish(q);});
     q->_tempFile=WLED_FS.open(staging,"w");
@@ -157,9 +187,12 @@ void routes(){
   server.on("/gd/status",HTTP_GET,[](Request* q){
     Header h{};
     int n=current(h);
-    char out[160];
-    snprintf(out,sizeof(out),"{\"board\":\"%s\",\"version\":\"%s\",\"room\":%u}",
-      GD_BOARD,n<0?"":h.version,unsigned(room()));
+    // room: largest package an update can install (the active one may be replaced).
+    // keep: largest package that installs while the active interface stays in place.
+    const size_t keep=room();
+    char out[192];
+    snprintf(out,sizeof(out),"{\"board\":\"%s\",\"version\":\"%s\",\"room\":%u,\"keep\":%u}",
+      GD_BOARD,n<0?"":h.version,unsigned(keep+installed()),unsigned(keep));
     q->send(200,"application/json",out);
   });
   server.on("/gd/install",HTTP_POST,install,nullptr,receive);

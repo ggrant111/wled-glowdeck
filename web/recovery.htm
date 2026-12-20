@@ -47,7 +47,7 @@ file.onchange=async()=>{
  if(!gdu||board!==statusData.board){msg.textContent='Select a compatible GlowDeck package for this board.';return}
  if(f.size>163840){msg.textContent='This package is too large for GlowDeck.';return}
  if(f.size>statusData.room){msg.textContent='Insufficient storage: the package needs '+Math.ceil(f.size/1024)+' KiB and '+Math.floor(statusData.room/1024)+' KiB is free. Free up space on the controller, then try again.';return}
- msg.textContent='Ready to install.';btn.disabled=busy;
+ msg.textContent=statusData.version&&f.size>statusData.keep?'Ready to install. There is not room to keep the current interface during the update, so it is removed first. If the upload fails, this page stays available to try again.':'Ready to install.';btn.disabled=busy;
 };
 async function send(action,body){
  if(busy)return;
