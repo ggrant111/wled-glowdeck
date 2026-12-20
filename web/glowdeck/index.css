@@ -1983,49 +1983,40 @@ dialog.sheet {color:var(--c-f);padding-bottom:max(env(safe-area-inset-bottom),16
 #gdHostL:not(:empty) {color:#bbf763;font-weight:600}
 .gdRemote .device {box-shadow:inset 0 0 0 2px #bbf763}
 /* Schedules (Presets tab) */
-#psMode {display:flex;width:var(--page);max-width:720px;margin:0 auto 14px;box-sizing:border-box;background:var(--inset);border-radius:14px;padding:4px;gap:4px}
-#psMode button {flex:1;height:38px;border:0;border-radius:10px;background:none;color:var(--c-b);font:600 14px system-ui;display:flex;align-items:center;justify-content:center;gap:8px;cursor:pointer}
-#psMode [aria-pressed=true] {color:var(--c-f);background:var(--c-4);box-shadow:0 1px 4px #0002}
-#scNextB:not(:empty) {font-size:12px;font-weight:600;padding:2px 7px;border-radius:8px;background:color-mix(in srgb,var(--accent) 18%,transparent);color:var(--accent)}
-#scPane {display:none;width:var(--page);max-width:720px;margin:0 auto;box-sizing:border-box;padding-bottom:24px;text-align:left}
-#Presets.sched #scPane {display:block}
-#Presets.sched>h1,#Presets.sched #psFind,#Presets.sched #pcont,#Presets.sched #putil {display:none!important}
-.scStat {background:var(--c-2);border-radius:16px;padding:12px 14px;margin-bottom:12px;box-shadow:inset 0 0 0 1px var(--line)}
-.scStat p {margin:0;font-size:14px;color:var(--c-b);line-height:1.5}
-.scWarn {display:flex;align-items:center;gap:10px;justify-content:space-between;margin:10px 0 0;padding:10px 12px;border-radius:12px;background:color-mix(in srgb,var(--c-y,#ffcc45) 12%,var(--c-2));font-size:14px;line-height:1.4}
-#scPane>.scWarn {margin:0 0 12px}
-.scWarn .btn {flex:none;margin:0;width:auto;white-space:nowrap}
-.scLink {background:none;border:0;padding:0;color:var(--accent);font:inherit;font-weight:600;cursor:pointer;text-decoration:underline;text-underline-offset:2px}
-.scNext {margin:4px 2px 12px;font-size:15px;color:var(--c-b)}
-.scNext b {color:var(--c-f);font-weight:620}
-.scC {display:flex;align-items:center;gap:8px;margin-bottom:8px;padding:4px 14px 4px 4px;border-radius:16px;background:var(--c-2);box-shadow:inset 0 0 0 1px var(--line)}
-.scC.off .scMain b,.scC.off .scMain span {color:var(--c-b)}
-.scMain {flex:1;min-width:0;display:grid;gap:2px;text-align:left;padding:12px;border:0;background:none;color:inherit;border-radius:12px;cursor:pointer}
-.scMain:disabled {cursor:default}
-.scMain b {font-size:18px;font-weight:650;letter-spacing:-.3px}
-.scMain span {font-size:14px;color:var(--c-c);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.scMain em {font-style:normal;font-size:13px;color:var(--c-b)}
-.scMain em.w {color:var(--c-r);font-weight:600}
-.scSw {position:relative;flex:none;width:48px;height:28px;cursor:pointer}
-.scSw input {position:absolute;opacity:0;width:100%;height:100%;margin:0;cursor:pointer}
-.scSw span {position:absolute;inset:0;border-radius:14px;background:var(--c-5);transition:background .2s;pointer-events:none}
-.scSw span:after {content:"";position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:#fff;transition:transform .2s;box-shadow:0 1px 3px #0004}
-.scSw input:checked+span {background:#bbf763}
-.scSw input:checked+span:after {transform:translateX(20px)}
-.scSw input:focus-visible+span {outline:2px solid var(--accent);outline-offset:2px}
-.scEmpty {color:var(--c-b);font-size:15px;margin:16px 2px}
-.scTpl {display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin:8px 0 16px}
-.scT {display:grid;gap:2px;text-align:left;padding:12px 14px;border:1px dashed var(--c-5);border-radius:14px;background:none;color:var(--c-f);cursor:pointer;font:inherit}
-.scT b {font-size:15px;font-weight:620}
-.scT span {font-size:13px;color:var(--c-b)}
-.scBar {display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:12px;font-size:13px;color:var(--c-b)}
-.scBar .btn {margin:0;width:auto;min-height:46px;padding:0 22px}
-.scKinds,.scQuick {display:flex;gap:6px;flex-wrap:wrap}
-.scKinds .btn {flex:1;min-width:0}
-.scKinds [aria-pressed=true],.scQuick [aria-pressed=true],.scDays [aria-pressed=true] {box-shadow:inset 0 0 0 2px #bbf763;color:var(--accent)}
-.scDays {display:flex;gap:6px;margin-top:8px}
-.scDays button {flex:1;aspect-ratio:1;max-width:46px;border-radius:50%;border:0;background:var(--c-3);color:var(--c-c);font:600 14px system-ui;cursor:pointer}
-.scDays [aria-pressed=true] {background:#bbf763;color:#111!important;box-shadow:none}
-.scSum {margin:14px 0 4px;padding:12px;border-radius:12px;background:var(--c-2);font-size:14px;line-height:1.45}
-#scEdit .gsF select {appearance:auto}
+#psMode,#scPane {width:var(--page);max-width:720px;margin:0 auto;box-sizing:border-box}
+#psMode {display:flex;margin-bottom:14px;background:var(--inset);border-radius:14px;padding:4px;gap:4px}
+#psMode button {flex:1;height:38px;border:0;border-radius:10px;background:none;color:var(--c-b);font:600 14px system-ui;display:flex;align-items:center;justify-content:center;gap:8px}
+#psMode [aria-pressed=true] {color:var(--c-f);background:var(--c-4)}
+#scNextB:not(:empty),.scSum,.scStat {border-radius:8px;background:var(--c-2)}
+#scNextB:not(:empty) {font-size:12px;padding:2px 7px;color:var(--accent)}
+#scPane {display:none;padding-bottom:24px;text-align:left;font-size:14px;color:var(--c-b)}
+.sched #scPane {display:block}
+.sched>h1,.sched #psFind,.sched #pcont,.sched #putil {display:none!important}
+.scStat,.scC {padding:12px 14px;margin-bottom:10px;border-radius:16px;line-height:1.5}
+.scStat p {margin:0}
+.scWarn {display:flex;align-items:center;gap:10px;justify-content:space-between;margin:8px 0;padding:10px 12px;border-radius:12px;background:#ffcc4520;color:var(--c-f)}
+.scWarn .btn,.scBar .btn {flex:none;margin:0;width:auto}
+.scLink {background:none;border:0;padding:0;color:var(--accent);font:inherit;font-weight:600;text-decoration:underline}
+.scC {display:flex;align-items:center;gap:8px;padding:4px 14px 4px 4px;background:var(--c-2)}
+.scMain,.scT {flex:1;min-width:0;display:grid;text-align:left;padding:12px;border:0;background:none;color:var(--c-f);font:inherit;border-radius:12px}
+.scMain b {font-size:18px}
+.scMain span {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.scMain em {font-style:normal;font-size:13px}
+.scMain em.w {color:var(--c-r)}
+.off .scMain b {color:var(--c-b)}
+.scSw {position:relative;width:48px;height:28px;flex:none}
+.scSw input {position:absolute;inset:0;opacity:0;margin:0;width:100%;height:100%}
+.scSw span {position:absolute;inset:0;border-radius:14px;background:var(--c-5);pointer-events:none}
+.scSw span:after {content:"";position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:#fff;transition:transform .2s}
+.scSw :checked+span,.scDays [aria-pressed=true] {background:#bbf763;color:#111}
+.scSw :checked+span:after {transform:translateX(20px)}
+.scTpl {display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0}
+.scT {border:1px dashed var(--c-5)}
+.scBar {display:flex;align-items:center;justify-content:space-between;margin-top:12px}
+.scKinds,.scDays {display:flex;gap:6px}
+.scKinds .btn {flex:1}
+.scKinds [aria-pressed=true],.scQuick [aria-pressed=true] {box-shadow:inset 0 0 0 2px #bbf763}
+.scDays {margin-top:8px}
+.scDays button {flex:1;aspect-ratio:1;max-width:46px;border-radius:50%;border:0;background:var(--c-3);color:var(--c-c);font-weight:600}
+.scSum {margin:14px 0 4px;padding:12px}
 #gdNavList button svg {width:22px;height:22px;margin:0 2px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}

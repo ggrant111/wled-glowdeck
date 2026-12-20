@@ -81,7 +81,6 @@ function isRgbBlack(a) {return (parseInt(a.r) == 0 && parseInt(a.g) == 0 && pars
 function rgbStr(a) {return "rgb(" + a.r + "," + a.g + "," + a.b + ")";}
 
 // brightness approximation for selecting white as text color if background bri < 127, and black if higher
-function rgbBri(a) {return 0.2126*parseInt(a.r) + 0.7152*parseInt(a.g) + 0.0722*parseInt(a.b);}
 
 // sets background of color slot selectors
 function setCSL(cs) {
@@ -1095,12 +1094,6 @@ function btype(b)
 	return "?";
 }
 
-function bname(o)
-{
-	if (o.name=="WLED") return o.ip;
-	return esc(o.name);
-}
-
 // ---------- schedules ----------
 // GlowDeck edits WLED's own timer list (cfg.json "timers.ins"), so schedules
 // keep running on the controller and match Settings → Time & Macros.
@@ -1109,30 +1102,21 @@ function bname(o)
 const SC_SUNRISE = 255, SC_SUNSET = 254, SC_HOURLY = 24, SC_ALLDAYS = 127;
 const SC_DAYS = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
 const SC_MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-// WLED's built-in time zones (index = cfg "if.ntp.tz") with their UTC offsets in
-// minutes in January and July, used to match this browser's time zone.
-const SC_TZ = [['UTC',0,0],['UK (GMT/BST)',0,60],['Central Europe',60,120],['Eastern Europe',120,180],
-	['US Eastern',-300,-240],['US Central',-360,-300],['US Mountain',-420,-360],['US Arizona',-420,-420],['US Pacific',-480,-420],
-	['China (CST, AWST, PHST)',480,480],['Japan (JST, KST)',540,540],['Australia Eastern',660,600],['New Zealand',780,720],
-	['North Korea',540,540],['India',330,330],['Saskatchewan',-360,-360],['Australia Northern',570,570],['Australia Southern',630,570],
-	['Hawaii',-600,-600],['Novosibirsk',420,420],['Alaska',-540,-480],['Mexico Central',-360,-360],['Pakistan',300,300],
-	['Brasília',-180,-180],['Australia Western (Perth)',480,480]];
+// UTC offsets in minutes (January, July) of WLED's built-in time zones; the
+// index is cfg "if.ntp.tz". Zones with the same offsets behave the same.
+const SC_TZ = [0,0,0,60,60,120,120,180,-300,-240,-360,-300,-420,-360,-420,-420,-480,-420,480,480,540,540,660,600,780,720,
+	540,540,330,330,-360,-360,570,570,630,570,-600,-600,420,420,-540,-480,-360,-360,300,300,-180,-180,480,480];
 var sc = {cfg:null, list:[], base:'', ok:false, err:'', loading:null, legacy:false, edit:-1, draft:null};
 
 function scOn() {return gId('Presets').classList.contains('sched');}
 function scMax() {return lastinfo.arch === 'esp8266' ? 16 : 64;}
 function scReset() {sc = {cfg:null, list:[], base:'', ok:false, err:'', loading:null, legacy:false, edit:-1, draft:null}; gId('scEdit')?.close(); gId('scLoc')?.close(); scRender();}
 function scLegacy() {return (lastinfo.vid||0) < 2605010;} // WLED before 16.0 keeps 8 fixed time slots plus one sunrise and one sunset slot
-function scTzName(i) {return SC_TZ[i] ? SC_TZ[i][0] : 'time zone ' + i;}
 function scTzGuess() {
-	let zone = '';
-	try {zone = Intl.DateTimeFormat().resolvedOptions().timeZone || '';} catch(e) {}
 	const y = new Date().getFullYear(), jan = -new Date(y,0,1).getTimezoneOffset(), jul = -new Date(y,6,1).getTimezoneOffset();
-	const all = SC_TZ.map((t, i) => t[1] === jan && t[2] === jul ? i : -1).filter(i => i >= 0);
-	// zones with the same offsets: prefer the one named after this region
-	const pick = {'America/Mexico':21, 'America/Regina':15, 'America/Swift':15, 'Asia/Pyongyang':13, 'Australia/Perth':24};
-	const k = Object.keys(pick).find(p => zone.startsWith(p) && all.includes(pick[p]));
-	return {zone, tz: k ? pick[k] : all.length ? all[0] : -1, same: all};
+	const same = [];
+	for (let i = 0; i < SC_TZ.length; i += 2) if (SC_TZ[i] === jan && SC_TZ[i+1] === jul) same.push(i/2);
+	return {tz: same.length ? same[0] : -1, same};
 }
 
 // cfg entry <-> editable schedule
@@ -1358,13 +1342,9 @@ async function scMakePreset(name) {
 function scIssues() {
 	const out = [], n = scNtp(), clk = scClock(), g = scTzGuess();
 	if (!sc.cfg) return out;
-	if (!n.en) out.push(['ntp', `Automatic time is off, so schedules can run at the wrong time${clk ? '' : '. The clock is not set'}.`, 'Turn on']);
-	else if (!clk) out.push(['', 'The controller has not received the time yet. Check that it can reach the internet.']);
-	const dev = /Mobi/.test(navigator.userAgent) ? 'phone' : 'computer';
-	if (g.tz >= 0 && !g.same.includes(n.tz))
-		out.push(['tz', `The controller uses ${scTzName(n.tz)} time but this ${dev} is on ${g.zone.replace(/_/g,' ')}.`, 'Use ' + scTzName(g.tz)]);
-	else if (g.tz < 0 && clk && Math.abs(clk.off + new Date().getTimezoneOffset()) >= 15)
-		out.push(['', `The controller’s clock differs from this ${dev}. Choose its time zone in Time & Macros settings.`]);
+	if (!n.en) out.push(['ntp', 'Automatic time is off, so schedules can run at the wrong time.', 'Turn on']);
+	else if (!clk) out.push(['', 'The controller has no time yet. Check its internet connection.']);
+	if (g.tz >= 0 && !g.same.includes(n.tz)) out.push(['tz', 'The controller’s time zone differs from this device.', 'Use this time zone']);
 	if (!scHasLoc() && sc.list.some(t => t.h >= SC_SUNSET)) out.push(['loc', 'Sunrise and sunset schedules need the controller’s location.', 'Set location']);
 	return out;
 }
@@ -1386,35 +1366,30 @@ async function scFix(k) {
 		const ntp = {en:true};
 		if (g.tz >= 0 && (k === 'tz' || !sc.cfg.if.ntp.en)) ntp.tz = g.tz;
 		await scPost({if:{ntp}});
-		showToast(k === 'tz' ? `Time zone set to ${scTzName(g.tz)}` : 'Automatic time is on');
+		showToast(k === 'tz' ? 'Time zone updated' : 'Automatic time is on');
 		await scLoad(true);
 		setTimeout(() => requestJson(), 3000); // the clock updates once WLED reaches a time server
 	} catch(e) {showToast(esc(e.message), true);}
 }
 function scLocOpen() {
-	const s = gsSheet('scLoc', 'Controller location', 'Cancel'), n = scNtp();
-	const geo = window.isSecureContext && navigator.geolocation;
+	const s = gsSheet('scLoc', 'Controller location', 'Cancel'), n = scNtp(), v = k => scHasLoc() ? n[k] : '';
 	s.querySelector('.gsBody').innerHTML =
-		`<p class="gsHint">Sunrise and sunset are worked out from the controller’s location. Two decimal places are enough.</p>`+
-		`<div class="gsRow"><label class="gsF">Latitude<input id="scLat" type="number" step="0.01" min="-90" max="90" inputmode="decimal" placeholder="40.76" value="${scHasLoc() ? n.lt : ''}"></label>`+
-		`<label class="gsF">Longitude<input id="scLon" type="number" step="0.01" min="-180" max="180" inputmode="decimal" placeholder="-111.89" value="${scHasLoc() ? n.ln : ''}"></label></div>`+
-		(geo ? `<button type="button" class="btn btn-s" data-g>Use my location</button>` : `<p class="gsHint">Tip: find your coordinates in a maps app. South and west are negative.</p>`)+
-		`<p class="gsHint">WLED works out new sunrise and sunset times at its next time sync, within 12 hours. Restart the controller to use them today.</p>`+
-		`<div class="gsRow gsEnd"><button type="button" class="btn" data-s="1">Save and restart</button><button type="button" class="btn gsPri" data-s="0">Save</button></div>`;
+		`<p class="gsHint">Used for sunrise and sunset. South and west are negative.</p>`+
+		`<div class="gsRow"><label class="gsF">Latitude<input id="scLat" type="number" step="0.01" inputmode="decimal" placeholder="40.76" value="${v('lt')}"></label>`+
+		`<label class="gsF">Longitude<input id="scLon" type="number" step="0.01" inputmode="decimal" placeholder="-111.89" value="${v('ln')}"></label></div>`+
+		`<p class="gsHint">WLED uses a new location after its next time sync, or right away after a restart.</p>`+
+		`<div class="gsRow gsEnd"><button class="btn" data-s="1">Save and restart</button><button class="btn gsPri" data-s="0">Save</button></div>`;
 	s.onclick = async e => {
-		if (e.target.closest('[data-g]')) return navigator.geolocation.getCurrentPosition(p => {
-			gId('scLat').value = p.coords.latitude.toFixed(2); gId('scLon').value = p.coords.longitude.toFixed(2);
-		}, () => showToast('Location unavailable', true));
 		const b = e.target.closest('[data-s]');
 		if (!b) return;
-		const lt = parseFloat(gId('scLat').value), ln = parseFloat(gId('scLon').value);
-		if (!(Math.abs(lt) <= 90) || !(Math.abs(ln) <= 180) || (Math.abs(lt) < .1 && Math.abs(ln) < .1)) return showToast('Enter a latitude and longitude', true);
+		const lt = +gId('scLat').value, ln = +gId('scLon').value;
+		if (!(Math.abs(lt) <= 90 && Math.abs(ln) <= 180) || Math.abs(lt) + Math.abs(ln) < .1) return showToast('Enter a latitude and longitude', true);
 		b.disabled = true;
 		try {
 			await scPost({if:{ntp:{lt:+lt.toFixed(4), ln:+ln.toFixed(4)}}});
 			s.close();
-			if (b.dataset.s === '1') {await requestJson({rb:true}); showToast('Location saved. The controller is restarting');}
-			else showToast('Location saved');
+			if (+b.dataset.s) await requestJson({rb:true});
+			showToast(+b.dataset.s ? 'Location saved. Restarting' : 'Location saved');
 			await scLoad(true);
 		} catch(err) {showToast(esc(err.message), true);}
 		b.disabled = false;
@@ -1438,8 +1413,7 @@ function scRender() {
 	}
 	const issues = sc.legacy ? [] : scIssues(), max = scMax();
 	let h = `<div class="scStat"><p>${scStatus()}</p>${issues.map(([k, t, b]) => `<div class="scWarn"><span>${esc(t)}</span>${b ? `<button type="button" class="btn btn-s" data-fix="${k}">${esc(b)}</button>` : ''}</div>`).join('')}</div>`;
-	if (sc.legacy) h += `<div class="scWarn"><span>This controller runs WLED ${esc(lastinfo.ver||'')}. Its schedules are shown here and can be changed in its Time & Macros settings.</span><button type="button" class="btn btn-s" data-e="legacy">Open settings</button></div>`;
-	if (first >= 0) h += `<p class="scNext">Next: <b>${scWhat(sc.list[first].p)}</b> ${scNextText(nexts[first])}</p>`;
+	if (sc.legacy) h += `<div class="scWarn"><span>Change schedules for WLED ${esc(lastinfo.ver||'')} in its settings.</span><button class="btn btn-s" data-e="legacy">Settings</button></div>`;
 	h += sc.list.map((t, i) => {
 		const n = nexts[i], dup = t.en && sc.list.some((u, j) => j !== i && u.en && u.h === t.h && u.m === t.m && (u.dow & t.dow));
 		let note = !t.en ? 'Off' : scMissing(t.p) ? 'Preset is missing' : t.h >= SC_SUNSET && !scHasLoc() ? 'Needs the location' : dup ? 'Same time as another schedule' : n ? 'Next ' + scNextText(n) : '';
@@ -1450,7 +1424,7 @@ function scRender() {
 			(sc.legacy ? '' : `<label class="scSw" title="${t.en ? 'On' : 'Off'}"><input type="checkbox" data-e="tgl" data-i="${i}"${t.en ? ' checked' : ''} aria-label="${esc(scWhen(t))} on"><span></span></label>`)+
 			`</div>`;
 	}).join('');
-	if (!sc.list.length) h += `<p class="scEmpty">No schedules yet. Start from one of these or add your own.</p>`;
+	if (!sc.list.length) h += `<p class="scEmpty">No schedules yet. Start from one of these:</p>`;
 	if (!sc.legacy && sc.list.length < 3) h += `<div class="scTpl">${[
 		['sunset','On at sunset','Every day'],
 		['bed','Off at bedtime','11:00 PM every day'],
@@ -3478,7 +3452,6 @@ setInterval(()=>{
 	gId('heart').style.color = `hsl(${hc}, 100%, 50%)`;
 }, 910);
 
-function openGH() { window.open("https://github.com/wled/WLED/wiki"); }
 
 var cnfr = false;
 function cnfReset()
@@ -3751,13 +3724,6 @@ function expand(i)
 		behavior: 'smooth',
 		block: 'center'
 	});
-}
-
-function unfocusSliders()
-{
-	gId("sliderBri").blur();
-	gId("sliderSpeed").blur();
-	gId("sliderIntensity").blur();
 }
 
 // sliding UI

@@ -89,7 +89,7 @@ try{
   assert.ok(Math.abs(rh*60+ +rm-(7*60+48))<=6,'sunrise '+stat);
   assert.ok(Math.abs((+sh+12)*60+ +sm-(17*60+3))<=6,'sunset '+stat);
   assert.match(await p.textContent('.scC >> nth=1'),/15 min before sunset.*Next today 4:\d\d PM/s);
-  assert.match(await p.textContent('.scNext'),/Next: Evening glow today 4:\d\d PM/,'sunset comes before bedtime');
+  assert.match(await p.textContent('#scNextB'),/^4:\d\d PM$/,'sunset comes before bedtime');
 
   // Weekday wake-up with a different time, and a holiday-season date range.
   await p.click('[data-e=add]');
@@ -147,7 +147,7 @@ try{
   old.cfg.if.ntp.en=true;old.cfg.if.ntp.tz=6;
   old.cfg.timers.ins=[{en:1,hour:255,min:10,macro:1,dow:127},{en:1,hour:255,min:0,macro:2,dow:127},{en:1,hour:7,min:0,macro:2,dow:31}];
   const o=await open(browser,old);
-  assert.match(await o.p.textContent('#scPane'),/runs WLED 0\.15\.0/);
+  assert.match(await o.p.textContent('#scPane'),/Change schedules for WLED 0\.15\.0 in its settings/);
   assert.deepEqual(await o.p.$$eval('.scMain b',e=>e.map(x=>x.textContent)),['10 min after sunrise','Sunset','7:00 AM']);
   assert.equal(await o.p.locator('.scSw').count(),0);
   assert.equal(await o.p.locator('[data-e=add]').count(),0);
