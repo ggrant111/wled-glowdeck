@@ -7,6 +7,7 @@
 // active package first. If that upload then fails, the embedded recovery page is served.
 #pragma once
 #include <mbedtls/md.h>
+#include <mutex>
 #include "gd_recovery.h"
 namespace gdu {
 using Request = AsyncWebServerRequest;
@@ -52,10 +53,28 @@ bool valid(fs::File &f, Header &h){
   mbedtls_md_free(&ctx);
   return ok;
 }
+// The last package that passed valid(), by bank and size. /gd/status and every page load look up
+// the active package; hashing 100 KB each time is slow, above all while a GitHub download writes
+// to the same filesystem. Any change made here forgets it, and so does a restart. A file replaced
+// from outside (/edit) with a different size is verified again.
+struct Verified { int bank=-1; size_t size=0; Header h{}; };
+Verified verified;
+std::mutex verifiedLock;
+void forget(){std::lock_guard<std::mutex> g(verifiedLock);verified.bank=-1;}
 bool readBank(int n,Header &h){
   if(!WLED_FS.exists(bank(n)))return false;
   auto f=WLED_FS.open(bank(n),"r");
-  return valid(f,h);
+  if(!f)return false;
+  {
+    std::lock_guard<std::mutex> g(verifiedLock);
+    if(verified.bank==n && verified.size==f.size()){h=verified.h;return true;}
+  }
+  if(!valid(f,h))return false;
+  std::lock_guard<std::mutex> g(verifiedLock);
+  verified.bank=n;
+  verified.size=f.size();
+  verified.h=h;
+  return true;
 }
 int current(Header &h){
   int n=0;
@@ -67,6 +86,7 @@ int current(Header &h){
   return readBank(1-n,h)?1-n:-1;
 }
 bool selectBank(int n){
+  forget();
   auto f=WLED_FS.open(temp,"w");
   if(!f || f.write(uint8_t('A'+n))!=1)return false;
   f.close();
@@ -78,7 +98,7 @@ void prune(){
   Header h{};
   int n=current(h);
   for(int i=0;i<2;i++)
-    if(i!=n && WLED_FS.exists(bank(i)))WLED_FS.remove(bank(i));
+    if(i!=n && WLED_FS.exists(bank(i))){forget();WLED_FS.remove(bank(i));}
   if(n<0 && WLED_FS.exists(marker))WLED_FS.remove(marker);
 }
 void recovery(Request* q){
@@ -145,6 +165,7 @@ size_t capacity(bool tight=false){
 }
 // Delete the active package and its marker; afterwards page() serves recovery.
 void dropActive(){
+  forget();
   for(int i=0;i<2;i++)if(WLED_FS.exists(bank(i)))WLED_FS.remove(bank(i));
   if(WLED_FS.exists(marker))WLED_FS.remove(marker);
   updateFSInfo();
@@ -180,6 +201,7 @@ bool begin(fs::File &file,const uint8_t* head,size_t len,size_t total,bool tight
 }
 // Verify the staged package, make it the active interface and delete every other copy.
 bool commit(){
+  forget();
   Header h{};
   auto f=WLED_FS.open(staging,"r");
   bool ok=valid(f,h);
@@ -287,6 +309,7 @@ const char* compactPresets(){
 #endif
 namespace gdu {
 void routes(){
+  forget();
   // Reclaim partial uploads after a reset, before the first free-space check.
   if(WLED_FS.exists(staging))WLED_FS.remove(staging);
   if(WLED_FS.exists(temp))WLED_FS.remove(temp);

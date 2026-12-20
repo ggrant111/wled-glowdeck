@@ -162,8 +162,10 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
    return route.fulfill({status:202,body:'Started'});
   };
   const status=state;
+  let hang=0;
   await page.unroute('**/gd/status').catch(()=>{});
   await page.route('**/gd/status',route=>{
+   if(hang){hang--;return}  // never answered, as a controller busy with a download can do
    if(restart===1){restart=2;return route.fulfill({json:status})}
    if(restart===2){restart=3;Object.assign(status.gh,{phase:4});return route.fulfill({json:status})}
    if(restart===3){restart=4;return route.abort()}
@@ -192,8 +194,12 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
   assert.deepEqual(calls.slice(-1),['/gd/fetch']);
   await page.getByText(/Downloading interface… 10%/).waitFor();
   assert(await page.isVisible('#bar') && await page.isDisabled('#file'));
+  // One status request is never answered: the page times out, keeps the progress and asks again.
+  hang=1;
+  await page.waitForTimeout(1500);
   Object.assign(status,{version:'2.11.0',gh:{...status.gh,phase:0,ok:true,msg:'Interface installed'}});
-  await page.getByText('Up to date.').waitFor();
+  assert.match(await page.textContent('#ghmsg'),/Downloading interface… 10%/);
+  await page.getByText('Up to date.').waitFor({timeout:20000});
   // A release interface that only fits within the presets margin asks first; one that cannot fit
   // at all hides the buttons.
   Object.assign(status,{version:'2.10.0',room:1000,tight:200000,gh:{...status.gh,size:100000,msg:'Checked GitHub'}});

@@ -212,6 +212,16 @@ int main(int argc,char** argv){
   assert(current(h)==-1 && banks()==0 && !files.count(marker));
   upload(a,200);
   assert(current(h)==0 && banks()==1);
+  // The verified package is remembered, but a package removed or replaced with another size from
+  // outside is noticed without a restart.
+  assert(current(h)==0 && current(h)==0);
+  Bytes kept=files[bank(0)];
+  files.erase(bank(0));
+  assert(current(h)==-1);
+  files[bank(0)]=Bytes(kept.begin(),kept.end()-1);
+  assert(current(h)==-1);
+  files[bank(0)]=kept;
+  assert(current(h)==0);
 
   // 256 KiB filesystem with two legacy packages: the upload prunes the old one first.
   files[bank(1)]=b;
