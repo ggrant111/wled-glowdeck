@@ -104,6 +104,7 @@ enum {HTTP_GET,HTTP_POST};
 #define PROGMEM
 #define GD_HOST_TEST
 #include "../../firmware/ui_store.h"
+#include "../../firmware/sums.h"
 int main(int argc,char** argv){
   using namespace gdu;
   assert(argc==2);
@@ -279,5 +280,31 @@ int main(int argc,char** argv){
   server.post("/gd/presets",&q);
   correctPIN=true;
   assert(q.code==403 && files["/presets.json"]==text(padded));
+  // Release checksums are read in pieces of any size, without a buffer for the whole file.
+  {
+    const char* text=
+      "2b04011b453f8d8f8c7d5d673b63f61ca4f5377242c53c8c18fdbe6ee674a6ca  gd_c3_4m.factory.bin\n"
+      "ce79cab4aca0f3b1a34a84fb5e6aeef1b846f5424633cb034087e9f32d1c2771  gd_c3_4m.ota.bin\r\n"
+      "0000000000000000000000000000000000000000000000000000000000000000  gd_c3_4m.ota.bin.old\n"
+      "FAA0B05E28003F4CB1AFCCBC800ABFCA45B9DDDCC054C89A6B0EEBE1EB6AACA0 *gd_c3_4m.gdu";
+    for(size_t step:{size_t(1),size_t(7),size_t(64),size_t(4096)}){
+      gdsums::Parser p("gd_c3_4m.ota.bin","gd_c3_4m.gdu");
+      for(size_t i=0;i<strlen(text);i+=step)p.feed(text+i,std::min(step,strlen(text)-i));
+      p.finish();
+      assert(p.found[0] && p.found[1]);
+      assert(p.digest[0][0]==0xce && p.digest[0][31]==0x71 && p.digest[1][0]==0xfa && p.digest[1][31]==0xa0);
+    }
+    gdsums::Parser p("gd_c3_4m.ota.bin","gd_c3_4m.gdu");
+    const char* odd="zz04011b453f8d8f8c7d5d673b63f61ca4f5377242c53c8c18fdbe6ee674a6ca  gd_c3_4m.ota.bin\n"
+      "ce79cab4aca0f3b1a34a84fb5e6aeef1b846f5424633cb034087e9f32d1c2771 gd_c3_4m.gdu\n";
+    p.feed(odd,strlen(odd));
+    p.finish();
+    assert(!p.found[0] && !p.found[1]);
+    std::string longLine(400,'a');
+    longLine+="  gd_c3_4m.gdu\n";
+    p.feed(longLine.data(),longLine.size());
+    p.finish();
+    assert(!p.found[1]);
+  }
   puts("Filesystem UI checks passed");
 }

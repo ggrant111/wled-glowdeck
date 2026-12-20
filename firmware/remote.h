@@ -12,6 +12,7 @@
 #include <mbedtls/sha256.h>
 #include <sys/time.h>
 #include <memory>
+#include "gd_sums.h"
 #ifndef GD_REPO
 #define GD_REPO "ggrant111/wled-glowdeck"
 #endif
@@ -43,6 +44,12 @@ bool tagOk(const char* t,size_t n){
     if(!isalnum((unsigned char)c) && c!='.' && c!='-' && c!='_')return false;
   }
   return true;
+}
+// Reports which allocation failed and the largest free block, to tell memory limits apart.
+const char* lowMemory(const char* what){
+  static char why[96];
+  snprintf(why,sizeof(why),"Not enough memory %s (largest free block %u bytes). Try again shortly.",what,unsigned(ESP.getMaxAllocHeap()));
+  return why;
 }
 bool trusted(const char* url){
   for(const char* host:{"https://github.com/","https://release-assets.githubusercontent.com/",
@@ -98,10 +105,10 @@ struct Get {
 // hosts. `tag` (if given) receives the release tag that /latest/download redirects to.
 const char* open(Get& g,const char* path,const char* range=nullptr,char* tag=nullptr){
   std::unique_ptr<char[]> url(new (std::nothrow) char[urlMax]),next(new (std::nothrow) char[urlMax]);
-  if(!url || !next)return "Not enough memory";
+  if(!url || !next)return lowMemory("for the download address");
   snprintf(url.get(),urlMax,"%s%s",site,path);
   for(int hop=0;hop<5;hop++){
-    if(!heapReady())return "Not enough memory for HTTPS. Try again shortly.";
+    if(!heapReady())return lowMemory("for HTTPS");
     Hop info{next.get(),false};
     esp_http_client_config_t cfg={};
     cfg.url=url.get();
@@ -114,7 +121,7 @@ const char* open(Get& g,const char* path,const char* range=nullptr,char* tag=nul
     cfg.crt_bundle_attach=esp_crt_bundle_attach;
     cfg.user_agent="GlowDeck/2 WLED";
     g.h=esp_http_client_init(&cfg);
-    if(!g.h)return "Not enough memory for HTTPS";
+    if(!g.h)return lowMemory("for HTTPS");
     esp_http_client_set_header(g.h,"Accept-Encoding","identity");
     if(range)esp_http_client_set_header(g.h,"Range",range);
     if(esp_http_client_open(g.h,0)!=ESP_OK)return "Could not connect to GitHub";
@@ -158,42 +165,29 @@ const char* check(){
   st.size=96+h.mainSize+h.sportsSize;
   return nullptr;
 }
-bool hex(const char* s,uint8_t* out){
-  for(int i=0;i<64;i++){
-    char c=tolower((unsigned char)s[i]);
-    int v=c>='0'&&c<='9'?c-'0':c>='a'&&c<='f'?c-'a'+10:-1;
-    if(v<0)return false;
-    out[i/2]=i%2?out[i/2]|v:v<<4;
-  }
-  return true;
-}
 // Digests of this board's firmware and interface from the release's SHA256SUMS.txt.
 const char* sums(uint8_t fw[32],uint8_t ui[32]){
   char path[64];
   snprintf(path,sizeof(path),"download/%s/SHA256SUMS.txt",st.tag);
   Get g;
   if(const char* e=open(g,path))return e;
-  constexpr size_t cap=8192;
-  std::unique_ptr<char[]> text(new (std::nothrow) char[cap+1]);
-  if(!text)return "Not enough memory";
-  const int n=g.read((uint8_t*)text.get(),cap);
-  if(n<=0 || (g.length>0 && n!=g.length))return "Could not read the release checksums";
-  text[n]=0;
-  bool haveFw=false,haveUi=false;
-  // Lines: <64 hex digits><two spaces or space and asterisk><file name>
-  for(char* line=text.get();line && *line;){
-    char* end=strchr(line,'\n');
-    if(end)*end=0;
-    size_t len=strlen(line);
-    if(len && line[len-1]=='\r')line[--len]=0;
-    if(len>66){
-      const char* name=line+66;
-      if(!strcmp(name,GD_BOARD ".ota.bin"))haveFw=hex(line,fw);
-      else if(!strcmp(name,GD_BOARD ".gdu"))haveUi=hex(line,ui);
-    }
-    line=end?end+1:nullptr;
+  gdsums::Parser parse(GD_BOARD ".ota.bin",GD_BOARD ".gdu");
+  char buf[256];
+  int64_t total=0;
+  for(;;){
+    const int k=esp_http_client_read(g.h,buf,sizeof(buf));
+    if(k<0)return "Could not read the release checksums";
+    if(!k)break;
+    total+=k;
+    if(total>65536)return "The release checksum file is too large";
+    parse.feed(buf,k);
   }
-  return haveFw && haveUi?nullptr:"This board is missing from the release checksums";
+  parse.finish();
+  if(!total || (g.length>0 && total!=g.length))return "Could not read the release checksums";
+  if(!parse.found[0] || !parse.found[1])return "This board is missing from the release checksums";
+  memcpy(fw,parse.digest[0],32);
+  memcpy(ui,parse.digest[1],32);
+  return nullptr;
 }
 struct Sha {
   mbedtls_sha256_context ctx;
@@ -207,6 +201,9 @@ const esp_partition_t* staged=nullptr;
 const char* firmware(const uint8_t want[32]){
   char path[80];
   snprintf(path,sizeof(path),"download/%s/%s.ota.bin",st.tag,GD_BOARD);
+  // Reserve the buffer before the HTTPS connection takes its share of memory.
+  std::unique_ptr<uint8_t[]> buf(new (std::nothrow) uint8_t[2048]);
+  if(!buf)return lowMemory("for the firmware download");
   Get g;
   if(const char* e=open(g,path))return e;
   const esp_partition_t* part=esp_ota_get_next_update_partition(nullptr);
@@ -215,8 +212,6 @@ const char* firmware(const uint8_t want[32]){
 #ifndef WLED_DISABLE_OTA
   if(Update.isRunning())return "Another firmware update is running";
 #endif
-  std::unique_ptr<uint8_t[]> buf(new (std::nothrow) uint8_t[2048]);
-  if(!buf)return "Not enough memory";
   st.total=g.length;
   esp_ota_handle_t ota=0;
   if(esp_ota_begin(part,g.length,&ota)!=ESP_OK)return "Could not prepare the firmware slot";

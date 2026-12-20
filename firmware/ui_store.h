@@ -7,7 +7,9 @@
 // active package first. If that upload then fails, the embedded recovery page is served.
 #pragma once
 #include <mbedtls/md.h>
+#ifdef GD_HOST_TEST
 #include <mutex>
+#endif
 #include "gd_recovery.h"
 namespace gdu {
 using Request = AsyncWebServerRequest;
@@ -59,20 +61,29 @@ bool valid(fs::File &f, Header &h){
 // from outside (/edit) with a different size is verified again.
 struct Verified { int bank=-1; size_t size=0; Header h{}; };
 Verified verified;
-std::mutex verifiedLock;
-void forget(){std::lock_guard<std::mutex> g(verifiedLock);verified.bank=-1;}
+// The download task and the web server both read it. On the controller a FreeRTOS critical
+// section guards the few bytes; std::mutex costs about 48 KB of flash on the original ESP32.
+#ifdef GD_HOST_TEST
+std::mutex verifiedMutex;
+struct Guard { std::lock_guard<std::mutex> g{verifiedMutex}; };
+#else
+portMUX_TYPE verifiedMux=portMUX_INITIALIZER_UNLOCKED;
+struct Guard { Guard(){taskENTER_CRITICAL(&verifiedMux);} ~Guard(){taskEXIT_CRITICAL(&verifiedMux);} };
+#endif
+void forget(){Guard g;verified.bank=-1;}
 bool readBank(int n,Header &h){
   if(!WLED_FS.exists(bank(n)))return false;
   auto f=WLED_FS.open(bank(n),"r");
   if(!f)return false;
+  const size_t size=f.size();
   {
-    std::lock_guard<std::mutex> g(verifiedLock);
-    if(verified.bank==n && verified.size==f.size()){h=verified.h;return true;}
+    Guard g;
+    if(verified.bank==n && verified.size==size){h=verified.h;return true;}
   }
   if(!valid(f,h))return false;
-  std::lock_guard<std::mutex> g(verifiedLock);
+  Guard g;
   verified.bank=n;
-  verified.size=f.size();
+  verified.size=size;
   verified.h=h;
   return true;
 }

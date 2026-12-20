@@ -47,6 +47,7 @@ def prepare(wled,board):
         'static const uint8_t gdRecovery[] PROGMEM={'+','.join(map(str,recovery()))+'};\n')
     (src/'gd_store.h').write_bytes((ROOT/'firmware/ui_store.h').read_bytes())
     (src/'gd_remote.h').write_bytes((ROOT/'firmware/remote.h').read_bytes())
+    (src/'gd_sums.h').write_bytes((ROOT/'firmware/sums.h').read_bytes())
     path=src/'wled_server.cpp'
     s=path.read_text()
     if '#include "gd_store.h"' not in s:
