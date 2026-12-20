@@ -40,6 +40,10 @@ function applySeg(dev,elem,it){
 function post(dev,body){
   dev.log.push(body);
   const st=dev.state;
+  if(body.psave&&dev.presets){
+    const {psave,o,v,time,...rest}=body;
+    dev.presets[psave]=o?rest:{n:body.n};
+  }
   for(const k of ['on','bri','mainseg','transition','bs','ledmap'])if(k in body)st[k]=body[k];
   if(body.seg){
     if(Array.isArray(body.seg))body.seg.forEach((e,i)=>applySeg(dev,e,i));
@@ -69,7 +73,19 @@ function serve(route,dev){
     if(p==='/json/palettes')return json(['Default','Random Cycle','Rainbow']);
     if(p==='/json/palettes'||p==='/json/pal')return json(['Default','Random Cycle','Rainbow']);
     if(p==='/json/palx')return json({m:0,p:{0:[[0,255,0,0],[255,0,0,255]],1:['r'],2:[[0,255,0,0],[255,255,0,0]]}});
-    if(p==='/json/cfg')return json({hw:{led:{total:dev.info.leds.count,ins:dev.cfgIns||[{start:0,len:dev.info.leds.count,pin:[16]}]}}});
+    if(p==='/json/cfg'){
+      // Settings: merged like WLED's deserializeConfig(); a timer list replaces the old one.
+      if(route.request().method()==='POST'){
+        const b=route.request().postDataJSON();
+        if(dev.pin&&b.pin!==dev.pin&&!dev.pinOk)return route.fulfill({status:401,headers,contentType:'application/json',body:'{"error":1}'});
+        if(dev.pin&&b.pin===dev.pin)dev.pinOk=true;
+        delete b.pin;(dev.cfgLog||(dev.cfgLog=[])).push(b);
+        const merge=(a,o)=>{for(const k in o){if(o[k]&&typeof o[k]==='object'&&!Array.isArray(o[k]))merge(a[k]||(a[k]={}),o[k]);else a[k]=o[k]}};
+        merge(dev.cfg||(dev.cfg={}),b);
+        return json({success:true});
+      }
+      return json({...(dev.cfg||{}),hw:{led:{total:dev.info.leds.count,ins:dev.cfgIns||[{start:0,len:dev.info.leds.count,pin:[16]}]}}});
+    }
     if(p==='/presets.json')return json(dev.presets||{0:{}});
     if(p==='/json/nodes')return json({nodes:dev.nodes||[]});
     if(p==='/edit')return json({neverAsk:true});

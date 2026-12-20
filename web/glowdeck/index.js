@@ -315,6 +315,7 @@ function handleLocationHash() {
 		case "#Effects": openTab(1); break;
 		case "#Segments": openTab(2); break;
 		case "#Presets": openTab(3); break;
+		case "#Schedules": scOpen(); break;
 	}
 }
 
@@ -614,6 +615,7 @@ function populatePresets(fromls)
 	} else { presetError(true); }
 	updatePA();
 	populateQL();
+	scRender();
 	gdQP(pQL.length?pQL.map(q=>q[0]):is);
 }
 
@@ -1099,6 +1101,538 @@ function bname(o)
 	return esc(o.name);
 }
 
+// ---------- schedules ----------
+// GlowDeck edits WLED's own timer list (cfg.json "timers.ins"), so schedules
+// keep running on the controller and match Settings → Time & Macros.
+// A schedule applies a preset at a time, at sunrise or sunset (±120 min) or
+// every hour, on chosen weekdays and optionally only between two dates.
+const SC_SUNRISE = 255, SC_SUNSET = 254, SC_HOURLY = 24, SC_ALLDAYS = 127;
+const SC_DAYS = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
+const SC_MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+// WLED's built-in time zones (index = cfg "if.ntp.tz") with their UTC offsets in
+// minutes in January and July, used to match this browser's time zone.
+const SC_TZ = [['UTC',0,0],['UK (GMT/BST)',0,60],['Central Europe',60,120],['Eastern Europe',120,180],
+	['US Eastern',-300,-240],['US Central',-360,-300],['US Mountain',-420,-360],['US Arizona',-420,-420],['US Pacific',-480,-420],
+	['China (CST, AWST, PHST)',480,480],['Japan (JST, KST)',540,540],['Australia Eastern',660,600],['New Zealand',780,720],
+	['North Korea',540,540],['India',330,330],['Saskatchewan',-360,-360],['Australia Northern',570,570],['Australia Southern',630,570],
+	['Hawaii',-600,-600],['Novosibirsk',420,420],['Alaska',-540,-480],['Mexico Central',-360,-360],['Pakistan',300,300],
+	['Brasília',-180,-180],['Australia Western (Perth)',480,480]];
+var sc = {cfg:null, list:[], base:'', ok:false, err:'', loading:null, legacy:false, edit:-1, draft:null};
+
+function scOn() {return gId('Presets').classList.contains('sched');}
+function scMax() {return lastinfo.arch === 'esp8266' ? 16 : 64;}
+function scReset() {sc = {cfg:null, list:[], base:'', ok:false, err:'', loading:null, legacy:false, edit:-1, draft:null}; gId('scEdit')?.close(); gId('scLoc')?.close(); scRender();}
+function scLegacy() {return (lastinfo.vid||0) < 2605010;} // WLED before 16.0 keeps 8 fixed time slots plus one sunrise and one sunset slot
+function scTzName(i) {return SC_TZ[i] ? SC_TZ[i][0] : 'time zone ' + i;}
+function scTzGuess() {
+	let zone = '';
+	try {zone = Intl.DateTimeFormat().resolvedOptions().timeZone || '';} catch(e) {}
+	const y = new Date().getFullYear(), jan = -new Date(y,0,1).getTimezoneOffset(), jul = -new Date(y,6,1).getTimezoneOffset();
+	const all = SC_TZ.map((t, i) => t[1] === jan && t[2] === jul ? i : -1).filter(i => i >= 0);
+	// zones with the same offsets: prefer the one named after this region
+	const pick = {'America/Mexico':21, 'America/Regina':15, 'America/Swift':15, 'Asia/Pyongyang':13, 'Australia/Perth':24};
+	const k = Object.keys(pick).find(p => zone.startsWith(p) && all.includes(pick[p]));
+	return {zone, tz: k ? pick[k] : all.length ? all[0] : -1, same: all};
+}
+
+// cfg entry <-> editable schedule
+function scFromCfg(ins) {
+	let sunrise = false;
+	return (ins||[]).map(t => {
+		let h = t.hour|0;
+		if (h === SC_SUNRISE && sc.legacy) {h = sunrise ? SC_SUNSET : SC_SUNRISE; sunrise = true;} // older WLED: first 255 is sunrise, second sunset
+		const s = t.start||{}, e = t.end||{};
+		return {en: !!t.en, h, m: t.min|0, p: t.macro|0, dow: (t.dow ?? SC_ALLDAYS) & SC_ALLDAYS,
+			ms: s.mon||1, ds: s.day||1, me: e.mon||12, de: e.day||31};
+	});
+}
+function scToCfg(t) {
+	return {en: t.en ? 1 : 0, hour: t.h, min: t.m, macro: t.p, dow: t.dow,
+		start: {mon: t.ms, day: t.ds}, end: {mon: t.me, day: t.de}};
+}
+function scKind(t) {return t.h === SC_SUNRISE ? 'sunrise' : t.h === SC_SUNSET ? 'sunset' : t.h === SC_HOURLY ? 'hourly' : 'time';}
+function scAllYear(t) {return t.ms===1 && t.ds===1 && t.me===12 && t.de===31;}
+
+// ---------- device time and the sun ----------
+// Minutes the controller's clock is ahead of UTC, from the "time" in /json/info.
+function scClock() {
+	const m = /^(\d+)-(\d+)-(\d+), (\d+):(\d+):(\d+)(?: ([AP]M))?/.exec(lastinfo.time||'');
+	if (!m || +m[1] < 2021) return null;
+	let h = +m[4];
+	if (m[7]) h = h % 12 + (m[7] === 'PM' ? 12 : 0);
+	const dev = Date.UTC(+m[1], m[2]-1, +m[3], h, +m[5], +m[6]);
+	const at = lastUpdate ? +lastUpdate : Date.now();
+	const off = Math.round((dev - at) / 900000) * 15;
+	return {off, now: () => new Date(Date.now() + off*60000)}; // read with getUTC*() as the controller's local time
+}
+// Port of WLED's getSunriseUTC() so the times shown match the controller. Returns minutes after UTC midnight, or null.
+function scSunUTC(y, mo, d, lat, lon, set) {
+	const R = Math.PI/180;
+	const N = Math.trunc(275*mo/9) - Math.trunc((mo+9)/12) * (1 + Math.floor((y - 4*Math.floor(y/4) + 2) / 3)) + d - 30;
+	const lng = lon/15, t = N + ((set ? 18 : 6) - lng)/24, M = 0.9856*t - 3.289;
+	const L = (M + 1.916*Math.sin(R*M) + 0.02*Math.sin(2*R*M) + 282.634) % 360;
+	let RA = (Math.atan(0.91764*Math.tan(R*L))/R) % 360;
+	RA = (RA + Math.floor(L/90)*90 - Math.floor(RA/90)*90) / 15;
+	const sinDec = 0.39782*Math.sin(R*L), cosDec = Math.cos(Math.asin(sinDec));
+	const cosH = (Math.sin(R*-0.83) - sinDec*Math.sin(R*lat)) / (cosDec*Math.cos(R*lat));
+	if ((cosH > 1 && !set) || (cosH < -1 && set) || isNaN(cosH)) return null;
+	const H = (set ? Math.acos(cosH)/R : 360 - Math.acos(cosH)/R) / 15;
+	let m = Math.trunc(((H + RA - 0.06571*t - 6.622 - lng) % 24) * 60);
+	return m < 0 ? m + 1440 : m;
+}
+function scNtp() {return (sc.cfg && sc.cfg.if && sc.cfg.if.ntp) || {};}
+function scHasLoc() {const n = scNtp(); return Math.abs(n.lt||0) >= .1 || Math.abs(n.ln||0) >= .1;}
+// Local sunrise or sunset in minutes after midnight on a device-local date, or null.
+function scSun(date, set, off) {
+	if (!scHasLoc()) return null;
+	const n = scNtp(), u = scSunUTC(date.getUTCFullYear(), date.getUTCMonth()+1, date.getUTCDate(), n.lt, n.ln, set);
+	return u === null ? null : ((u + off) % 1440 + 1440) % 1440;
+}
+function scInRange(t, mo, d) { // WLED's isTodayInDateRange()
+	let {ms, ds, me, de} = t;
+	if (!ms || !ds) return true;
+	if (!me) me = ms;
+	if (!de) de = 31;
+	if (ms < me) return (mo > ms && mo < me) || (mo === ms && d >= ds) || (mo === me && d <= de);
+	if (me < ms) return mo > ms || mo < me || (mo === ms && d >= ds) || (mo === me && d <= de);
+	if (de < ds) return mo !== ms || d <= de || d >= ds;
+	return mo === ms && d >= ds && d <= de;
+}
+// Next run of an enabled schedule within the coming 8 days: {day offset, minute}.
+function scNext(t, clk) {
+	if (!t.en || !t.p || !clk) return null;
+	const now = clk.now(), nowM = now.getUTCHours()*60 + now.getUTCMinutes();
+	for (let k = 0; k < 8; k++) {
+		const day = new Date(now.getTime() + k*86400000);
+		const wd = (day.getUTCDay() + 6) % 7; // Monday first
+		if (!(t.dow >> wd & 1) || !scInRange(t, day.getUTCMonth()+1, day.getUTCDate())) continue;
+		let at;
+		if (t.h === SC_HOURLY) {
+			at = k ? t.m : (nowM % 60 < t.m ? nowM - nowM % 60 + t.m : nowM - nowM % 60 + 60 + t.m);
+			if (at >= 1440) continue;
+		} else if (t.h >= SC_SUNSET) {
+			const s = scSun(day, t.h === SC_SUNSET, clk.off);
+			if (s === null) return null;
+			at = ((s + t.m) % 1440 + 1440) % 1440;
+		} else at = t.h*60 + t.m;
+		if (k || at > nowM) return {k, at, day};
+	}
+	return null;
+}
+
+// ---------- wording ----------
+function scFmt(min) {
+	const h = Math.floor(min/60) % 24, m = String(min%60).padStart(2,'0');
+	if (!scNtp().ampm) return String(h).padStart(2,'0') + ':' + m;
+	return (h % 12 || 12) + ':' + m + (h < 12 ? ' AM' : ' PM');
+}
+function scWhen(t) {
+	if (t.h === SC_HOURLY) return `Every hour at :${String(t.m).padStart(2,'0')}`;
+	if (t.h >= SC_SUNSET) {
+		const w = t.h === SC_SUNSET ? 'sunset' : 'sunrise', a = Math.abs(t.m);
+		return t.m ? `${a} min ${t.m < 0 ? 'before' : 'after'} ${w}` : w[0].toUpperCase() + w.slice(1);
+	}
+	return scFmt(t.h*60 + t.m);
+}
+function scDays(dow) {
+	if (dow === SC_ALLDAYS) return 'Every day';
+	if (dow === 31) return 'Weekdays';
+	if (dow === 96) return 'Weekends';
+	if (!dow) return 'No days';
+	return SC_DAYS.filter((_, i) => dow >> i & 1).join(', ');
+}
+function scSeason(t) {return scAllYear(t) ? '' : `${SC_MON[t.ms-1]} ${t.ds} – ${SC_MON[t.me-1]} ${t.de}`;}
+function scWhat(p) {
+	if (!p) return 'No preset';
+	if (pJson && isObj(pJson[p])) return pName(p);
+	return `Preset ${p}`;
+}
+function scMissing(p) {return Object.keys(pJson||{}).length > 1 && !isObj(pJson[p]);}
+function scNextText(n) {
+	if (!n) return '';
+	const day = n.k === 0 ? 'today' : n.k === 1 ? 'tomorrow' : SC_DAYS[(n.day.getUTCDay()+6)%7];
+	return `${day} ${scFmt(n.at)}`;
+}
+function scSentence(t, what) {
+	what = what || (t.p ? (scOffId() === t.p ? 'Turns the lights off' : `Turns on ${scWhat(t.p)}`) : 'Choose what happens');
+	let when = scWhen(t);
+	if (t.h < SC_HOURLY) when = 'at ' + when;
+	else if (t.h >= SC_SUNSET && !t.m) when = 'at ' + when.toLowerCase();
+	const s = scSeason(t);
+	const days = scDays(t.dow), each = ['Every day','Weekdays','Weekends'].includes(days) ? days.toLowerCase() : 'on ' + days;
+	return `${what} ${when}, ${each}${s ? ', ' + s : ''}.`;
+}
+
+// ---------- loading and saving ----------
+async function scFetch() {
+	const r = await fetch(getURL('/json/cfg'));
+	if (!r.ok) throw new Error('HTTP ' + r.status);
+	return r.json();
+}
+function scLoad(quiet) {
+	if (sc.loading) return sc.loading;
+	const gen = gdGen;
+	sc.legacy = scLegacy();
+	sc.loading = scFetch().then(c => {
+		if (gen !== gdGen) return;
+		sc.cfg = c; sc.err = '';
+		const ins = (c.timers && c.timers.ins) || [];
+		sc.base = JSON.stringify(ins);
+		sc.list = scFromCfg(ins);
+		sc.ok = true;
+	}).catch(e => {
+		if (gen !== gdGen) return;
+		sc.err = 'Could not read schedules from the controller';
+		if (!quiet) showToast(sc.err, true);
+	}).finally(() => {
+		if (gen === gdGen) {sc.loading = null; scRender();}
+	});
+	return sc.loading;
+}
+// Settings writes may need the settings PIN; ask once and repeat the request.
+async function scPost(body) {
+	const send = b => fetch(getURL('/json/cfg'), {method:'post', headers:{'Content-Type':'application/json'}, body:JSON.stringify(b)});
+	let r = await send(body);
+	if (r.status === 401) {
+		const pin = prompt(`Enter the settings PIN for ${lastinfo.name || 'this controller'}`);
+		if (!pin) throw new Error('A settings PIN is needed to change schedules');
+		r = await send({...body, pin});
+		if (r.status === 401) throw new Error('Wrong PIN');
+	}
+	if (r.status === 403) throw new Error('The controller refused the change from this page');
+	if (!r.ok) throw new Error('HTTP ' + r.status);
+}
+// Replace the controller's whole timer list, unless it changed elsewhere since it was read.
+async function scSave(list) {
+	if (sc.legacy) throw new Error('Change schedules for this controller in its Time & Macros settings');
+	if (list.length > scMax()) throw new Error(`This controller holds up to ${scMax()} schedules`);
+	const gen = gdGen;
+	const cur = await scFetch();
+	if (gen !== gdGen) throw new Error('Controller changed');
+	if (JSON.stringify((cur.timers && cur.timers.ins) || []) !== sc.base) {
+		await scLoad(true);
+		throw new Error('Schedules changed on the controller. The latest are shown, please try again');
+	}
+	const ins = list.map(scToCfg);
+	await scPost({timers: {ins}});
+	await scLoad(true);
+	if (JSON.stringify(sc.list.map(scToCfg)) !== JSON.stringify(ins)) throw new Error('The controller did not store the schedules');
+}
+
+// A preset that only turns the lights off, created on first use.
+function scOffId() {
+	for (const [k, v] of Object.entries(pJson||{})) {
+		if (!isObj(v) || v.on !== false) continue;
+		if (Object.keys(v).every(x => ['on','n','ql'].includes(x))) return +k;
+	}
+	return 0;
+}
+function scFreeId() {
+	for (let i = 250; i > 0; i--) if (!pJson || !pJson[i]) return i;
+	return 0;
+}
+async function scMakeOff() {
+	let id = scOffId();
+	if (id) return id;
+	id = scFreeId();
+	if (!id) throw new Error('No free preset slot for the Off preset');
+	const wasOn = isOn, n = 'Off (schedule)';
+	// WLED applies the saved command while storing it, so turn the lights back on if they were on.
+	const r = await fetch(getURL('/json/state'), {method:'post', headers:{'Content-Type':'application/json'}, body:JSON.stringify({psave:id, n, o:true, on:false})});
+	if (!r.ok) throw new Error('Could not save the Off preset');
+	if (wasOn) await requestJson({on:true});
+	pJson[id] = {n, on:false};
+	populatePresets();
+	return id;
+}
+async function scMakePreset(name) {
+	const id = (() => {for (let i = 1; i <= 250; i++) if (!pJson || !pJson[i]) return i; return 0;})();
+	if (!id) throw new Error('No free preset slot');
+	await requestJson({psave:id, n:name, ib:true, sb:true});
+	pJson[id] = {n:name};
+	populatePresets();
+	return id;
+}
+
+// ---------- status and fixes ----------
+function scIssues() {
+	const out = [], n = scNtp(), clk = scClock(), g = scTzGuess();
+	if (!sc.cfg) return out;
+	if (!n.en) out.push(['ntp', `Automatic time is off, so schedules can run at the wrong time${clk ? '' : '. The clock is not set'}.`, 'Turn on']);
+	else if (!clk) out.push(['', 'The controller has not received the time yet. Check that it can reach the internet.']);
+	const dev = /Mobi/.test(navigator.userAgent) ? 'phone' : 'computer';
+	if (g.tz >= 0 && !g.same.includes(n.tz))
+		out.push(['tz', `The controller uses ${scTzName(n.tz)} time but this ${dev} is on ${g.zone.replace(/_/g,' ')}.`, 'Use ' + scTzName(g.tz)]);
+	else if (g.tz < 0 && clk && Math.abs(clk.off + new Date().getTimezoneOffset()) >= 15)
+		out.push(['', `The controller’s clock differs from this ${dev}. Choose its time zone in Time & Macros settings.`]);
+	if (!scHasLoc() && sc.list.some(t => t.h >= SC_SUNSET)) out.push(['loc', 'Sunrise and sunset schedules need the controller’s location.', 'Set location']);
+	return out;
+}
+function scStatus() {
+	const clk = scClock();
+	let line = clk ? `Controller time ${scFmt(clk.now().getUTCHours()*60 + clk.now().getUTCMinutes())}` : 'Controller time not set';
+	if (clk && scHasLoc()) {
+		const d = clk.now(), r = scSun(d, false, clk.off), s = scSun(d, true, clk.off);
+		if (r !== null) line += ` · Sunrise ${scFmt(r)}`;
+		if (s !== null) line += ` · Sunset ${scFmt(s)}`;
+	}
+	if (scHasLoc() || sc.cfg) line += ` · <button type="button" class="scLink" data-e="loc">${scHasLoc() ? 'Location' : 'Set location'}</button>`;
+	return line;
+}
+async function scFix(k) {
+	const g = scTzGuess();
+	try {
+		if (k === 'loc') return scLocOpen();
+		const ntp = {en:true};
+		if (g.tz >= 0 && (k === 'tz' || !sc.cfg.if.ntp.en)) ntp.tz = g.tz;
+		await scPost({if:{ntp}});
+		showToast(k === 'tz' ? `Time zone set to ${scTzName(g.tz)}` : 'Automatic time is on');
+		await scLoad(true);
+		setTimeout(() => requestJson(), 3000); // the clock updates once WLED reaches a time server
+	} catch(e) {showToast(esc(e.message), true);}
+}
+function scLocOpen() {
+	const s = gsSheet('scLoc', 'Controller location', 'Cancel'), n = scNtp();
+	const geo = window.isSecureContext && navigator.geolocation;
+	s.querySelector('.gsBody').innerHTML =
+		`<p class="gsHint">Sunrise and sunset are worked out from the controller’s location. Two decimal places are enough.</p>`+
+		`<div class="gsRow"><label class="gsF">Latitude<input id="scLat" type="number" step="0.01" min="-90" max="90" inputmode="decimal" placeholder="40.76" value="${scHasLoc() ? n.lt : ''}"></label>`+
+		`<label class="gsF">Longitude<input id="scLon" type="number" step="0.01" min="-180" max="180" inputmode="decimal" placeholder="-111.89" value="${scHasLoc() ? n.ln : ''}"></label></div>`+
+		(geo ? `<button type="button" class="btn btn-s" data-g>Use my location</button>` : `<p class="gsHint">Tip: find your coordinates in a maps app. South and west are negative.</p>`)+
+		`<p class="gsHint">WLED works out new sunrise and sunset times at its next time sync, within 12 hours. Restart the controller to use them today.</p>`+
+		`<div class="gsRow gsEnd"><button type="button" class="btn" data-s="1">Save and restart</button><button type="button" class="btn gsPri" data-s="0">Save</button></div>`;
+	s.onclick = async e => {
+		if (e.target.closest('[data-g]')) return navigator.geolocation.getCurrentPosition(p => {
+			gId('scLat').value = p.coords.latitude.toFixed(2); gId('scLon').value = p.coords.longitude.toFixed(2);
+		}, () => showToast('Location unavailable', true));
+		const b = e.target.closest('[data-s]');
+		if (!b) return;
+		const lt = parseFloat(gId('scLat').value), ln = parseFloat(gId('scLon').value);
+		if (!(Math.abs(lt) <= 90) || !(Math.abs(ln) <= 180) || (Math.abs(lt) < .1 && Math.abs(ln) < .1)) return showToast('Enter a latitude and longitude', true);
+		b.disabled = true;
+		try {
+			await scPost({if:{ntp:{lt:+lt.toFixed(4), ln:+ln.toFixed(4)}}});
+			s.close();
+			if (b.dataset.s === '1') {await requestJson({rb:true}); showToast('Location saved. The controller is restarting');}
+			else showToast('Location saved');
+			await scLoad(true);
+		} catch(err) {showToast(esc(err.message), true);}
+		b.disabled = false;
+	};
+	s.showModal();
+}
+
+// ---------- list ----------
+function scRender() {
+	const pane = gId('scPane');
+	if (!pane) return;
+	const badge = gId('scNextB'), clk = scClock();
+	const nexts = sc.list.map(t => scNext(t, clk));
+	let first = -1;
+	nexts.forEach((n, i) => {if (n && (first < 0 || n.k*1440 + n.at < nexts[first].k*1440 + nexts[first].at)) first = i;});
+	if (badge) badge.textContent = first >= 0 ? scFmt(nexts[first].at) : '';
+	if (!scOn()) return;
+	if (!sc.ok) {
+		pane.innerHTML = sc.err ? `<p class="scEmpty">${esc(sc.err)}. <button type="button" class="scLink" data-e="retry">Try again</button></p>` : `<p class="scEmpty">Loading schedules…</p>`;
+		return;
+	}
+	const issues = sc.legacy ? [] : scIssues(), max = scMax();
+	let h = `<div class="scStat"><p>${scStatus()}</p>${issues.map(([k, t, b]) => `<div class="scWarn"><span>${esc(t)}</span>${b ? `<button type="button" class="btn btn-s" data-fix="${k}">${esc(b)}</button>` : ''}</div>`).join('')}</div>`;
+	if (sc.legacy) h += `<div class="scWarn"><span>This controller runs WLED ${esc(lastinfo.ver||'')}. Its schedules are shown here and can be changed in its Time & Macros settings.</span><button type="button" class="btn btn-s" data-e="legacy">Open settings</button></div>`;
+	if (first >= 0) h += `<p class="scNext">Next: <b>${scWhat(sc.list[first].p)}</b> ${scNextText(nexts[first])}</p>`;
+	h += sc.list.map((t, i) => {
+		const n = nexts[i], dup = t.en && sc.list.some((u, j) => j !== i && u.en && u.h === t.h && u.m === t.m && (u.dow & t.dow));
+		let note = !t.en ? 'Off' : scMissing(t.p) ? 'Preset is missing' : t.h >= SC_SUNSET && !scHasLoc() ? 'Needs the location' : dup ? 'Same time as another schedule' : n ? 'Next ' + scNextText(n) : '';
+		const warn = t.en && (scMissing(t.p) || (t.h >= SC_SUNSET && !scHasLoc()) || dup);
+		const season = scSeason(t);
+		return `<div class="scC${t.en ? '' : ' off'}"><button type="button" class="scMain" data-e="edit" data-i="${i}"${sc.legacy ? ' disabled' : ''}>`+
+			`<b>${esc(scWhen(t))}</b><span>${esc(scDays(t.dow))}${season ? ' · ' + esc(season) : ''} → ${scWhat(t.p)}</span>${note ? `<em${warn ? ' class="w"' : ''}>${esc(note)}</em>` : ''}</button>`+
+			(sc.legacy ? '' : `<label class="scSw" title="${t.en ? 'On' : 'Off'}"><input type="checkbox" data-e="tgl" data-i="${i}"${t.en ? ' checked' : ''} aria-label="${esc(scWhen(t))} on"><span></span></label>`)+
+			`</div>`;
+	}).join('');
+	if (!sc.list.length) h += `<p class="scEmpty">No schedules yet. Start from one of these or add your own.</p>`;
+	if (!sc.legacy && sc.list.length < 3) h += `<div class="scTpl">${[
+		['sunset','On at sunset','Every day'],
+		['bed','Off at bedtime','11:00 PM every day'],
+		['wake','Weekday wake-up','6:30 AM, Mon–Fri'],
+		['holiday','Holiday season','Sunset, Dec 1 – Jan 6']
+	].map(([k, a, b]) => `<button type="button" class="scT" data-tpl="${k}"><b>${a}</b><span>${b}</span></button>`).join('')}</div>`;
+	if (!sc.legacy) h += `<div class="scBar"><span>${sc.list.length} of ${max}</span><button type="button" class="btn gsPri" data-e="add"${sc.list.length >= max ? ' disabled' : ''}>Add schedule</button></div>`;
+	pane.innerHTML = h;
+}
+function scMode(m) {
+	const s = m === 's';
+	gId('Presets').classList.toggle('sched', s);
+	gId('psMode').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', (b.dataset.m === 's') === s));
+	if (s && !sc.ok && !sc.loading && lastinfo.ver && !gdBusy) scLoad(); // otherwise scAfterLoad() reads them
+	scRender();
+}
+function scOpen() {openTab(3); scMode('s');}
+async function scToggle(i, on) {
+	const list = sc.list.map(t => ({...t}));
+	list[i].en = on;
+	try {await scSave(list); showToast(on ? 'Schedule on' : 'Schedule off');}
+	catch(e) {showToast(esc(e.message), true); scRender();}
+}
+
+// ---------- editor ----------
+function scDefaultPreset() {
+	if (currentPreset > 0 && pJson[currentPreset]) return currentPreset;
+	const k = Object.keys(pJson||{}).map(Number).filter(i => i > 0 && isObj(pJson[i]) && i !== scOffId());
+	return k.length ? k[0] : 'new';
+}
+function scTemplate(k) {
+	const t = {en:true, h:SC_SUNSET, m:0, p:scDefaultPreset(), dow:SC_ALLDAYS, ms:1, ds:1, me:12, de:31};
+	if (k === 'bed') Object.assign(t, {h:23, m:0, p:'off'});
+	if (k === 'wake') Object.assign(t, {h:6, m:30, dow:31});
+	if (k === 'holiday') Object.assign(t, {ms:12, ds:1, me:1, de:6});
+	return t;
+}
+function scEdit(i, t) {
+	sc.edit = i;
+	sc.draft = {...(t || sc.list[i])};
+	if (sc.draft.p && sc.draft.p === scOffId()) sc.draft.p = 'off';
+	const s = gsSheet('scEdit', i < 0 ? 'New schedule' : 'Edit schedule', 'Cancel');
+	const pres = Object.keys(pJson||{}).map(Number).filter(n => n > 0 && isObj(pJson[n]) && n !== scOffId())
+		.sort((a, b) => String(pJson[a].n||a).localeCompare(String(pJson[b].n||b), undefined, {numeric:true}));
+	const d = sc.draft;
+	const opt = (v, l) => `<option value="${v}"${String(d.p) === String(v) ? ' selected' : ''}>${l}</option>`;
+	if (typeof d.p === 'number' && d.p && !pres.includes(d.p)) pres.unshift(d.p);
+	s.querySelector('.gsBody').innerHTML =
+		`<div class="gsLbl">What happens</div>`+
+		`<label class="gsF"><select id="scP" aria-label="What happens">${pres.map(n => opt(n, 'Turn on ' + scWhat(n))).join('')}${opt('off', 'Turn the lights off')}${opt('new', 'Save the current look as a new preset…')}</select></label>`+
+		`<label class="gsF" id="scNw">New preset name<input id="scN" type="text" maxlength="32" placeholder="e.g. Evening glow" autocomplete="off"></label>`+
+		`<div class="gsLbl">When</div>`+
+		`<div class="scKinds">${[['time','Time'],['sunrise','Sunrise'],['sunset','Sunset'],['hourly','Every hour']].map(([k, l]) => `<button type="button" class="btn" data-k="${k}">${l}</button>`).join('')}</div>`+
+		`<label class="gsF" id="scTw">Time<input id="scT" type="time" required></label>`+
+		`<div id="scOw"><div class="gsLbl"><span id="scOl"></span></div><input id="scO" type="range" class="noslide gsR" min="-120" max="120" step="5" aria-label="Minutes before or after"></div>`+
+		`<label class="gsF" id="scHw">At minute<input id="scH" type="number" min="0" max="59" inputmode="numeric"></label>`+
+		`<div class="gsLbl">Repeat</div>`+
+		`<div class="scQuick">${[[SC_ALLDAYS,'Every day'],[31,'Weekdays'],[96,'Weekends']].map(([v, l]) => `<button type="button" class="btn btn-s" data-q="${v}">${l}</button>`).join('')}</div>`+
+		`<div class="scDays">${SC_DAYS.map((x, j) => `<button type="button" data-d="${j}" aria-label="${x}">${x[0]}</button>`).join('')}</div>`+
+		`<details id="scRange"${scAllYear(d) ? '' : ' open'}><summary>Only between dates</summary>`+
+		`<label class="check gsTg">Limit to a date range<input type="checkbox" id="scRe"${scAllYear(d) ? '' : ' checked'}><span class="checkmark"></span></label>`+
+		`<div class="gsRow"><label class="gsF">From<select id="scMs">${SC_MON.map((x, j) => `<option value="${j+1}">${x}</option>`).join('')}</select></label><label class="gsF">Day<input id="scDs" type="number" min="1" max="31" inputmode="numeric"></label></div>`+
+		`<div class="gsRow"><label class="gsF">To<select id="scMe">${SC_MON.map((x, j) => `<option value="${j+1}">${x}</option>`).join('')}</select></label><label class="gsF">Day<input id="scDe" type="number" min="1" max="31" inputmode="numeric"></label></div></details>`+
+		`<label class="check gsTg">Schedule on<input type="checkbox" id="scEn"><span class="checkmark"></span></label>`+
+		`<p class="scSum" id="scSum" aria-live="polite"></p>`+
+		`<div class="gsRow gsEnd">${i >= 0 ? '<button type="button" class="btn danger" data-e="del">Delete</button>' : ''}<button type="button" class="btn gsPri" data-e="save">Save</button></div>`;
+	if (!s.dataset.w) {
+		s.dataset.w = 1;
+		s.addEventListener('click', scEditClick);
+		s.addEventListener('input', scEditRead);
+		s.addEventListener('change', scEditRead);
+	}
+	const range = scAllYear(d) ? {ms:12, ds:1, me:1, de:6} : d;
+	gId('scMs').value = range.ms; gId('scDs').value = range.ds; gId('scMe').value = range.me; gId('scDe').value = range.de;
+	gId('scEn').checked = d.en;
+	scEditFill();
+	s.showModal();
+}
+function scSetKind(k) {
+	const d = sc.draft, was = scKind(d);
+	if (k === was) return;
+	if (k === 'time') {d.h = 19; d.m = 0;}
+	else if (k === 'hourly') {d.h = SC_HOURLY; d.m = 0;}
+	else {d.h = k === 'sunrise' ? SC_SUNRISE : SC_SUNSET; if (was === 'time' || was === 'hourly') d.m = 0;}
+}
+function scEditFill() {
+	const d = sc.draft, k = scKind(d);
+	gId('scNw').hidden = d.p !== 'new';
+	gId('scEdit').querySelectorAll('[data-k]').forEach(b => b.setAttribute('aria-pressed', b.dataset.k === k));
+	gId('scTw').hidden = k !== 'time';
+	gId('scOw').hidden = k !== 'sunrise' && k !== 'sunset';
+	gId('scHw').hidden = k !== 'hourly';
+	if (k === 'time') gId('scT').value = String(d.h).padStart(2,'0') + ':' + String(d.m).padStart(2,'0');
+	if (k === 'hourly') gId('scH').value = d.m;
+	if (k === 'sunrise' || k === 'sunset') {
+		gId('scO').value = d.m; gsFill(gId('scO'));
+		gId('scOl').textContent = d.m ? `${Math.abs(d.m)} minutes ${d.m < 0 ? 'before' : 'after'} ${k}` : `At ${k}`;
+	}
+	gId('scEdit').querySelectorAll('[data-d]').forEach(b => b.setAttribute('aria-pressed', !!(d.dow >> +b.dataset.d & 1)));
+	gId('scEdit').querySelectorAll('[data-q]').forEach(b => b.setAttribute('aria-pressed', d.dow === +b.dataset.q));
+	scEditSum();
+}
+function scEditSum() {
+	const d = sc.draft, t = {...d, p: typeof d.p === 'number' ? d.p : 1};
+	let s = scSentence(t, d.p === 'off' ? 'Turns the lights off' : d.p === 'new' ? `Turns on ${esc(gId('scN').value.trim() || 'the new preset')}` : '');
+	if (!d.dow) s = 'Choose at least one day.';
+	const n = d.dow && d.en ? scNext(t, scClock()) : null;
+	if (n) s += ` Next: ${scNextText(n)}.`;
+	if (d.h >= SC_SUNSET && !scHasLoc()) s += ' Set the controller’s location so this can run.';
+	gId('scSum').innerHTML = s;
+}
+function scEditRead(e) {
+	const d = sc.draft, id = e.target.id;
+	if (id === 'scP') d.p = /^\d+$/.test(e.target.value) ? +e.target.value : e.target.value;
+	if (id === 'scT' && e.target.value) {const [h, m] = e.target.value.split(':').map(Number); d.h = h; d.m = m;}
+	if (id === 'scO') d.m = +e.target.value;
+	if (id === 'scH') d.m = Math.max(0, Math.min(59, parseInt(e.target.value)||0));
+	if (id === 'scEn') d.en = e.target.checked;
+	if (['scRe','scMs','scDs','scMe','scDe'].includes(id)) {
+		const on = gId('scRe').checked, n = (x, hi) => Math.max(1, Math.min(hi, parseInt(gId(x).value)||1));
+		if (id !== 'scRe' && !on) gId('scRe').checked = true;
+		Object.assign(d, gId('scRe').checked ? {ms:+gId('scMs').value, ds:n('scDs',31), me:+gId('scMe').value, de:n('scDe',31)} : {ms:1, ds:1, me:12, de:31});
+	}
+	// keep typed values untouched while typing; redraw the rest
+	if (id === 'scN' || (e.type === 'input' && (id === 'scT' || id === 'scH' || id === 'scDs' || id === 'scDe'))) return scEditSum();
+	scEditFill();
+}
+async function scEditClick(e) {
+	const d = sc.draft, b = e.target.closest('button');
+	if (!b) return;
+	if (b.dataset.k) {scSetKind(b.dataset.k); return scEditFill();}
+	if (b.dataset.d) {d.dow ^= 1 << +b.dataset.d; return scEditFill();}
+	if (b.dataset.q) {d.dow = +b.dataset.q; return scEditFill();}
+	if (b.dataset.e === 'del') {
+		if (!confirm('Delete this schedule?')) return;
+		b.disabled = true;
+		try {await scSave(sc.list.filter((_, j) => j !== sc.edit)); gId('scEdit').close(); showToast('Schedule deleted');}
+		catch(err) {showToast(esc(err.message), true);}
+		b.disabled = false;
+		return;
+	}
+	if (b.dataset.e !== 'save') return;
+	if (!d.dow) return showToast('Choose at least one day', true);
+	if (d.p === 'new' && !gId('scN').value.trim()) return showToast('Name the new preset', true);
+	b.disabled = true;
+	try {
+		const t = {...d};
+		if (t.p === 'off') t.p = await scMakeOff();
+		else if (t.p === 'new') t.p = await scMakePreset(gId('scN').value.trim());
+		if (!t.p) throw new Error('Choose what happens');
+		const list = sc.list.map(x => ({...x}));
+		if (sc.edit < 0) list.push(t); else list[sc.edit] = t;
+		await scSave(list);
+		gId('scEdit').close();
+		showToast(sc.edit < 0 ? 'Schedule added' : 'Schedule saved');
+	} catch(err) {showToast(esc(err.message), true);}
+	b.disabled = false;
+}
+
+// Read schedules once the controller has loaded: for the open pane, and for the
+// "next" time on the Schedules switch. ESP8266 boards skip the background read to save memory.
+function scAfterLoad() {
+	if (scOn() || lastinfo.arch !== 'esp8266') setTimeout(() => {if (!sc.ok && !sc.loading) scLoad(!scOn());}, scOn() ? 0 : 1500);
+}
+function scInit() {
+	gId('psMode').addEventListener('click', e => {const b = e.target.closest('[data-m]'); if (b) scMode(b.dataset.m);});
+	gId('scPane').addEventListener('click', e => {
+		const b = e.target.closest('[data-e],[data-fix],[data-tpl]');
+		if (!b || b.tagName === 'INPUT') return;
+		if (b.dataset.fix) return scFix(b.dataset.fix);
+		if (b.dataset.tpl) return scEdit(-1, scTemplate(b.dataset.tpl));
+		switch (b.dataset.e) {
+			case 'edit': return scEdit(+b.dataset.i);
+			case 'add': return scEdit(-1, scTemplate('sunset'));
+			case 'loc': return scLocOpen();
+			case 'retry': return scLoad();
+			case 'legacy': return window.open(getURL('/settings/time'), '_self');
+		}
+	});
+	gId('scPane').addEventListener('change', e => {if (e.target.dataset.e === 'tgl') scToggle(+e.target.dataset.i, e.target.checked);});
+}
+
 // ---------- controller picker ----------
 // Home is the controller that served this page. Choosing another controller
 // points getURL() at it, so every tab keeps the same interface with that
@@ -1158,6 +1692,7 @@ async function gdBoot() {
 	} else gdUse('');
 	try {await loadDevice();}
 	catch(e) {showToast("Init failed: " + e, true);}
+	scAfterLoad();
 	gdDone();
 }
 
@@ -1176,6 +1711,7 @@ function gdReset() {
 	pmt = 1; pmtLS = 0; currentPreset = -1; pQL = []; gdKey = undefined;
 	Object.assign(gs, {live:[],draft:[],base:'[]',hist:[],fut:[],sel:'',bulk:false,pick:new Set(),nk:0,clip:null,applied:false,raw:-1,edit:'',drag:null,hold:0});
 	gsIns = null;
+	scReset();
 	gId('namelabel').textContent = '…';
 	gId('leds').textContent = '';
 	delete gId('connind').dataset.s;
@@ -1202,6 +1738,7 @@ async function gdSwitch(host, row) {
 	if (isNodes) toggleNodes();
 	try {await loadDevice();}
 	catch(e) {showToast("Could not load the controller: " + e, true);}
+	scAfterLoad();
 	gdDone();
 }
 function gdDone() {
@@ -3373,6 +3910,7 @@ function initPickers() {
 	gsInit();
 	gdNavInit();
 	gdNodesInit();
+	scInit();
 	makePicker('palpick', gId('palw'), [...gId('palw').children], 'Palettes');
 }
 // put the lists back in place, used before switching to the simple UI

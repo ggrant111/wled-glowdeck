@@ -47,6 +47,7 @@
 	<div id="gdQP" role="group" aria-label="Presets" hidden></div>
 	<div class="btnwrap" hidden>
 		<button id="buttonNl" onclick="toggleNl()"><i class="icons">&#xe2a2;</i><p class="tab-label">Timer</p></button>
+		<button id="buttonSched" onclick="scOpen()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v14H4zM4 10h16M8 3v5m8-5v5M12 13v3l2 1"/></svg><p class="tab-label">Schedules</p></button>
 		<button id="buttonSync" onclick="toggleSync()"><i class="icons">&#xe116;</i><p class="tab-label">Sync</p></button>
 		<button id="buttonSr" onclick="toggleLiveview()"><i class="icons">&#xe410;</i><p class="tab-label">Preview</p></button>
 		<button id="installApp"><i class="icons">&#xe18a;</i><p class="tab-label">Add to Home Screen</p></button>
@@ -356,6 +357,7 @@
 	<div id="Presets" class="tabcontent">
 		<div id="pql">
 		</div>
+		<div id="psMode" role="group" aria-label="Presets or schedules"><button type="button" data-m="p" aria-pressed="true">Presets</button><button type="button" data-m="s" aria-pressed="false">Schedules<span id="scNextB"></span></button></div>
 		<h1>Presets</h1>
 		<div class="staytop fnd" id="psFind">
 			<input type="text" placeholder="Search presets" aria-label="Search presets" oninput="search(this,'pcont')" onfocus="search(this,'pcont')" />
@@ -367,6 +369,7 @@
 		</div>
 		<div id="putil" class="staybot">
 		</div>
+		<div id="scPane"></div>
 	</div>
 </main>
 
