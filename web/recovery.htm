@@ -41,10 +41,11 @@ h2{font-size:18px;margin:0 0 4px}progress{width:100%;margin:10px 0 2px;accent-co
 <p>Installing from files: use the .ota.bin and .gdu built for this board, from a trusted GlowDeck build. Never the .factory.bin, which is only for USB. With both files, the firmware installs first and the controller restarts. This page then installs the interface, so keep it open. Firmware updates keep settings. If settings are locked, unlock them first. The WLED update page is only needed for bootloader updates.</p>
 <script>
 const $=id=>document.getElementById(id), file=$('file'),btn=$('install'),msg=$('msg');
-let statusData,busy=false,checked=false,timer=0,target='';
+let statusData,busy=false,checked=false,timer=0,target='',lastPhase=0,fails=0;
 const post=(path,body)=>fetch(path,{method:'POST',headers:{'X-GlowDeck':'1','Content-Type':'application/octet-stream'},body});
 async function refresh(){
- const res=await fetch('/gd/status',{cache:'no-store'});
+ // Time out: a request the busy controller never answers would otherwise stop the polling.
+ const res=await fetch('/gd/status',{cache:'no-store',signal:AbortSignal.timeout?AbortSignal.timeout(8000):undefined});
  if(!res.ok)throw Error('Could not read controller.');
  const s=await res.json().catch(()=>null);
  if(!s||typeof s.board!=='string'||!Number.isFinite(s.room))throw Error('Invalid controller status. Check the firmware and reload.');
@@ -86,12 +87,20 @@ function github(s){
  }
  $('ghmsg').textContent=text;$('ghmsg').className=!run&&g.msg&&!g.ok?'no':'';
  clearTimeout(timer);
+ lastPhase=g.phase;
  if(run)timer=setTimeout(poll,g.phase===4?3000:1000);
  else if(!checked&&!g.tag){checked=true;start('/gd/check')}
 }
 async function poll(){
- try{await refresh();if(target&&statusData.fw===target){$('ghmsg').textContent='Updated to '+target+'. Open GlowDeck to use it.';target=''}}
- catch(e){$('ghmsg').textContent='Waiting for the controller to restart\u2026';timer=setTimeout(poll,3000)}
+ try{await refresh();fails=0;if(target&&statusData.fw===target){$('ghmsg').textContent='Updated to '+target+'. Open GlowDeck to use it.';target=''}}
+ catch(e){
+  // A missed answer while downloading keeps the last progress and asks again. During a firmware
+  // update the controller restarts, so keep asking until it is back.
+  const restart=lastPhase===4||!!target;
+  if(restart)$('ghmsg').textContent='Waiting for the controller to restart\u2026';
+  else if(++fails>20){$('ghmsg').textContent='The controller is not answering. Reload this page to see the result.';return}
+  timer=setTimeout(poll,restart?3000:2000);
+ }
 }
 async function start(path){
  try{
