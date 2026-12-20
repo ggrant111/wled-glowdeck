@@ -23,7 +23,20 @@ Get ready-made files from the **Assets** list on the [latest release](https://gi
 
 `SHA256SUMS.txt` lists a checksum for every file. Flash the firmware first, then install the `.gdu` at **/gd**, which shows your board's profile name at the top. When a release changes only the interface, installing the new `.gdu` is enough.
 
+Once a controller runs a release that includes **Update from GitHub**, you no longer need to download files by hand. See [Update from GitHub](#update-from-github).
+
 **Build firmware** · Choose a board using the table below. This repository contains the usermod, configuration and build helper. Follow [BUILD.md](BUILD.md) to build locally or use the manual GitHub Actions workflow once available on your default branch.
+
+## Update from GitHub
+
+Open `http://<controller-IP>/gd` and unlock WLED settings if needed. The page asks the controller to check the latest GitHub release for its board. The controller connects to GitHub itself; the browser downloads nothing. Nothing is installed until you tap a button:
+
+- **Update firmware and interface to X** appears when the release has newer firmware. The controller downloads `SHA256SUMS.txt`, `<board>.ota.bin` and `<board>.gdu` from the same release. It writes the firmware to the idle update slot and checks it against the checksum file and WLED's own compatibility check. Then it installs the interface the same way as an upload. Only when both pass does it switch to the new firmware and restart. If any step fails, the running firmware stays active. The lights pause while the firmware downloads. Settings are kept.
+- **Install interface X** appears when the firmware already matches the release and only the interface differs.
+
+Requirements: internet access, a synced clock (WLED gets it over NTP) and, for firmware, OTA updates unlocked under **Settings → Security**. Downloads go only to github.com and GitHub's download hosts, over verified HTTPS. Prereleases are not offered. Right after a release is published its files take a few minutes to appear, so the check reports them as missing until then. Manual installs at **/update** and **/gd** keep working, for example on a network without internet.
+
+For a first install, flash the `.factory.bin` over USB as described below, connect the controller to Wi-Fi and use **Update from GitHub** at **/gd** to install the interface.
 
 ## Install the interface after flashing
 

@@ -1,0 +1,382 @@
+// Updates from GitHub releases, started from /gd and run in one background task.
+// Check: read the 64-byte header of this board's .gdu in the latest release and remember the
+// release tag that github.com redirects to. Install: download that same tag's SHA256SUMS.txt,
+// then optionally <board>.ota.bin into the idle OTA slot, then <board>.gdu. The interface is
+// verified and installed with the same code as an upload. New firmware becomes the boot image
+// only once both downloads have passed, and the controller then restarts.
+// Only github.com and GitHub's download hosts are contacted, over verified TLS.
+#pragma once
+#include <esp_http_client.h>
+#include <esp_crt_bundle.h>
+#include <esp_ota_ops.h>
+#include <mbedtls/sha256.h>
+#include <sys/time.h>
+#include <memory>
+#ifndef GD_REPO
+#define GD_REPO "ggrant111/wled-glowdeck"
+#endif
+#ifndef GD_VERSION
+#define GD_VERSION ""
+#endif
+namespace remote {
+using Request=AsyncWebServerRequest;
+enum Phase:uint8_t{Idle,Checking,Firmware,Interface,Restarting};
+enum Job:uint8_t{Check,Ui,All};
+struct State {
+  volatile Phase phase=Idle;
+  volatile uint32_t done=0,total=0;
+  volatile bool ok=false;   // outcome of the last job
+  char tag[32]="";          // latest release tag from the last successful check
+  char msg[112]="";
+  Job job=Check;
+} st;
+constexpr size_t urlMax=1536;
+constexpr char site[]="https://github.com/" GD_REPO "/releases/";
+
+void say(const char* m){strncpy(st.msg,m,sizeof(st.msg)-1);st.msg[sizeof(st.msg)-1]=0;}
+bool tagOk(const char* t,size_t n){
+  if(!n || n>=sizeof(st.tag))return false;
+  for(size_t i=0;i<n;i++){
+    char c=t[i];
+    if(!isalnum((unsigned char)c) && c!='.' && c!='-' && c!='_')return false;
+  }
+  return true;
+}
+bool trusted(const char* url){
+  for(const char* host:{"https://github.com/","https://release-assets.githubusercontent.com/",
+                        "https://objects.githubusercontent.com/"})
+    if(!strncmp(url,host,strlen(host)))return true;
+  return false;
+}
+struct Hop { char* location; bool seen; };
+esp_err_t onHeader(esp_http_client_event_t* e){
+  if(e->event_id!=HTTP_EVENT_ON_HEADER || !e->header_key || !e->header_value ||
+     strcasecmp(e->header_key,"Location"))return ESP_OK;
+  auto& hop=*static_cast<Hop*>(e->user_data);
+  const size_t n=strlen(e->header_value);
+  hop.seen=n<urlMax;
+  if(hop.seen)memcpy(hop.location,e->header_value,n+1);
+  return ESP_OK;
+}
+// WLED keeps its own UTC clock. Seed the IDF clock for certificate checks.
+bool clockReady(){
+  const uint32_t utc=toki.second();
+  if(utc>1704067200UL && toki.getTimeSource()>=TOKI_TS_SEC && llabs(int64_t(time(nullptr))-utc)>60){
+    timeval now={static_cast<time_t>(utc),0};
+    settimeofday(&now,nullptr);
+  }
+  return time(nullptr)>=1704067200;
+}
+// Wait briefly if the Sports feed is using memory for its own TLS connection.
+bool heapReady(){
+  for(int i=0;i<30;i++){
+    if(ESP.getFreeHeap()>=60000 && ESP.getMaxAllocHeap()>=24000)return true;
+    vTaskDelay(pdMS_TO_TICKS(500));
+  }
+  return false;
+}
+struct Get {
+  esp_http_client_handle_t h=nullptr;
+  int64_t length=-1;
+  ~Get(){close();}
+  void close(){if(h){esp_http_client_cleanup(h);h=nullptr;}}
+  // Read exactly n bytes unless the body ends. Returns the count or -1 on error.
+  int read(uint8_t* buf,size_t n){
+    size_t got=0;
+    while(got<n){
+      const int k=esp_http_client_read(h,(char*)buf+got,n-got);
+      if(k<0)return -1;
+      if(k==0)break;
+      got+=k;
+    }
+    return got;
+  }
+};
+// GET `path` under this repository's releases, following redirects only to GitHub's download
+// hosts. `tag` (if given) receives the release tag that /latest/download redirects to.
+const char* open(Get& g,const char* path,const char* range=nullptr,char* tag=nullptr){
+  std::unique_ptr<char[]> url(new (std::nothrow) char[urlMax]),next(new (std::nothrow) char[urlMax]);
+  if(!url || !next)return "Not enough memory";
+  snprintf(url.get(),urlMax,"%s%s",site,path);
+  for(int hop=0;hop<5;hop++){
+    if(!heapReady())return "Not enough memory for HTTPS. Try again shortly.";
+    Hop info{next.get(),false};
+    esp_http_client_config_t cfg={};
+    cfg.url=url.get();
+    cfg.buffer_size=2048;
+    cfg.buffer_size_tx=urlMax+512;
+    cfg.timeout_ms=15000;
+    cfg.disable_auto_redirect=true;
+    cfg.event_handler=onHeader;
+    cfg.user_data=&info;
+    cfg.crt_bundle_attach=esp_crt_bundle_attach;
+    cfg.user_agent="GlowDeck/2 WLED";
+    g.h=esp_http_client_init(&cfg);
+    if(!g.h)return "Not enough memory for HTTPS";
+    esp_http_client_set_header(g.h,"Accept-Encoding","identity");
+    if(range)esp_http_client_set_header(g.h,"Range",range);
+    if(esp_http_client_open(g.h,0)!=ESP_OK)return "Could not connect to GitHub";
+    g.length=esp_http_client_fetch_headers(g.h);
+    const int code=esp_http_client_get_status_code(g.h);
+    if(code==200 || code==206)return nullptr;
+    g.close();
+    if(code==404)return "This board's file is not in the release yet";
+    if((code!=301 && code!=302 && code!=303 && code!=307 && code!=308) || !info.seen || !trusted(next.get()))
+      return "Unexpected response from GitHub";
+    if(tag && !hop){
+      // https://github.com/<repo>/releases/download/<tag>/<file>
+      const char* t=next.get()+strlen(site);
+      const char* end=strchr(t,'/');
+      if(strncasecmp(next.get(),site,strlen(site)) || strncmp(t,"download/",9) || !end)
+        return "Unexpected release address";
+      t+=9;
+      end=strchr(t,'/');
+      if(!end || !tagOk(t,end-t))return "Unexpected release tag";
+      memcpy(tag,t,end-t);
+      tag[end-t]=0;
+    }
+    std::swap(url,next);
+  }
+  return "Too many redirects";
+}
+bool header(const uint8_t* p,gdu::Header& h){
+  memcpy(&h,p,sizeof(h));
+  return !memcmp(h.magic,"GDU2501!",8) && !strncmp(h.board,GD_BOARD,sizeof(h.board));
+}
+const char* check(){
+  Get g;
+  char tag[sizeof(st.tag)]="";
+  if(const char* e=open(g,"latest/download/" GD_BOARD ".gdu","bytes=0-63",tag))return e;
+  uint8_t head[64];
+  gdu::Header h{};
+  if(g.read(head,sizeof(head))!=int(sizeof(head)) || !header(head,h))
+    return "The latest release has no interface for this board";
+  if(!tag[0])return "Unexpected release address";
+  memcpy(st.tag,tag,sizeof(tag));
+  return nullptr;
+}
+bool hex(const char* s,uint8_t* out){
+  for(int i=0;i<64;i++){
+    char c=tolower((unsigned char)s[i]);
+    int v=c>='0'&&c<='9'?c-'0':c>='a'&&c<='f'?c-'a'+10:-1;
+    if(v<0)return false;
+    out[i/2]=i%2?out[i/2]|v:v<<4;
+  }
+  return true;
+}
+// Digests of this board's firmware and interface from the release's SHA256SUMS.txt.
+const char* sums(uint8_t fw[32],uint8_t ui[32]){
+  char path[64];
+  snprintf(path,sizeof(path),"download/%s/SHA256SUMS.txt",st.tag);
+  Get g;
+  if(const char* e=open(g,path))return e;
+  constexpr size_t cap=8192;
+  std::unique_ptr<char[]> text(new (std::nothrow) char[cap+1]);
+  if(!text)return "Not enough memory";
+  const int n=g.read((uint8_t*)text.get(),cap);
+  if(n<=0 || (g.length>0 && n!=g.length))return "Could not read the release checksums";
+  text[n]=0;
+  bool haveFw=false,haveUi=false;
+  // Lines: <64 hex digits><two spaces or space and asterisk><file name>
+  for(char* line=text.get();line && *line;){
+    char* end=strchr(line,'\n');
+    if(end)*end=0;
+    size_t len=strlen(line);
+    if(len && line[len-1]=='\r')line[--len]=0;
+    if(len>66){
+      const char* name=line+66;
+      if(!strcmp(name,GD_BOARD ".ota.bin"))haveFw=hex(line,fw);
+      else if(!strcmp(name,GD_BOARD ".gdu"))haveUi=hex(line,ui);
+    }
+    line=end?end+1:nullptr;
+  }
+  return haveFw && haveUi?nullptr:"This board is missing from the release checksums";
+}
+struct Sha {
+  mbedtls_sha256_context ctx;
+  Sha(){mbedtls_sha256_init(&ctx);mbedtls_sha256_starts(&ctx,0);}
+  ~Sha(){mbedtls_sha256_free(&ctx);}
+  void add(const uint8_t* p,size_t n){mbedtls_sha256_update(&ctx,p,n);}
+  bool matches(const uint8_t want[32]){uint8_t d[32];mbedtls_sha256_finish(&ctx,d);return !memcmp(d,want,32);}
+};
+const esp_partition_t* staged=nullptr;
+// Write the firmware to the idle OTA slot without selecting it for boot.
+const char* firmware(const uint8_t want[32]){
+  char path[80];
+  snprintf(path,sizeof(path),"download/%s/%s.ota.bin",st.tag,GD_BOARD);
+  Get g;
+  if(const char* e=open(g,path))return e;
+  const esp_partition_t* part=esp_ota_get_next_update_partition(nullptr);
+  if(!part)return "No firmware update slot";
+  if(g.length<1024 || uint64_t(g.length)>part->size)return "The firmware does not fit this controller";
+#ifndef WLED_DISABLE_OTA
+  if(Update.isRunning())return "Another firmware update is running";
+#endif
+  std::unique_ptr<uint8_t[]> buf(new (std::nothrow) uint8_t[2048]);
+  if(!buf)return "Not enough memory";
+  st.total=g.length;
+  esp_ota_handle_t ota=0;
+  if(esp_ota_begin(part,g.length,&ota)!=ESP_OK)return "Could not prepare the firmware slot";
+  Sha sha;
+  const char* error=nullptr;
+  bool checked=false;
+  const uint32_t began=millis();
+  while(st.done<st.total){
+    if(millis()-began>600000){error="Firmware download timed out";break;}
+    const size_t chunk=std::min<size_t>(2048,st.total-st.done);
+    // WLED's metadata sits within the first 768 bytes. Check it in the first block.
+    const int n=g.read(buf.get(),chunk);
+    if(n<=0 || (!checked && n<int(std::min<size_t>(768,chunk)))){error="Firmware download interrupted";break;}
+    if(!checked){
+      wled_metadata_t desc;
+      char why[128]="";
+      if(!findWledMetadata(buf.get(),n,&desc) || !shouldAllowOTA(desc,why,sizeof(why))){
+        error="The release firmware is not compatible with this controller";
+        break;
+      }
+      checked=true;
+    }
+    sha.add(buf.get(),n);
+    if(esp_ota_write(ota,buf.get(),n)!=ESP_OK){error="Could not write the firmware";break;}
+    st.done+=n;
+  }
+  if(!error && !sha.matches(want))error="Firmware checksum mismatch";
+  if(error){esp_ota_abort(ota);return error;}
+  if(esp_ota_end(ota)!=ESP_OK)return "The firmware image is invalid";
+  staged=part;
+  return nullptr;
+}
+const char* interface(const uint8_t want[32]){
+  char path[80];
+  snprintf(path,sizeof(path),"download/%s/%s.gdu",st.tag,GD_BOARD);
+  Get g;
+  if(const char* e=open(g,path))return e;
+  if(g.length<96 || g.length>int64_t(gdu::maxSize))return "The interface package has an unexpected size";
+  uint8_t buf[1024];
+  st.total=g.length;
+  if(g.read(buf,64)!=64)return "Interface download interrupted";
+  gdu::Header h{};
+  if(!header(buf,h))return "The release interface is for another board";
+  fs::File f;
+  if(!gdu::begin(f,buf,64,st.total))return "Not enough storage for the interface. Free up space and try again.";
+  Sha sha;
+  const char* error=nullptr;
+  size_t n=64;
+  for(;;){
+    sha.add(buf,n);
+    if(f.write(buf,n)!=n){error="Could not save the interface";break;}
+    st.done+=n;
+    if(st.done>=st.total)break;
+    const int k=g.read(buf,std::min<size_t>(sizeof(buf),st.total-st.done));
+    if(k<=0){error="Interface download interrupted";break;}
+    n=k;
+  }
+  f.close();
+  if(!error && !sha.matches(want))error="Interface checksum mismatch";
+  if(error){
+    if(WLED_FS.exists(gdu::staging))WLED_FS.remove(gdu::staging);
+    updateFSInfo();
+    return error;
+  }
+  return gdu::commit()?nullptr:"The interface package failed verification";
+}
+const char* run(){
+  if(!WLED_CONNECTED)return "Connect the controller to the internet first";
+  if(!clockReady())return "Waiting for the clock to sync. Try again in a minute.";
+  if(st.job==Check){
+    st.phase=Checking;
+    if(const char* e=check())return e;
+    say("Checked GitHub");
+    return nullptr;
+  }
+  uint8_t fwSum[32],uiSum[32];
+  st.phase=st.job==All?Firmware:Interface;
+  if(const char* e=sums(fwSum,uiSum))return e;
+  if(st.job==All){
+    UsermodManager::onUpdateBegin(true);
+    strip.suspend();
+    const char* e=firmware(fwSum);
+    if(e){
+      strip.resume();
+      UsermodManager::onUpdateBegin(false);
+      return e;
+    }
+  }
+  st.phase=Interface;
+  st.done=0;st.total=0;
+  const char* e=interface(uiSum);
+  if(st.job==All){
+    if(e){
+      // Keep the running firmware: the downloaded one stays unselected.
+      staged=nullptr;
+      strip.resume();
+      UsermodManager::onUpdateBegin(false);
+      return e;
+    }
+    if(esp_ota_set_boot_partition(staged)!=ESP_OK){
+      strip.resume();
+      UsermodManager::onUpdateBegin(false);
+      return "Could not select the new firmware. The new interface is installed.";
+    }
+    backupConfig();
+    bootloopCheckOTA();
+    st.phase=Restarting;
+    say("Update installed. Restarting…");
+    doReboot=true;
+    return nullptr;
+  }
+  if(e)return e;
+  say("Interface installed");
+  return nullptr;
+}
+void worker(void*){
+  const char* e=run();
+  if(e)say(e);
+  st.ok=!e;
+  if(st.phase!=Restarting)st.phase=Idle;
+  gdu::fetching=false;
+  vTaskDelete(nullptr);
+}
+bool firmwareAllowed(Request* q){
+#ifdef WLED_DISABLE_OTA
+  return false;
+#else
+  return !otaLock && (!otaSameSubnet || strlen(settingsPIN) || inSameSubnet(q->client()->remoteIP()));
+#endif
+}
+void start(Request* q,Job job){
+  if(!gdu::allowed(q)){q->send(403,"text/plain","Unlock WLED settings and use the local network.");return;}
+  if(job!=Check && !st.tag[0]){q->send(409,"text/plain","Check for updates first.");return;}
+  if(job==All && !firmwareAllowed(q)){q->send(403,"text/plain","Firmware updates are locked in WLED security settings.");return;}
+  if(gdu::fetching || gdu::writer || st.phase!=Idle){q->send(409,"text/plain","Another update is running.");return;}
+  gdu::fetching=true;
+  st.job=job;
+  st.done=0;st.total=0;
+  st.ok=false;
+  st.phase=job==Check?Checking:job==All?Firmware:Interface;
+  say(job==Check?"Checking GitHub…":"Downloading…");
+  if(xTaskCreate(worker,"gdUpdate",12288,nullptr,1,nullptr)!=pdPASS){
+    gdu::fetching=false;
+    st.phase=Idle;
+    say("Not enough memory to start the download");
+    q->send(503,"text/plain",st.msg);
+    return;
+  }
+  q->send(202,"text/plain",st.msg);
+}
+// Appends ,"fw":...,"gh":{...}} at `at`, which holds the closing brace of /gd/status.
+void status(char* at,size_t size){
+  snprintf(at,size,R"(,"fw":"%s","repo":"%s","ota":%s,"gh":{"phase":%u,"done":%u,"total":%u,"tag":"%s","ok":%s,"msg":"%s"}})",
+    GD_VERSION,GD_REPO,
+#ifdef WLED_DISABLE_OTA
+    "false",
+#else
+    otaLock?"false":"true",
+#endif
+    unsigned(st.phase),unsigned(st.done),unsigned(st.total),st.tag,st.ok?"true":"false",st.msg);
+}
+void routes(){
+  server.on("/gd/check",HTTP_POST,[](Request* q){start(q,Check);});
+  server.on("/gd/fetch",HTTP_POST,[](Request* q){start(q,q->hasParam("fw")?All:Ui);});
+}
+}

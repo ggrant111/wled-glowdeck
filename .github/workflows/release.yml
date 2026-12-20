@@ -30,6 +30,9 @@ jobs:
           - gd_s3_n16r8
     env:
       BOARD: ${{ matrix.board }}
+      # Stamp the release tag into the firmware and .gdu so controllers can compare their
+      # installed version with the latest release when they check GitHub for updates.
+      GD_VERSION: ${{ github.event.release.tag_name }}
     steps:
       - uses: actions/checkout@v4
         with:

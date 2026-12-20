@@ -1,5 +1,6 @@
 // GlowDeck UI ABI 1: 64-byte header, two gzip streams and a SHA-256 trailer.
-// All filesystem operations are serialized by the AsyncTCP server callbacks.
+// Uploads run in the AsyncTCP server callbacks. A GitHub download (gd_remote.h) runs in its own
+// task and holds `fetching`, so only one of them uses the staging file at a time.
 // One interface is kept. Uploads alternate between two file names so the active package
 // stays usable until its replacement is verified, then the replaced file is deleted.
 // When storage cannot hold both, an upload whose header matches this board deletes the
@@ -139,24 +140,46 @@ void finish(Request* q){
   writer=nullptr;
   updateFSInfo();
 }
+// Make room for a package of `total` bytes and open the staging file. `head` holds the first
+// `len` bytes. Without room for both, the active interface is deleted first, but only for a
+// package whose header matches this board and that fits once the old one is gone.
+bool begin(fs::File &file,const uint8_t* head,size_t len,size_t total){
+  if(total<96 || total>maxSize)return false;
+  prune();
+  if(total>room()){
+    Header h{};
+    if(len<sizeof(h))return false;
+    memcpy(&h,head,sizeof(h));
+    if(!headerOk(h,total) || total>room()+installed())return false;
+    dropActive();
+    if(total>room())return false;
+  }
+  file=WLED_FS.open(staging,"w");
+  return bool(file);
+}
+// Verify the staged package, make it the active interface and delete every other copy.
+bool commit(){
+  Header h{};
+  auto f=WLED_FS.open(staging,"r");
+  bool ok=valid(f,h);
+  f.close();
+  if(ok){
+    int dst=current(h)==0?1:0;
+    ok=WLED_FS.rename(staging,bank(dst)) && readBank(dst,h) && selectBank(dst);
+  }
+  prune();
+  if(WLED_FS.exists(staging))WLED_FS.remove(staging);
+  updateFSInfo();
+  return ok;
+}
+// Set while a GitHub download owns the staging file (see gd_remote.h).
+volatile bool fetching=false;
 void receive(Request* q,uint8_t* data,size_t len,size_t index,size_t total){
   if(!index){
-    if(writer || !allowed(q) || total<96 || total>maxSize)return;
-    prune();
-    if(total>room()){
-      // Not enough room to keep the active interface: replace it, but only with a package
-      // for this board that will fit once the old one is gone.
-      Header h{};
-      if(len<sizeof(h))return;
-      memcpy(&h,data,sizeof(h));
-      if(!headerOk(h,total) || total>room()+installed())return;
-      dropActive();
-      if(total>room())return;
-    }
+    if(writer || fetching || !allowed(q) || !begin(q->_tempFile,data,len,total))return;
     writer=q;
     q->onDisconnect([q](){finish(q);});
-    q->_tempFile=WLED_FS.open(staging,"w");
-    failed=!q->_tempFile;
+    failed=false;
   }
   if(writer!=q || failed)return;
   if(index+len>total || q->_tempFile.position()!=index || q->_tempFile.write(data,len)!=len)failed=true;
@@ -166,18 +189,15 @@ void install(Request* q){
   if(writer!=q){q->send(409,"text/plain","Storage low, invalid size or upload busy.");return;}
   bool ok=!failed && q->_tempFile.position()==q->contentLength();
   q->_tempFile.close();
-  Header h{};
-  auto f=WLED_FS.open(staging,"r");
-  ok=ok && valid(f,h);
-  f.close();
-  if(ok){
-    int dst=current(h)==0?1:0;
-    ok=WLED_FS.rename(staging,bank(dst)) && readBank(dst,h) && selectBank(dst);
-  }
-  prune();
+  ok=ok && commit();
   finish(q);
   q->send(ok?200:422,"text/plain",ok?"Interface installed.":"Check package, board and free space.");
 }
+} // namespace gdu
+#ifndef GD_HOST_TEST
+#include "gd_remote.h"
+#endif
+namespace gdu {
 void routes(){
   // Reclaim partial uploads after a reset, before the first free-space check.
   if(WLED_FS.exists(staging))WLED_FS.remove(staging);
@@ -190,12 +210,19 @@ void routes(){
     // room: largest package an update can install (the active one may be replaced).
     // keep: largest package that installs while the active interface stays in place.
     const size_t keep=room();
-    char out[192];
+    char out[512];
     snprintf(out,sizeof(out),"{\"board\":\"%s\",\"version\":\"%s\",\"room\":%u,\"keep\":%u}",
       GD_BOARD,n<0?"":h.version,unsigned(keep+installed()),unsigned(keep));
+#ifndef GD_HOST_TEST
+    // Firmware version and the GitHub download state, appended before the closing brace.
+    remote::status(out+strlen(out)-1,sizeof(out)-strlen(out)+1);
+#endif
     q->send(200,"application/json",out);
   });
   server.on("/gd/install",HTTP_POST,install,nullptr,receive);
+#ifndef GD_HOST_TEST
+  remote::routes();
+#endif
   // ESPAsyncWebServer matches subpaths too. Keep this after /gd/status.
   server.on("/gd",HTTP_GET,recovery);
 }

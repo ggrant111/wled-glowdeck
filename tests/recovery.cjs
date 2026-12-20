@@ -7,13 +7,14 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
   const data=fs.readFileSync(process.argv[2]);
   const board=data.toString('ascii',8,32).split('\0')[0];
   const state={board,room:200000,version:''};
-  let broken=true;
+  let broken=true,github=null;
   await page.route('**/*',async route=>{
    const request=route.request(),url=new URL(request.url());
    if(url.pathname==='/gd')return route.fulfill({contentType:'text/html',body:fs.readFileSync(__dirname+'/../web/recovery.htm')});
    if(url.pathname==='/gd/status' && !broken)return route.fulfill({json:state});
    if(url.pathname==='/gd/status')return route.fulfill({contentType:'text/html',body:'<html>Manager</html>'});
    assert.equal(request.headers()['x-glowdeck'],'1');
+   if(github)return github(url,route);
    assert.equal(request.headers().origin,url.origin);
    assert.equal(url.pathname,'/gd/install');
    assert.deepEqual(request.postDataBuffer(),data);
@@ -54,8 +55,59 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
   await select(data);
   await page.getByText(/not room to keep the current interface during the update, so it is removed first/).waitFor();
   assert(!await page.isDisabled('#install'));
-  assert.equal(await page.locator('button').count(),1,'no rollback button');
+  assert.equal(await page.locator('section:not(#gh) button').count(),1,'no rollback button');
   assert(await page.isVisible('#open'));
+  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  // GitHub: without the gh field the section stays hidden; with it the page checks on load.
+  assert(!await page.isVisible('#gh'));
+  const calls=[];
+  let restart=0;
+  Object.assign(state,{version:'2.10.0',fw:'2.10.0',ota:true,repo:'owner/repo',gh:{phase:0,done:0,total:0,tag:'',ok:false,msg:''}});
+  github=(url,route)=>{
+   calls.push(url.pathname+url.search);
+   if(url.pathname==='/gd/check')Object.assign(state.gh,{tag:'v2.11.0',ok:true,msg:'Checked GitHub'});
+   else if(url.search==='?fw=1')Object.assign(state.gh,{phase:2,done:25,total:100}),restart=1;
+   else Object.assign(state.gh,{phase:3,done:10,total:100});
+   return route.fulfill({status:202,body:'Started'});
+  };
+  const status=state;
+  await page.unroute('**/gd/status').catch(()=>{});
+  await page.route('**/gd/status',route=>{
+   if(restart===1){restart=2;return route.fulfill({json:status})}
+   if(restart===2){restart=3;Object.assign(status.gh,{phase:4});return route.fulfill({json:status})}
+   if(restart===3){restart=4;return route.abort()}
+   if(restart===4){restart=0;Object.assign(status,{fw:'2.11.0',version:'2.11.0',gh:{phase:0,done:0,total:0,tag:'',ok:false,msg:''}})}
+   return route.fulfill({json:status});
+  });
+  await page.reload();
+  await page.getByText('Update firmware and interface to 2.11.0').waitFor();
+  assert.deepEqual(calls,['/gd/check']);
+  assert.match(await page.textContent('#ghv'),/Firmware 2\.10\.0 · Interface 2\.10\.0 · Latest release v2\.11\.0/);
+  assert(!await page.isVisible('#ui'),'interface-only update needs matching firmware');
+  // Locked firmware updates: explain instead of offering the button.
+  status.ota=false;
+  await page.click('#chk');
+  await page.getByText(/Firmware updates are locked/).waitFor();
+  assert(!await page.isVisible('#all'));
+  status.ota=true;
+  await page.click('#chk');
+  await page.click('#all');
+  await page.getByText(/Updated to 2\.11\.0/).waitFor({timeout:20000});
+  assert.deepEqual(calls.slice(-1),['/gd/fetch?fw=1']);
+  // Firmware current, interface behind: offer the interface alone and show progress.
+  Object.assign(status,{version:'2.10.0'});
+  await page.click('#chk');
+  await page.click('#ui');
+  assert.deepEqual(calls.slice(-1),['/gd/fetch']);
+  await page.getByText(/Downloading interface… 10%/).waitFor();
+  assert(await page.isVisible('#bar') && await page.isDisabled('#file'));
+  Object.assign(status,{version:'2.11.0',gh:{...status.gh,phase:0,ok:true,msg:'Interface installed'}});
+  await page.getByText('Up to date.').waitFor();
+  // A failed job shows the controller's message.
+  Object.assign(status.gh,{ok:false,msg:'Firmware checksum mismatch'});
+  await page.reload();
+  await page.getByText('Firmware checksum mismatch').waitFor();
+  assert.equal(await page.getAttribute('#ghmsg','class'),'no');
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   console.log('Recovery UI checks passed');
  }finally{await browser.close()}
