@@ -90,6 +90,7 @@ bool isTrustedSource(AsyncWebServerRequest*,bool){return true;}
 void updateFSInfo(){}
 enum {HTTP_GET,HTTP_POST};
 #define PROGMEM
+#define GD_HOST_TEST
 #include "../../firmware/ui_store.h"
 int main(int argc,char** argv){
   using namespace gdu;

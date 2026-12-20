@@ -6,11 +6,20 @@ b{font:italic 900 19px Arial}span,a{color:#bbf763}h1{font-size:26px;margin:26px 
 section{margin:20px 0;padding:18px;background:#13263a;border-radius:18px;border:1px solid #27435b}
 input,button{font:inherit;width:100%;margin:8px 0}button,a{font-weight:650}button,input::file-selector-button{border:0;border-radius:10px;padding:13px;background:#bbf763;color:#12210c}
 input::file-selector-button{background:#29445e;color:white}button:disabled{background:#1f3449;color:#7f95ab;cursor:not-allowed}
-dl{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;margin:10px 0 4px;padding:12px 14px;background:#0d1b2a;border-radius:12px;font-size:15px}[hidden]{display:none!important}dt{color:#afc1d6}dd{margin:0;overflow-wrap:anywhere}.ok{color:#bbf763}.no{color:#ff8a7a}nav{display:flex;gap:18px;flex-wrap:wrap}output{display:block;overflow-wrap:anywhere}a{padding:9px 0}
+h2{font-size:18px;margin:0 0 4px}progress{width:100%;margin:10px 0 2px;accent-color:#bbf763}button.alt{background:#29445e;color:white}dl{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;margin:10px 0 4px;padding:12px 14px;background:#0d1b2a;border-radius:12px;font-size:15px}[hidden]{display:none!important}dt{color:#afc1d6}dd{margin:0;overflow-wrap:anywhere}.ok{color:#bbf763}.no{color:#ff8a7a}nav{display:flex;gap:18px;flex-wrap:wrap}output{display:block;overflow-wrap:anywhere}a{padding:9px 0}
 </style>
 <b>/// GLOW<span>DECK</span></b>
 <h1>Interface manager</h1><small id="info">Reading controller…</small>
+<section id="gh">
+<h2>Update from GitHub</h2>
+<small id="ghv">Latest release not checked yet</small>
+<progress id="bar" hidden></progress>
+<button id="all" hidden></button><button id="ui" hidden></button>
+<button id="chk" class="alt">Check for updates</button>
+<output id="ghmsg" aria-live="polite"></output>
+</section>
 <section>
+<h2>Install from a file</h2>
 <label for="file">Choose the matching .gdu file</label>
 <input type="file" id="file" accept=".gdu" disabled>
 <dl id="sum" hidden><dt>File</dt><dd id="fn"></dd><dt>Size</dt><dd id="fs"></dd><dt>Board</dt><dd id="fb"></dd><dt>Version</dt><dd id="fv"></dd></dl>
@@ -18,21 +27,64 @@ dl{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;margin:10px 0 4px;pa
 <output id="msg" aria-live="polite"></output>
 </section>
 <nav><a id="open" hidden href="/?sliders">Open GlowDeck</a><a href="/settings">Settings</a><a href="/update">Firmware</a></nav>
+<p>Updates from GitHub download this board's files from the latest release of <span id="repo">the GlowDeck repository</span> and check them against the release checksums. Firmware updates restart the controller. Lights pause while the firmware downloads.</p>
 <p>Installing replaces the current interface. Use only packages from a trusted GlowDeck build. Install .bin files under Firmware. If settings are locked, unlock them first.</p>
 <script>
 const $=id=>document.getElementById(id), file=$('file'),btn=$('install'),msg=$('msg');
-let statusData,busy=false;
+let statusData,busy=false,checked=false,timer=0,target='';
+const post=(path,body)=>fetch(path,{method:'POST',headers:{'X-GlowDeck':'1','Content-Type':'application/octet-stream'},body});
 async function refresh(){
  const res=await fetch('/gd/status',{cache:'no-store'});
  if(!res.ok)throw Error('Could not read controller.');
  const s=await res.json().catch(()=>null);
  if(!s||typeof s.board!=='string'||!Number.isFinite(s.room))throw Error('Invalid controller status. Check the firmware and reload.');
  statusData=s;
- file.disabled=busy;
+ const g=s.gh||{};
+ file.disabled=busy||g.phase>0;
  $('info').textContent=s.board+' · '+(s.version?'UI '+s.version:'No valid UI')+' · '+Math.floor(s.room/1024)+' KiB available for updates';
  $('open').hidden=!s.version;
- if(!s.version)msg.textContent='Install the UI package included with your firmware.';
+ if(!s.version)msg.textContent='Install the interface from GitHub above, or the .gdu included with your firmware.';
+ github(s);
 }
+// GitHub updates: the controller downloads and verifies, this page only starts and follows it.
+function github(s){
+ const g=s.gh;
+ if(!g){$('gh').hidden=true;return}
+ $('repo').textContent='github.com/'+s.repo;
+ const latest=g.tag.replace(/^v/,''),run=g.phase>0,show=(id,t)=>{$(id).hidden=!t;$(id).textContent=t||'';$(id).disabled=run};
+ $('chk').disabled=run;
+ $('bar').hidden=!run||g.phase===4;
+ if(run&&g.total){$('bar').max=g.total;$('bar').value=g.done}else $('bar').removeAttribute('value');
+ $('ghv').textContent='Firmware '+(s.fw||'unknown')+' \u00b7 Interface '+(s.version||'none')+(g.tag?' \u00b7 Latest release '+g.tag:'');
+ const fwNew=!!g.tag&&s.fw!==latest,uiNew=!!g.tag&&s.version!==latest;
+ show('all',!run&&fwNew&&s.ota&&'Update firmware and interface to '+latest);
+ show('ui',!run&&!fwNew&&uiNew&&'Install interface '+latest);
+ const phase=['','Checking GitHub\u2026','Downloading firmware\u2026','Downloading interface\u2026','Restarting\u2026'][g.phase];
+ let text=run?phase+(g.total?' '+Math.floor(g.done*100/g.total)+'%':''):g.msg;
+ if(!run&&g.ok&&g.tag){
+  if(fwNew&&!s.ota)text='Firmware '+latest+' is available. Firmware updates are locked in WLED security settings. Unlock them, or install the .ota.bin under Firmware.';
+  else if(!fwNew&&!uiNew)text='Up to date.';
+  else if(fwNew)text='Version '+latest+' is available. The controller downloads both files, checks them and restarts.';
+ }
+ $('ghmsg').textContent=text;$('ghmsg').className=!run&&g.msg&&!g.ok?'no':'';
+ clearTimeout(timer);
+ if(run)timer=setTimeout(poll,g.phase===4?3000:1000);
+ else if(!checked&&!g.tag){checked=true;start('/gd/check')}
+}
+async function poll(){
+ try{await refresh();if(target&&statusData.fw===target){$('ghmsg').textContent='Updated to '+target+'. Open GlowDeck to use it.';target=''}}
+ catch(e){$('ghmsg').textContent='Waiting for the controller to restart\u2026';timer=setTimeout(poll,3000)}
+}
+async function start(path){
+ try{
+  const res=await post(path);
+  if(!res.ok){$('ghmsg').textContent=await res.text();$('ghmsg').className='no';return}
+ }catch(e){$('ghmsg').textContent='Could not reach the controller.';return}
+ await poll();
+}
+$('chk').onclick=()=>{checked=true;start('/gd/check')};
+$('ui').onclick=()=>start('/gd/fetch');
+$('all').onclick=()=>{target=statusData.gh.tag.replace(/^v/,'');start('/gd/fetch?fw=1')};
 const kib=n=>Math.ceil(n/1024)+' KiB',row=(id,t,ok)=>{$(id).textContent=t;$(id).className=ok?'ok':ok===0?'no':''};
 file.onchange=async()=>{
  btn.disabled=true;msg.textContent='';

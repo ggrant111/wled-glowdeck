@@ -1,10 +1,18 @@
 """Create and validate GlowDeck filesystem bundles and the embedded recovery page."""
 from pathlib import Path
-import gzip,hashlib,json,re,struct
+import gzip,hashlib,json,os,re,struct
 ROOT=Path(__file__).resolve().parents[1]
 HEADER=struct.Struct('<8s24s24sII')
 MAGIC=b'GDU2501!'
-VERSION=json.loads((ROOT/'library.json').read_text())['version']
+# Release builds pass the release tag in GD_VERSION, so the firmware, the .gdu header and the
+# GitHub update check all name the same release. Otherwise use library.json.
+VERSION=os.environ.get('GD_VERSION','').strip().removeprefix('v') or json.loads((ROOT/'library.json').read_text())['version']
+if not 0<len(VERSION)<24 or not re.fullmatch(r'[A-Za-z0-9.-]+',VERSION):
+    raise SystemExit('GD_VERSION must be 1-23 letters, digits, dots or hyphens')
+# Repository whose releases the controller checks for updates.
+REPO=os.environ.get('GD_REPO') or os.environ.get('GITHUB_REPOSITORY') or 'ggrant111/wled-glowdeck'
+if not re.fullmatch(r'[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+',REPO):
+    raise SystemExit('GD_REPO must look like owner/name')
 
 def pack(board,main,sport):
     assert len(board)<24 and len(VERSION)<24
@@ -35,8 +43,10 @@ def main_page(wled):
 
 def prepare(wled,board):
     src=wled/'wled00'
-    (src/'gd_recovery.h').write_text('#define GD_BOARD "'+board+'"\nstatic const uint8_t gdRecovery[] PROGMEM={'+','.join(map(str,recovery()))+'};\n')
+    (src/'gd_recovery.h').write_text('#define GD_BOARD "'+board+'"\n#define GD_VERSION "'+VERSION+'"\n#define GD_REPO "'+REPO+'"\n'
+        'static const uint8_t gdRecovery[] PROGMEM={'+','.join(map(str,recovery()))+'};\n')
     (src/'gd_store.h').write_bytes((ROOT/'firmware/ui_store.h').read_bytes())
+    (src/'gd_remote.h').write_bytes((ROOT/'firmware/remote.h').read_bytes())
     path=src/'wled_server.cpp'
     s=path.read_text()
     if '#include "gd_store.h"' not in s:
