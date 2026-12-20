@@ -37,10 +37,35 @@ for filename in ('wled-lwip-dns.patch',):
 run(sys.executable, str(ROOT/'tools/embed.py'),cwd=ROOT)
 run('node', str(ROOT/'tests/preview.cjs'),cwd=ROOT)
 
+# WLED pages that keep upstream content but show GlowDeck names. Applied to the pinned
+# upstream file, so each change must match exactly once.
+WLED_TEXT={
+    'settings.htm':(('<title>WLED Settings</title>','<title>GlowDeck Settings</title>'),
+        ("""<button type="submit" onclick="window.location=getURL('/settings/sec')">Security & Updates</button>""",
+         """<button type="submit" onclick="window.location=getURL('/settings/sec')">Security & Updates</button>\n<button type="submit" onclick="window.location=getURL('/gd')">GlowDeck Updates</button>""")),
+    'msg.htm':(('<title>WLED Message</title>','<title>GlowDeck</title>'),),
+    'update.htm':(('<title>WLED Update</title>','<title>Firmware update</title>'),
+        ('<h2>WLED Software Update</h2>','<h2>Firmware update</h2>\n\t\t<p>For GlowDeck releases, use <a href="/gd">GlowDeck Updates</a>. It installs the firmware and the interface together.</p>')),
+    'settings_sec.htm':(('<button type="button" onclick="U()">Update WLED</button>','<button type="button" onclick="U()">Firmware update</button>'),),
+}
+
+def wled_pages():
+    pages={name:(ROOT/'web/wled'/name).read_bytes() for name in ('welcome.htm','404.htm')}
+    for name,changes in WLED_TEXT.items():
+        text=subprocess.run(['git','show','HEAD:wled00/data/'+name],cwd=checkout,check=True,
+                            capture_output=True,text=True).stdout
+        for old,new in changes:
+            if text.count(old)!=1:sys.exit('Unexpected WLED text in '+name)
+            text=text.replace(old,new)
+        pages[name]=text.encode()
+    return pages
+
 def stage_web():
     # WLED's bundler checks input mtimes. Leave unchanged inputs alone.
-    for name in ('index.htm','index.css','index.js','common.js','style.css'):
-        data=(ROOT/'web/glowdeck'/name).read_bytes()
+    pages={name:(ROOT/'web/glowdeck'/name).read_bytes()
+           for name in ('index.htm','index.css','index.js','common.js','style.css')}
+    pages.update(wled_pages())
+    for name,data in pages.items():
         path=checkout/'wled00/data'/name
         if not path.exists() or path.read_bytes()!=data:
             # Force regeneration even on filesystems with coarse timestamps.
