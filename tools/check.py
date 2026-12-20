@@ -24,6 +24,7 @@ keys = re.findall(r"([a-z]+):'",web.split('const EVENTS={')[1].split('}')[0])
 ids = re.findall(r'"([a-z]+)"',engine.split('keys[] = {')[1].split('}')[0])
 assert keys==ids and len(ids)==12
 print('Embedded page, 32 team palettes and 12 event mappings verified',flush=True)
+subprocess.run([sys.executable,str(root/'tools/tokens.py'),'--check'],check=True)
 with tempfile.TemporaryDirectory() as tmp:
     suites = () if args.store_only else ('engine','parser','espn','lights','controller','dns')
     for part in suites:

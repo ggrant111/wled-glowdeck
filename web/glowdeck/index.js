@@ -569,6 +569,22 @@ function gdPresetSwatch(id) {
 	return '<span class="presetDot" style="background:rgb('+rgb.slice(0,3)+')" aria-hidden="true"></span>';
 }
 
+// A preset row's look: one block per saved segment's primary color, then the
+// first segment's effect and the segment count. Playlists and command-only presets show none.
+function gdPresetLook(id) {
+	const p = pJson[id];
+	if(!isObj(p) || isPlaylist(id)) return '';
+	const segs = (Array.isArray(p.seg) ? p.seg : isObj(p.seg) ? [p.seg] : []).filter(s=>isObj(s) && s.stop!==0);
+	const cols = segs.map(s=>s.col?.[0]).filter(c=>Array.isArray(c) && c.length>=3 && c.slice(0,3).every(Number.isFinite)).slice(0,8).map(c=>'rgb('+c.slice(0,3)+')');
+	const fx = segs.find(s=>Number.isFinite(s.fx));
+	const name = fx && Array.isArray(eJson) ? eJson.find(o=>o.id==fx.fx)?.name : '';
+	const info = [name, segs.length>1 ? segs.length+' segments' : ''].filter(Boolean).join(' · ');
+	if(!cols.length && !info) return '';
+	const stops = cols.map((c,i)=>`${c} ${i/cols.length*100}% ${(i+1)/cols.length*100}%`).join(',');
+	const bar = cols.length ? `<span class="gdPsBar" style="background:linear-gradient(90deg,${stops})"></span>` : '';
+	return `<span class="gdPsLook" aria-hidden="true">${bar}${info ? '<small>'+esc(info)+'</small>' : ''}</span>`;
+}
+
 function gdPress(e) {
 	if (e.key==='Enter' || e.key===' ') {
 		e.preventDefault();
@@ -596,7 +612,7 @@ function populatePresets(fromls)
 
 		cn += `<div class="pres lstI" id="p${i}o">`;
 		if (cfg.comp.pid) cn += `<div class="pid">${i}</div>`;
-		cn += `<div class="pname lstIname" role="button" tabindex="0" onkeydown="gdPress(event)" onclick="setPreset(${i})">${gdPresetSwatch(i)}${i==lastinfo.leds.bootps?"<i class='icons btn-icon'>&#xe410;</i>":""}${isPlaylist(i)?"<i class='icons btn-icon'>&#xe139;</i>":""}${pName(i)}
+		cn += `<div class="pname lstIname" role="button" tabindex="0" onkeydown="gdPress(event)" onclick="setPreset(${i})">${i==lastinfo.leds.bootps?"<i class='icons btn-icon'>&#xe410;</i>":""}${isPlaylist(i)?"<i class='icons btn-icon'>&#xe139;</i>":""}${pName(i)}${gdPresetLook(i)}
 	<i class="icons edit-icon flr" id="p${i}nedit" onclick="tglSegn(${i+100})">&#xe2c6;</i></div>
 	<i class="icons e-icon flr" role="button" tabindex="0" onkeydown="gdPress(event)" aria-label="Edit ${pName(i)}" id="sege${i+100}" onclick="expand(${i+100})">&#xe395;</i>
 	<div class="presin lstIcontent" id="seg${i+100}"></div>
@@ -2344,9 +2360,11 @@ function setEffectParameters(idx)
 		const used = !controlDefined || !!coOnOff[i];
 		btn.classList.toggle('hide', !used);
 		btn.dataset.hide = used ? 0 : 1;
-		btn.dataset.name = coOnOff[i] && !/^[!123]$/.test(coOnOff[i]) ? coOnOff[i] : ['Main','Background','Accent'][i];
+		// Short default labels fit three buttons on a phone; the title keeps the full name.
+		const own = coOnOff[i] && !/^[!123]$/.test(coOnOff[i]) ? coOnOff[i] : '';
+		btn.dataset.name = own || ['Main','BG','Accent'][i];
 		btn.textContent = '';
-		btn.title = btn.dataset.name + ' color';
+		btn.title = (own || ['Main','Background','Accent'][i]) + ' color';
 		if (used) {
 			if (!cslCnt || oCsel===i) selectSlot(i);
 			cslCnt++;
@@ -4417,6 +4435,8 @@ function gsRender(){
 	let N=gsN(),k=gs.draft.length,free=gsGaps().reduce((s,g)=>s+g[1]-g[0],0);
 	gId('gsSum').textContent=`${N} LEDs • ${k} segment${k==1?'':'s'} • ${free?free+' unassigned':'All assigned'}`;
 	if(!gs.drag)gsTrack();
+	// A single segment gets the setup tools up front instead of behind More.
+	gId('gsStart').hidden=k>1;
 	gId('gsWarn').innerHTML=gsIssues().map(([l,t,a,b])=>`<div class="gsW ${l}"><i></i><span>${t}</span>${a?`<button class="btn btn-s" data-a="${a}">${b}</button>`:''}</div>`).join('');
 	gsBulkBar();
 	if(!gs.hold)gsCards();
@@ -4746,6 +4766,7 @@ function gsClick(ev){
 		case 'split':return gsSplit();
 		case 'auto':return gsAuto();
 		case 'tpl':return gsTplOpen();
+		case 'tools':return gsMenu('Segment tools',[['Split',gsSplit],['Auto setup',gsAuto],['Layouts',gsTplOpen]]);
 		case 'bulk':
 			gs.bulk=!gs.bulk;
 			if(gs.bulk){gs.pick=new Set(gs.draft.filter(t=>gsLiveSeg(t)?.sel).map(t=>t.k))}
@@ -5109,11 +5130,13 @@ function gdNavInit(){
 	const menu=gId('gdMenu'), dlg=d.createElement('dialog');
 
 	dlg.id='gdNav';dlg.setAttribute('aria-label','Menu');
-	dlg.innerHTML='<div class="gdNavH"><b>GLOW<span>DECK</span></b><button type="button" class="gdNavX" aria-label="Close menu">✕</button></div><div id="gdNavList"></div><p class="gdNavL">Tools</p><div id="gdNavTools"></div><p class="gdNavL">Display</p><div id="gdNavPrefs"><button type="button" id="gdTheme" role="switch" aria-checked="false" onclick="gdTheme()"><i class="icons">&#xe2a6;</i><span class="tab-label">Light theme</span></button><button type="button" id="gdWideSw" role="switch" aria-checked="false" onclick="togglePcMode(true)"><i class="icons">&#xe23d;</i><span class="tab-label">Wide layout</span></button></div>';
+	dlg.innerHTML='<div class="gdNavH"><b>GLOW<span>DECK</span></b><button type="button" class="gdNavX" aria-label="Close menu">✕</button></div><p class="gdNavL">Quick toggles</p><div id="gdNavList"></div><p class="gdNavL">Manage</p><div id="gdNavManage"></div><p class="gdNavL" id="gdNavToolsL">Tools</p><div id="gdNavTools"></div><p class="gdNavL">Display</p><div id="gdNavPrefs"><button type="button" id="gdTheme" role="switch" aria-checked="false" onclick="gdTheme()"><i class="icons">&#xe2a6;</i><span class="tab-label">Light theme</span></button><button type="button" id="gdWideSw" role="switch" aria-checked="false" onclick="togglePcMode(true)"><i class="icons">&#xe23d;</i><span class="tab-label">Wide layout</span></button></div>';
 	d.body.append(dlg);
-	gId('gdNavList').append(...gId('top').querySelector('.btnwrap').children);
+	// Switches first, then places to go. Live preview stays on the header's eye button only.
+	gId('gdNavList').append(...['buttonNl','buttonSync'].map(gId));
+	gId('gdNavManage').append(...['buttonSched','buttonNodes','buttonI','installApp'].map(gId),...gId('top').querySelector('.btnwrap').children);
 	gId('gdNavTools').append(...gId('btns').children);
-	gId('buttonSr').querySelector('p').textContent='Live preview';
+	gId('buttonSr').hidden = true;
 	gId('tune').addEventListener('input',gdReadouts);
 	// Safari blurs a text input before delivering a tap on the submit button.
 	const hex = gId('hexw');
