@@ -105,14 +105,29 @@ void page(Request* q,bool sports){
   res->addHeader("Cache-Control","no-store");
   q->send(res);
 }
-size_t room(){
-  size_t reserve=49152;
-  if(WLED_FS.exists("/presets.json")){
-    auto f=WLED_FS.open("/presets.json","r");
-    if(f && f.size()+16384>reserve)reserve=f.size()+16384;
-  }
-  size_t used=WLED_FS.usedBytes()+reserve,total=WLED_FS.totalBytes();
+// LittleFS allocates whole blocks, so deleting a file frees its size rounded up.
+#ifdef GD_HOST_TEST
+constexpr size_t blockSize=1;
+#else
+constexpr size_t blockSize=4096;
+#endif
+size_t presetsSize(){
+  if(!WLED_FS.exists("/presets.json"))return 0;
+  auto f=WLED_FS.open("/presets.json","r");
+  return f?f.size():0;
+}
+size_t freeBytes(){
+  const size_t used=WLED_FS.usedBytes(),total=WLED_FS.totalBytes();
   return total>used?total-used:0;
+}
+// Space a package may use. Normally 48 KiB or the presets size plus 16 KiB stay free, so WLED
+// can rewrite presets.json. With `tight` (the user agreed on /gd) only the 48 KiB floor stays.
+size_t reserve(bool tight){
+  return tight || presetsSize()+16384<49152?49152:presetsSize()+16384;
+}
+size_t room(bool tight=false){
+  const size_t free=freeBytes(),r=reserve(tight);
+  return free>r?free-r:0;
 }
 // Bytes the active package occupies, which an upload may reclaim.
 size_t installed(){
@@ -120,7 +135,13 @@ size_t installed(){
   int n=current(h);
   if(n<0)return 0;
   auto f=WLED_FS.open(bank(n),"r");
-  return f?f.size():0;
+  return f?(f.size()+blockSize-1)/blockSize*blockSize:0;
+}
+// Largest package that installs once the active one is deleted. Not room()+installed(): room()
+// stops at zero, and with a large presets file that sum would promise space that is not there.
+size_t capacity(bool tight=false){
+  const size_t have=freeBytes()+installed(),r=reserve(tight);
+  return have>r?have-r:0;
 }
 // Delete the active package and its marker; afterwards page() serves recovery.
 void dropActive(){
@@ -143,16 +164,16 @@ void finish(Request* q){
 // Make room for a package of `total` bytes and open the staging file. `head` holds the first
 // `len` bytes. Without room for both, the active interface is deleted first, but only for a
 // package whose header matches this board and that fits once the old one is gone.
-bool begin(fs::File &file,const uint8_t* head,size_t len,size_t total){
+bool begin(fs::File &file,const uint8_t* head,size_t len,size_t total,bool tight=false){
   if(total<96 || total>maxSize)return false;
   prune();
-  if(total>room()){
+  if(total>room(tight)){
     Header h{};
     if(len<sizeof(h))return false;
     memcpy(&h,head,sizeof(h));
-    if(!headerOk(h,total) || total>room()+installed())return false;
+    if(!headerOk(h,total) || total>capacity(tight))return false;
     dropActive();
-    if(total>room())return false;
+    if(total>room(tight))return false;
   }
   file=WLED_FS.open(staging,"w");
   return bool(file);
@@ -176,7 +197,7 @@ bool commit(){
 volatile bool fetching=false;
 void receive(Request* q,uint8_t* data,size_t len,size_t index,size_t total){
   if(!index){
-    if(writer || fetching || !allowed(q) || !begin(q->_tempFile,data,len,total))return;
+    if(writer || fetching || !allowed(q) || !begin(q->_tempFile,data,len,total,q->hasParam("tight")))return;
     writer=q;
     q->onDisconnect([q](){finish(q);});
     failed=false;
@@ -192,6 +213,73 @@ void install(Request* q){
   ok=ok && commit();
   finish(q);
   q->send(ok?200:422,"text/plain",ok?"Interface installed.":"Check package, board and free space.");
+}
+// presets.json compaction. WLED never shrinks presets.json: it blanks replaced or deleted
+// presets with spaces and appends the new version. Copying the file without whitespace outside
+// strings keeps every preset byte for byte. The copy is written next to the original and then
+// renamed over it, so a failure at any point leaves the original in place.
+constexpr char presetsTemp[]="/gd-presets.tmp";
+// Size of presets.json without whitespace, or -1 if its brackets or strings are unbalanced.
+// Writes the compact text to `out` when it is given.
+long minify(fs::File &in,fs::File* out){
+  uint8_t buf[256],o[256];
+  size_t on=0;
+  long total=0;
+  int depth=0;
+  bool str=false,esc=false;
+  if(!in.seek(0))return -1;
+  for(size_t n;(n=in.read(buf,sizeof(buf)))>0;){
+    for(size_t i=0;i<n;i++){
+      const uint8_t c=buf[i];
+      if(str){
+        if(esc)esc=false;
+        else if(c=='\\')esc=true;
+        else if(c=='"')str=false;
+      }
+      else if(c==' ' || c=='\n' || c=='\r' || c=='\t')continue;
+      else if(c=='"')str=true;
+      else if(c=='{' || c=='[')depth++;
+      else if((c=='}' || c==']') && --depth<0)return -1;
+      else if(!c)return -1;
+      total++;
+      if(out){
+        o[on++]=c;
+        if(on==sizeof(o)){if(out->write(o,on)!=on)return -1;on=0;}
+      }
+    }
+  }
+  if(str || depth)return -1;
+  if(out && on && out->write(o,on)!=on)return -1;
+  return total;
+}
+// Compact presets.json. Returns nullptr on success or the reason it was left unchanged.
+const char* compactPresets(){
+  // Preset saves and deletions hold the JSON buffer lock; hold it so none can run meanwhile.
+  JSONBufferGuard lock(24);
+  if(!lock)return "WLED is busy. Try again.";
+  if(!WLED_FS.exists("/presets.json"))return "There is no presets file.";
+  auto in=WLED_FS.open("/presets.json","r");
+  const long size=minify(in,nullptr);
+  if(size<0)return "presets.json is not valid JSON. It was left unchanged.";
+  if(size_t(size)+16384>freeBytes())return "Not enough free space to write the compact copy. Remove a file and try again.";
+  auto out=WLED_FS.open(presetsTemp,"w");
+  bool ok=out && minify(in,&out)==size;
+  in.close();
+  out.close();
+  if(ok){
+    // Read the copy back: it must already be compact, the same size and balanced.
+    auto check=WLED_FS.open(presetsTemp,"r");
+    ok=check && check.size()==size_t(size) && minify(check,nullptr)==size;
+    check.close();
+  }
+  ok=ok && WLED_FS.rename(presetsTemp,"/presets.json");
+  if(WLED_FS.exists(presetsTemp))WLED_FS.remove(presetsTemp);
+  if(ok){
+    presetsModifiedTime=toki.second();
+    cacheInvalidate++;
+  }
+  updateFSInfo();
+  return ok?nullptr:"Could not write the compact copy. presets.json is unchanged.";
 }
 } // namespace gdu
 #ifndef GD_HOST_TEST
@@ -210,9 +298,11 @@ void routes(){
     // room: largest package an update can install (the active one may be replaced).
     // keep: largest package that installs while the active interface stays in place.
     const size_t keep=room();
-    char out[512];
-    snprintf(out,sizeof(out),"{\"board\":\"%s\",\"version\":\"%s\",\"room\":%u,\"keep\":%u}",
-      GD_BOARD,n<0?"":h.version,unsigned(keep+installed()),unsigned(keep));
+    // tight: largest package that installs when the user lets it use the presets margin.
+    char out[640];
+    snprintf(out,sizeof(out),"{\"board\":\"%s\",\"version\":\"%s\",\"room\":%u,\"keep\":%u,\"tight\":%u,\"free\":%u,\"presets\":%u}",
+      GD_BOARD,n<0?"":h.version,unsigned(capacity()),unsigned(keep),unsigned(capacity(true)),
+      unsigned(freeBytes()),unsigned(presetsSize()));
 #ifndef GD_HOST_TEST
     // Firmware version and the GitHub download state, appended before the closing brace.
     remote::status(out+strlen(out)-1,sizeof(out)-strlen(out)+1);
@@ -220,6 +310,20 @@ void routes(){
     q->send(200,"application/json",out);
   });
   server.on("/gd/install",HTTP_POST,install,nullptr,receive);
+  // Size of presets.json now and after compacting.
+  server.on("/gd/presets",HTTP_GET,[](Request* q){
+    long compact=-1;
+    if(WLED_FS.exists("/presets.json")){auto f=WLED_FS.open("/presets.json","r");compact=minify(f,nullptr);}
+    char out[96];
+    snprintf(out,sizeof(out),"{\"size\":%u,\"compact\":%ld,\"free\":%u}",unsigned(presetsSize()),compact,unsigned(freeBytes()));
+    q->send(200,"application/json",out);
+  });
+  server.on("/gd/presets",HTTP_POST,[](Request* q){
+    if(!allowed(q)){q->send(403,"text/plain","Unlock WLED settings and use the local network.");return;}
+    if(writer || fetching){q->send(409,"text/plain","An interface update is running. Try again afterwards.");return;}
+    const char* e=compactPresets();
+    q->send(e?422:200,"text/plain",e?e:"Presets compacted.");
+  });
 #ifndef GD_HOST_TEST
   remote::routes();
 #endif

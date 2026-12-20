@@ -36,6 +36,12 @@ Open `http://<controller-IP>/gd` and unlock WLED settings if needed. The page as
 
 Requirements: internet access, a synced clock (WLED gets it over NTP) and, for firmware, OTA updates unlocked under **Settings → Security**. Downloads go only to github.com and GitHub's download hosts, over verified HTTPS. Prereleases are not offered. Right after a release is published its files take a few minutes to appear, so the check reports them as missing until then. Manual installs at **/update** and **/gd** keep working, for example on a network without internet.
 
+**Storage on 4 MB boards.** The filesystem holds 256 KB. Updates keep 48 KB free, or the presets file size plus 16 KB if that is larger, because WLED needs that much room to add presets. A large `presets.json` can leave too little room for the interface:
+
+- **Presets storage** on **/gd** appears when `presets.json` contains blank space. WLED leaves blank space behind when presets change and never shrinks the file. **Compact presets** removes that space and keeps every preset. The controller writes the compact copy next to the original and replaces the original only after reading the copy back. Download the backup first if you want one.
+- If the interface fits only by using the space kept free for presets, **/gd** says so and asks before installing. Afterwards, WLED may refuse to save new presets until you compact presets or remove files.
+- If it cannot fit even then, nothing is deleted and **/gd** says how much space is missing.
+
 For a first install, flash the `.factory.bin` over USB as described below, connect the controller to Wi-Fi and use **Update from GitHub** at **/gd** to install the interface.
 
 ## Install the interface after flashing

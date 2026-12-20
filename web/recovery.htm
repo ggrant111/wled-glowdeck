@@ -18,6 +18,14 @@ h2{font-size:18px;margin:0 0 4px}progress{width:100%;margin:10px 0 2px;accent-co
 <button id="chk" class="alt">Check for updates</button>
 <output id="ghmsg" aria-live="polite"></output>
 </section>
+<section id="pre" hidden>
+<h2>Presets storage</h2>
+<small id="pinfo"></small>
+<p>When presets change, WLED leaves blank space in presets.json instead of shrinking it. Compacting removes the blank space and keeps every preset. The controller writes a compact copy and only then replaces the original.</p>
+<a id="pbak" href="/presets.json" download="presets-backup.json">Download a backup of presets.json</a>
+<button id="pcomp">Compact presets</button>
+<output id="pmsg" aria-live="polite"></output>
+</section>
 <section>
 <h2>Install from a file</h2>
 <label for="file">Choose the matching .gdu file</label>
@@ -46,6 +54,12 @@ async function refresh(){
  if(!s.version)msg.textContent='Install the interface from GitHub above, or the .gdu included with your firmware.';
  github(s);
 }
+// Storage for an interface of n bytes: 'ok', 'tight' (only by using the space WLED keeps free for
+// saving presets, after the user agrees) or 'no'.
+const fits=n=>n<=statusData.room?'ok':n<=(statusData.tight??statusData.room)?'tight':'no';
+const TIGHT='There is only room if the interface uses the free space WLED keeps for saving presets. Afterwards, new presets may fail to save until you compact presets or remove files.';
+const approve=n=>fits(n)!=='tight'||confirm(TIGHT+'\n\nInstall anyway?');
+const short=n=>'The interface needs '+kib(n)+' and only '+kib(statusData.tight??statusData.room)+' can be freed. Compact presets or remove unused files, then try again.';
 // GitHub updates: the controller downloads and verifies, this page only starts and follows it.
 function github(s){
  const g=s.gh;
@@ -56,15 +70,17 @@ function github(s){
  $('bar').hidden=!run||g.phase===4;
  if(run&&g.total){$('bar').max=g.total;$('bar').value=g.done}else $('bar').removeAttribute('value');
  $('ghv').textContent='Firmware '+(s.fw||'unknown')+' \u00b7 Interface '+(s.version||'none')+(g.tag?' \u00b7 Latest release '+g.tag:'');
- const fwNew=!!g.tag&&s.fw!==latest,uiNew=!!g.tag&&s.version!==latest;
- show('all',!run&&fwNew&&s.ota&&'Update firmware and interface to '+latest);
- show('ui',!run&&!fwNew&&uiNew&&'Install interface '+latest);
+ const fwNew=!!g.tag&&s.fw!==latest,uiNew=!!g.tag&&s.version!==latest,full=!!g.size&&fits(g.size)==='no';
+ show('all',!run&&!full&&fwNew&&s.ota&&'Update firmware and interface to '+latest);
+ show('ui',!run&&!full&&!fwNew&&uiNew&&'Install interface '+latest);
  const phase=['','Checking GitHub\u2026','Downloading firmware\u2026','Downloading interface\u2026','Restarting\u2026'][g.phase];
  let text=run?phase+(g.total?' '+Math.floor(g.done*100/g.total)+'%':''):g.msg;
  if(!run&&g.ok&&g.tag){
   if(fwNew&&!s.ota)text='Firmware '+latest+' is available. Firmware updates are locked in WLED security settings. Unlock them, or install the .ota.bin under Firmware.';
   else if(!fwNew&&!uiNew)text='Up to date.';
+  else if(full)text='Version '+latest+' is available. '+short(g.size);
   else if(fwNew)text='Version '+latest+' is available. The controller downloads both files, checks them and restarts.';
+  if((fwNew||uiNew)&&!full&&fits(g.size)==='tight')text+=' '+TIGHT+(!$('pcomp').hidden&&!$('pre').hidden?' Compacting presets first may avoid this.':'');
  }
  $('ghmsg').textContent=text;$('ghmsg').className=!run&&g.msg&&!g.ok?'no':'';
  clearTimeout(timer);
@@ -83,22 +99,26 @@ async function start(path){
  await poll();
 }
 $('chk').onclick=()=>{checked=true;start('/gd/check')};
-$('ui').onclick=()=>start('/gd/fetch');
-$('all').onclick=()=>{target=statusData.gh.tag.replace(/^v/,'');start('/gd/fetch?fw=1')};
+const tight=()=>fits(statusData.gh.size)==='tight';
+$('ui').onclick=()=>approve(statusData.gh.size)&&start('/gd/fetch'+(tight()?'?tight=1':''));
+$('all').onclick=()=>{
+ if(!approve(statusData.gh.size))return;
+ target=statusData.gh.tag.replace(/^v/,'');start('/gd/fetch?fw=1'+(tight()?'&tight=1':''))};
 const kib=n=>Math.ceil(n/1024)+' KiB',row=(id,t,ok)=>{$(id).textContent=t;$(id).className=ok?'ok':ok===0?'no':''};
 file.onchange=async()=>{
  btn.disabled=true;msg.textContent='';
  const f=file.files[0];$('sum').hidden=!f;if(!f||!statusData)return;
  const data=new Uint8Array(await f.slice(0,64).arrayBuffer());
  const str=(a,b)=>new TextDecoder().decode(data.slice(a,b)).split('\0')[0];
- const gdu=str(0,8)==='GDU2501!',board=gdu&&str(8,32),fit=f.size<=163840&&f.size<=statusData.room;
+ const gdu=str(0,8)==='GDU2501!',board=gdu&&str(8,32),fit=f.size<=163840&&fits(f.size)!=='no';
  row('fn',f.name);
  row('fs',kib(f.size)+' \u00b7 '+Math.floor(statusData.room/1024)+' KiB free',fit||0);
  row('fb',!gdu?'Not a GlowDeck package':board===statusData.board?'\u2713 '+board+' matches this controller':'\u2717 '+board+' (this controller is '+statusData.board+')',gdu&&board===statusData.board||0);
  row('fv',gdu?str(32,56):'\u2014');
  if(!gdu||board!==statusData.board){msg.textContent='Select a compatible GlowDeck package for this board.';return}
  if(f.size>163840){msg.textContent='This package is too large for GlowDeck.';return}
- if(f.size>statusData.room){msg.textContent='Insufficient storage: the package needs '+Math.ceil(f.size/1024)+' KiB and '+Math.floor(statusData.room/1024)+' KiB is free. Free up space on the controller, then try again.';return}
+ if(fits(f.size)==='no'){msg.textContent='Insufficient storage: the package needs '+Math.ceil(f.size/1024)+' KiB and '+Math.floor((statusData.tight??statusData.room)/1024)+' KiB is free. Compact presets or free up space on the controller, then try again.';return}
+ if(fits(f.size)==='tight'){msg.textContent=TIGHT+(statusData.version?' The current interface is removed first.':'');btn.disabled=busy;return}
  msg.textContent=statusData.version&&f.size>statusData.keep?'Ready to install. There is not room to keep the current interface during the update, so it is removed first. If the upload fails, this page stays available to try again.':'Ready to install.';btn.disabled=busy;
 };
 async function send(action,body){
@@ -112,6 +132,22 @@ async function send(action,body){
  }catch(e){msg.textContent='Connection interrupted. Reload this page to check the active UI.'}
  finally{busy=file.disabled=false;file.value='';$('sum').hidden=true}
 }
-btn.onclick=()=>send('install',file.files[0]);
-refresh().catch(e=>{$('info').textContent='Controller status unavailable';msg.textContent=e.message});
+btn.onclick=()=>{const f=file.files[0];if(approve(f.size))send('install'+(fits(f.size)==='tight'?'?tight=1':''),f)};
+// presets.json compaction: shown only when it would free at least one 4 KB block.
+async function presets(){
+ const p=await fetch('/gd/presets',{cache:'no-store'}).then(r=>r.json()).catch(()=>null);
+ if(!p||!p.size){$('pre').hidden=true;return}
+ const save=p.compact>=0?p.size-p.compact:0;
+ $('pre').hidden=save<4096&&!$('pmsg').textContent;
+ $('pcomp').hidden=save<4096;
+ $('pinfo').textContent='presets.json '+kib(p.size)+(save>=4096?' \u00b7 '+kib(p.compact)+' after compacting':'')+' \u00b7 '+kib(p.free)+' free on the controller';
+}
+$('pcomp').onclick=async()=>{
+ $('pcomp').disabled=true;$('pmsg').textContent='Compacting\u2026';$('pmsg').className='';
+ try{const r=await post('/gd/presets');$('pmsg').textContent=await r.text();$('pmsg').className=r.ok?'ok':'no'}
+ catch(e){$('pmsg').textContent='Could not reach the controller. Reload to check presets.json.'}
+ $('pcomp').disabled=false;
+ await presets();await refresh().catch(()=>{});
+};
+refresh().then(presets).then(()=>statusData&&github(statusData)).catch(e=>{$('info').textContent='Controller status unavailable';msg.textContent=e.message});
 </script></html>
