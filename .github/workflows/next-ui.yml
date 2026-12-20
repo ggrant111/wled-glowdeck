@@ -1,0 +1,16 @@
+name: Experimental GDU
+on:
+  push:
+    branches: [ui-3-redesign]
+  workflow_dispatch:
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 tools/build_next_ui.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gd_c3_4m
+          path: dist/next-ui/gd_c3_4m.gdu
+          if-no-files-found: error
