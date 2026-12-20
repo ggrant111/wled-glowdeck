@@ -41,7 +41,9 @@ At **/gd**, Install stays disabled until you choose a file. The page then shows 
 
 ## Using GlowDeck
 
-Open the controller address. Use **Colors**, **Effects**, **Segments**, **Presets** and **Sports** along the bottom on phones, or at the top on larger screens. The controller card keeps power, connection status and brightness in reach. Tap the device name to see other controllers or the eye for live preview.
+Open the controller address. Use **Colors**, **Effects**, **Segments**, **Presets** and **Sports** along the bottom on phones, or at the top on larger screens. The controller card keeps power, connection status and brightness in reach. Tap the eye for live preview.
+
+**Switching controllers** — Tap the device name to choose another WLED controller and use it in the same interface. All tabs, presets, effects and segments then show that controller's data, and the card shows its address with a **Home** button in the header to switch back. Home lists controllers that WLED found on the network (turn on the instance list in Home's Sync settings) and any you add by IP address or host name. Added controllers are saved in this browser; the choice of controller lasts until you close the tab. Favorites, recent effects and cached presets are stored separately for each controller. Sports always stays on Home. Other controllers need WLED 0.14 or newer. Switching works when GlowDeck is opened at its plain `http://` address. The optional HTTPS companion cannot reach other controllers.
 
 The sliders icon opens the controls for the timer, sync, device information, settings and tools. Choose **UI Update** for the installer or **Light theme** for a light background. On screens at least 1200 px wide, **Wide layout** shows all four lighting panels together with a Lights / Sports switch. The tabbed layout is the new default.
 

@@ -4,7 +4,7 @@ const {chromium}=require('playwright');
 const assert=require('node:assert/strict');
 const fs=require('fs'),path=require('path');
 const ROOT=path.join(__dirname,'../web/glowdeck');
-const LIB=path.join((require.main===module&&process.argv[2])||path.join(__dirname,'../.build/WLED'),'wled00/data');
+const LIB=path.join(process.env.GD_WLED||(require.main===module&&process.argv[2])||path.join(__dirname,'../.build/WLED'),'wled00/data');
 function makeDevice(count=45,maxseg=32){
   const fx=['Solid','Blink','Breathe','Wipe','Wipe Random','Random Colors','Sweep','Dynamic','Colorloop','Rainbow','Scan','Scan Dual','Fade','Theater','Theater Rainbow','Running','Saw','Twinkle','Dissolve','Dissolve Rnd','Sparkle','Sparkle Dark','Sparkle+','Strobe','Strobe Rainbow','Strobe Mega','Blink Rainbow','Android','Chase','Chase Random','Chase Rainbow','Chase Flash','Chase Flash Rnd','Rainbow Runner','Colorful','Traffic Light','Sweep Random','Chase 2','Aurora','Stream','Scanner','Lighthouse','Fireworks','Rain','Tetrix','Fire Flicker','Gradient','Loading','Rolling Balls','Fairy','Two Dots','Fairytwinkle','Running Dual','RSVD','Chase 3','Tri Wipe','Tri Fade','Lightning','ICU','Multi Comet','Scanner Dual','Stream 2','Oscillate','Pride 2015','Juggle','Palette','Fire 2012','Colorwaves','Bpm','Fill Noise','Noise 1','Noise 2','Noise 3','Noise 4','Colortwinkles','Lake','Meteor','Meteor Smooth','Railway','Ripple','Twinklefox','Twinklecat','Halloween Eyes','Solid Pattern','Solid Pattern Tri','Spots','Spots Fade','Glitter','Candle','Fireworks Starburst','Fireworks 1D','Bouncing Balls','Sinelon','Sinelon Dual','Sinelon Rainbow','Popcorn'];
   const seg=(id,start,stop,n,fxi)=>({id,start,stop,len:stop-start,grp:1,spc:0,of:0,on:true,frz:false,bri:255,cct:127,set:0,n,col:[[255,160,0],[0,0,0],[0,0,0]],fx:fxi,sx:128,ix:128,pal:0,c1:128,c2:128,c3:16,sel:id==0,rev:id==1,mi:false,o1:false,o2:false,o3:false,si:0,m12:0,bm:0});
@@ -48,12 +48,14 @@ function post(dev,body){
   }
   if(body.rSeg){st.seg=[{...st.seg[0],id:0,start:0,stop:dev.info.leds.count,len:dev.info.leds.count}]}
 }
-async function attach(page,dev){
-  await page.route('**/*',async route=>{
+// Answer one request as the simulated controller. WLED allows any origin, so
+// another controller's page can use it too.
+function serve(route,dev){
     const u=new URL(route.request().url());
     const p=u.pathname;
-    const json=o=>route.fulfill({contentType:'application/json',body:JSON.stringify(o)});
-    if(u.hostname!=='wled.local')return route.abort();
+    const headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Methods':'*','Access-Control-Allow-Headers':'*'};
+    const json=o=>route.fulfill({contentType:'application/json',headers,body:JSON.stringify(o)});
+    if(route.request().method()==='OPTIONS')return route.fulfill({status:200,headers});
     if(p==='/'||p==='/index.htm')return route.fulfill({contentType:'text/html',body:fs.readFileSync(ROOT+'/index.htm')});
     if(['/index.js','/index.css','/common.js'].includes(p))return route.fulfill({path:ROOT+p});
     if(['/iro.js','/rangetouch.js'].includes(p))return route.fulfill({path:LIB+p});
@@ -68,16 +70,18 @@ async function attach(page,dev){
     if(p==='/json/palettes'||p==='/json/pal')return json(['Default','Random Cycle','Rainbow']);
     if(p==='/json/palx')return json({m:0,p:{0:[[0,255,0,0],[255,0,0,255]],1:['r'],2:[[0,255,0,0],[255,255,0,0]]}});
     if(p==='/json/cfg')return json({hw:{led:{total:dev.info.leds.count,ins:dev.cfgIns||[{start:0,len:dev.info.leds.count,pin:[16]}]}}});
-    if(p==='/presets.json')return json({0:{}});
-    if(p==='/json/nodes')return json({nodes:[]});
+    if(p==='/presets.json')return json(dev.presets||{0:{}});
+    if(p==='/json/nodes')return json({nodes:dev.nodes||[]});
     if(p==='/edit')return json({neverAsk:true});
     if(p==='/skin.css')return route.fulfill({contentType:'text/css',body:''});
     if(p==='/holidays.json')return route.fulfill({status:404});
-    return route.fulfill({status:404,body:''});
-  });
+    return route.fulfill({status:404,headers,body:''});
+}
+async function attach(page,dev){
+  await page.route('**/*',route=>new URL(route.request().url()).hostname==='wled.local'?serve(route,dev):route.abort());
 }
 
-module.exports={makeDevice,attach};
+module.exports={makeDevice,attach,serve};
 const overlays=dev=>dev.state.seg.filter(s=>String(s.n).startsWith('~gd'));
 if(require.main===module)(async()=>{
 const browser=await chromium.launch({executablePath:process.env.CHROMIUM||undefined,headless:true});

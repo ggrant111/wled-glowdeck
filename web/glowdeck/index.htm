@@ -18,6 +18,7 @@
 <header id="devBanner">
 	<b>GLOW<span>DECK</span></b>
 	<div id="gdView"><button id="gdLights" onclick="openTab(0)">Lights</button><button id="gdJump" onclick="openTab(4)">Sports</button></div>
+	<button id="gdBack" onclick="gdSwitch('')" title="Back to the Home controller" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11 12 3l9 8M5 9.5V21h5v-6h4v6h5V9.5"/></svg><span>Home</span></button>
 	<button id="gdLvTgl" onclick="toggleLiveview()" aria-pressed="false" aria-label="Live preview" title="Live preview"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12Q12-3 22 12Q12 27 2 12ZM15.5 12a3.5 3.5 0 1 1-7 0 3.5 3.5 0 1 1 7 0"/></svg></button>
 	<button id="gdMenu" aria-label="Menu" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h4m5 0h9M3 17h9m5 0h4M12 7a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0ZM17 17a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0Z"/></svg></button>
 </header>
@@ -31,7 +32,7 @@
 		<button id="buttonPower" aria-label="Power" onclick="togglePower()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v10M6.2 5.4a9 9 0 1 0 11.6 0"/></svg></button>
 		<button id="controller" onclick="toggleNodes()" aria-label="Select controller">
 			<span id="namelabel">GlowDeck</span>
-			<span class="status"><span id="connind">Connecting…</span><span id="leds"></span></span>
+			<span class="status"><span id="connind">Connecting…</span><span id="gdHostL"></span><span id="leds"></span></span>
 		</button>
 		<div id="briwrap">
 			<label for="sliderBri"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0M12 1v2m0 18v2M1 12h2m18 0h2M4.2 4.2l1.4 1.4m12.8 12.8 1.4 1.4m0-15.6-1.4 1.4M5.6 18.4l-1.4 1.4"/></svg><span>Brightness</span></label>
@@ -50,7 +51,7 @@
 		<button id="buttonSr" onclick="toggleLiveview()"><i class="icons">&#xe410;</i><p class="tab-label">Preview</p></button>
 		<button id="installApp"><i class="icons">&#xe18a;</i><p class="tab-label">Add to Home Screen</p></button>
 		<button id="buttonI" onclick="toggleInfo()"><i class="icons">&#xe066;</i><p class="tab-label">Info</p></button>
-		<button id="buttonNodes" onclick="toggleNodes()"><i class="icons">&#xe22d;</i><p class="tab-label">Nodes</p></button>
+		<button id="buttonNodes" onclick="toggleNodes()"><i class="icons">&#xe22d;</i><p class="tab-label">Controllers</p></button>
 		<button onclick="window.location.href=getURL('/settings');"><i class="icons">&#xe0a2;</i><p class="tab-label">Settings</p></button>
 		</div>
 </div>
@@ -402,13 +403,16 @@
 	<span class="h">Made with&#32;<span id="heart">&#10084;&#xFE0E;</span>&#32;by&#32;<a href="https://github.com/Aircoookie/" target="_blank">Aircoookie</a>&#32;and the&#32;<a href="https://wled.discourse.group/" target="_blank">WLED community</a></span>
 </div>
 
-<div id="nodes" class="modal">
-	<button class="btn btn-xs close" onclick="toggleNodes()"><i class="icons rot45">&#xe18a;</i></button>
-	<div id="ndlt">WLED instances</div>
-	<div id="kn">Loading...</div>
-	<div style="position:sticky;bottom:0;">
-		<button class="btn ibtn" onclick="loadNodes()">Refresh</button>
-	</div>
+<div id="nodes" class="modal" role="dialog" aria-labelledby="ndlt">
+	<button class="btn btn-xs close" onclick="toggleNodes()" aria-label="Close"><i class="icons rot45">&#xe18a;</i></button>
+	<div id="ndlt">Controllers</div>
+	<p class="gdNdN">Choose a controller to use it here. Your choice lasts until you close this tab.</p>
+	<div id="kn">Loading…</div>
+	<form id="gdAdd" autocomplete="off">
+		<label for="gdAddIp">Add a controller</label>
+		<div><input id="gdAddIp" name="host" inputmode="url" placeholder="192.168.1.42" spellcheck="false" autocapitalize="off"><button class="btn" type="submit">Add</button></div>
+	</form>
+	<button class="btn ibtn" onclick="loadNodes()">Refresh</button>
 </div>
 
 <div id="mlv2D" class="modal">

@@ -193,6 +193,7 @@ function onLoad()
 			loc = true;
 		}
 	}
+	gdHome = {loc, locip, locproto};
 	var sett = localStorage.getItem('wledUiCfg');
 	if (sett) cfg = mergeDeep(cfg, JSON.parse(sett));
 
@@ -229,25 +230,7 @@ function onLoad()
 	handleLocationHash();
 	cpick.on("input:end", () => {setColor(1);});
 	cpick.on("color:change", () => {updatePSliders()});
-	pmtLS = localStorage.getItem('wledPmt');
-
-	// Load initial data sequentially, no parallel requests to avoid "503" errors when heap is low (slower but much more reliable)
-	(async ()=>{
-		try {
-			await loadPalettes();        // loads base palettes and builds #pallist (safe first)
-			await loadFXData();          // loads fx data
-			await loadFX();              // populates effect list
-			await requestJson();         // updates info variables
-			await loadPalettesData();    // fills palettesData[] for previews
-			populatePalettes();          // repopulate with custom palettes now that cpalcount is known
-			if(pmt == pmtLS) populatePresets(true); // load presets from localStorage if signature matches (i.e. no device reboot)
-			else await loadPresets();    // load and populate presets
-			if (cfg.comp.css) await loadSkinCSS('skinCss');
-			if (!ws) makeWS();
-		} catch(e) {
-			showToast("Init failed: " + e, true);
-		}
-	})();
+	gdBoot();
 	resetUtil();
 
 	d.addEventListener("visibilitychange", handleVisibilityChange, false);
@@ -274,6 +257,21 @@ function onLoad()
 	}, false);
 }
 
+// Load initial data sequentially, no parallel requests to avoid "503" errors when heap is low (slower but much more reliable)
+async function loadDevice() {
+	await loadPalettes();        // loads base palettes and builds #pallist (safe first)
+	await loadFXData();          // loads fx data
+	await loadFX();              // populates effect list
+	await requestJson();         // updates info variables
+	await loadPalettesData();    // fills palettesData[] for previews
+	populatePalettes();          // repopulate with custom palettes now that cpalcount is known
+	pmtLS = localStorage.getItem(gdK('wledPmt'));
+	if(pmt == pmtLS) populatePresets(true); // load presets from localStorage if signature matches (i.e. no device reboot)
+	else await loadPresets();    // load and populate presets
+	if (cfg.comp.css) await loadSkinCSS('skinCss');
+	if (!ws) makeWS();
+}
+
 function updateTablinks(tabI) {
 	Array.from(gEBCN('tablinks')).forEach((tab,i)=>{
 		tab.classList.toggle('active',i===tabI);
@@ -292,7 +290,7 @@ function openTab(tabI) {
 		if (!panel.firstChild) {
 			const frame = d.createElement('iframe');
 			frame.title = 'GlowDeck Sports';
-			frame.src = getURL('/sports?theme='+cfg.theme.base);
+			frame.src = gdHomeURL('/sports?theme='+cfg.theme.base);
 			panel.appendChild(frame);
 			_C.inert = true;
 		}
@@ -431,7 +429,7 @@ function presetError(empty)
 {
 	var hasBackup = false; var bckstr = "";
 	try {
-		bckstr = localStorage.getItem("wledP");
+		bckstr = localStorage.getItem(gdK("wledP"));
 		if (bckstr.length > 10) hasBackup = true;
 	} catch (e) {}
 
@@ -579,7 +577,7 @@ function gdPress(e) {
 
 function populatePresets(fromls)
 {
-	if (fromls) pJson = JSON.parse(localStorage.getItem("wledP"));
+	if (fromls) pJson = JSON.parse(localStorage.getItem(gdK("wledP")));
 	if (!pJson) {loadPresets(); return;} // note: no await as this is a fallback that should not be needed as init function fetches pJson
 	delete pJson["0"];
 	var cn = "";
@@ -608,9 +606,9 @@ function populatePresets(fromls)
 	gId('pcont').innerHTML = cn;
 	if (pNum > 0) {
 		if (pmtLS != pmt && pmt != 0) {
-			localStorage.setItem("wledPmt", pmt);
+			localStorage.setItem(gdK("wledPmt"), pmt);
 			pJson["0"] = {};
-			localStorage.setItem("wledP", JSON.stringify(pJson));
+			localStorage.setItem(gdK("wledP"), JSON.stringify(pJson));
 		}
 		pmtLS = pmt;
 	} else { presetError(true); }
@@ -623,18 +621,18 @@ function parseInfo(i) {
 	lastinfo = i;
 	var name = i.name;
 	gId('namelabel').textContent = name;
-	gId('controller').setAttribute('aria-label',name + ', choose controller');
+	gId('controller').setAttribute('aria-label',name + (gdRemote ? ' at ' + gdRemote : '') + ', choose controller');
+	if (!gdRemote) {gdHomeName = name; gdHomeNdc = i.ndc; if (i.ip) gdHomeIp = i.ip;}
 	gId('leds').textContent = i.leds.count + (i.leds.count===1?' LED':' LEDs');
 	if (name === "Dinnerbone") d.documentElement.style.transform = "rotate(180deg)"; // Minecraft easter egg
 	if (i.live) name = "(Live) " + name;
-	if (loc)    name = "(L) " + name;
+	if (loc && !gdRemote) name = "(L) " + name;
 	d.title = 'GlowDeck · ' + name;
 	simplifiedUI = i.simplifiedui;
 	ledCount     = i.leds.count;
 	//syncTglRecv   = i.str;
 	maxSeg       = i.leds.maxseg;
 	pmt          = i.fs.pmt;
-	gId('buttonNodes').style.display = lastinfo.ndc > 0 ? null:"none";
 	// do we have a matrix set-up
 	mw = i.leds.matrix ? i.leds.matrix.w : 0;
 	mh = i.leds.matrix ? i.leds.matrix.h : 0;
@@ -1101,47 +1099,193 @@ function bname(o)
 	return esc(o.name);
 }
 
-function populateNodes(i,n)
-{
-	var cn="";
-	var urows="";
-	var nnodes = 0;
-	if (n.nodes) {
-		n.nodes.sort((a,b) => (a.name).localeCompare(b.name));
-		for (var o of n.nodes) {
-			if (o.name) {
-				let onoff = `<i class="icons e-icon flr ${o.type&0x80?'':'off'}" onclick="rmtTgl('${o.ip}',this);"">&#xe08f;</i>`;
-				var url = `<a class="btn" title="${o.ip}" href="http://${o.ip}">${bname(o)}${o.vid<2307130?'':onoff}</a>`;
-				urows += inforow(url,`${btype(o.type&0x7F)}<br><i>${o.vid==0?"N/A":o.vid}</i>`);
-				nnodes++;
-			}
+// ---------- controller picker ----------
+// Home is the controller that served this page. Choosing another controller
+// points getURL() at it, so every tab keeps the same interface with that
+// controller's data. The choice lasts for this browser tab only.
+var gdHome = null, gdHomeName = '', gdHomeIp = '', gdHomeNdc = 0;
+var gdRemote = '';   // host[:port] being controlled, '' for Home
+var gdGen = 0;       // bumped on every switch so late replies are ignored
+var gdBusy = false, gdNext = null; // gdNext: a choice made while a controller was still loading
+const gdHostRe = /^(?=.{1,253}(:|$))[a-z\d]([a-z\d-]{0,61}[a-z\d])?(\.[a-z\d]([a-z\d-]{0,61}[a-z\d])?)*(:\d{1,5})?$/i;
+
+function gdK(key) {return gdRemote ? key + '@' + gdRemote : key;}
+function gdHomeURL(path) {return (gdHome && gdHome.loc ? gdHome.locproto + '//' + gdHome.locip : '') + path;}
+function gdHost(v) {
+	v = String(v||'').trim().replace(/^https?:\/\//i,'').replace(/\/+$/,'');
+	return gdHostRe.test(v) ? v.toLowerCase() : '';
+}
+function gdManual() {try {return JSON.parse(localStorage.getItem('gdCtrls')||'[]').filter(gdHost)} catch(e) {return []}}
+function gdSetManual(a) {try {localStorage.setItem('gdCtrls', JSON.stringify(a))} catch(e) {showToast('Storage unavailable', true)}}
+// Remote controllers serve plain HTTP, which a secure page may not call.
+function gdCanSwitch() {return location.protocol !== 'https:';}
+function gdVerOK(v) {
+	let [a,b] = String(v||'').split('.').map(n=>parseInt(n));
+	return a > 0 || b >= 14;
+}
+
+// Read /json/info, giving up after a short wait so a dead entry never stalls the list.
+async function gdProbe(host, ms=2500) {
+	const ac = new AbortController(), t = setTimeout(()=>ac.abort(), ms);
+	try {
+		const r = await fetch(host ? `http://${host}/json/info` : gdHomeURL('/json/info'), {signal: ac.signal});
+		if (!r.ok) throw new Error('HTTP ' + r.status);
+		const i = await r.json();
+		if (!i || !i.leds || !i.ver) throw new Error('Not a WLED controller');
+		return i;
+	} catch(e) {
+		throw new Error(e.name === 'AbortError' ? 'No answer' : e.message);
+	} finally {clearTimeout(t);}
+}
+
+function gdUse(host) {
+	gdRemote = host;
+	if (host) {loc = true; locproto = 'http:'; locip = host;}
+	else ({loc, locip, locproto} = gdHome);
+	try {host ? sessionStorage.setItem('gdCtrl', host) : sessionStorage.removeItem('gdCtrl');} catch(e) {}
+	d.body.classList.toggle('gdRemote', !!host);
+	gId('gdBack').hidden = !host;
+	gId('gdHostL').textContent = host;
+}
+
+async function gdBoot() {
+	gdBusy = true;
+	let host = '';
+	try {host = gdHost(sessionStorage.getItem('gdCtrl'));} catch(e) {}
+	if (host && gdCanSwitch()) {
+		try {await gdProbe(host); gdUse(host);}
+		catch(e) {gdUse(''); showToast(`${esc(host)} is not reachable. Showing Home.`, true);}
+	} else gdUse('');
+	try {await loadDevice();}
+	catch(e) {showToast("Init failed: " + e, true);}
+	gdDone();
+}
+
+// Forget everything that belongs to the controller we are leaving.
+function gdReset() {
+	gdGen++;
+	if (ws) {ws.onclose = ws.onmessage = ws.onerror = null; ws.close(); ws = null;}
+	wsRpt = 0;
+	clearTimeout(jsonTimeout); jsonTimeout = null;
+	reqsLegal = false;
+	if (isLv) toggleLiveview();
+	if (isInfo) toggleInfo();
+	gId('gdAdjust')?.close();
+	gId('skinCss')?.remove();
+	lastinfo = {}; pJson = {}; eJson = {}; lJson = {}; fxdata = []; palettesData = undefined;
+	pmt = 1; pmtLS = 0; currentPreset = -1; pQL = []; gdKey = undefined;
+	Object.assign(gs, {live:[],draft:[],base:'[]',hist:[],fut:[],sel:'',bulk:false,pick:new Set(),nk:0,clip:null,applied:false,raw:-1,edit:'',drag:null,hold:0});
+	gsIns = null;
+	gId('namelabel').textContent = '…';
+	gId('leds').textContent = '';
+	delete gId('connind').dataset.s;
+	gdConn('y');
+}
+
+async function gdSwitch(host, row) {
+	host = host ? gdHost(host) : '';
+	if (gdBusy) {gdNext = host; return;}
+	if (host === gdRemote) {if (isNodes) toggleNodes(); return;}
+	if (host && !gdCanSwitch()) return showToast('Open GlowDeck at its http:// address to switch controllers', true);
+	if (gsDirty() && !confirm('Discard the segment changes you have not applied?')) return;
+	gdBusy = true;
+	if (row) row.classList.add('busy');
+	try {await gdProbe(host);}
+	catch(e) {
+		if (row) row.classList.remove('busy');
+		gdDone();
+		return showToast(`Could not reach ${esc(host || gdHomeName || 'Home')}: ${esc(e.message)}`, true);
+	}
+	await gsStop(); // remove Identify overlays from the controller we are leaving
+	gdReset();
+	gdUse(host);
+	if (isNodes) toggleNodes();
+	try {await loadDevice();}
+	catch(e) {showToast("Could not load the controller: " + e, true);}
+	gdDone();
+}
+function gdDone() {
+	gdBusy = false;
+	if (gdNext !== null) {const h = gdNext; gdNext = null; gdSwitch(h);}
+}
+
+function gdRow(o) {
+	const act = o.host === gdRemote;
+	const meta = [o.host || 'This controller', o.type, o.ver].filter(Boolean).map(esc).join(' · ');
+	const off = o.off ? ' off' : '';
+	const pwr = o.ip && o.vid >= 2307130 ? `<button type="button" class="gdNdP${o.on===false?' off':''}" data-ip="${esc(o.ip)}" aria-label="Toggle power for ${esc(o.name)}"><i class="icons">&#xe08f;</i></button>` : '';
+	const rm = o.manual ? `<button type="button" class="gdNdX" data-rm="${esc(o.host)}" aria-label="Remove ${esc(o.name)}">✕</button>` : '';
+	const dis = o.old || (o.host && !gdCanSwitch()) ? ' disabled' : '';
+	return `<div class="gdNd${act?' active':''}${off}"><button type="button" class="gdNdGo" data-host="${esc(o.host)}"${act?' aria-current="true"':''}${dis}><b>${esc(o.name)}</b><span>${meta}</span><em>${act?'Controlling':o.err?esc(o.err):''}</em></button>${pwr}${rm}</div>`;
+}
+
+function populateNodes(i, n, man) {
+	const seen = new Set([gdHomeIp, gdHome && gdHome.locip].filter(Boolean));
+	let home = {host:'', name:gdHomeName || 'Home', type:'Home'};
+	let rows = [], found = [];
+	if (n && n.nodes) {
+		for (let o of n.nodes.slice().sort((a,b)=>(a.name||'').localeCompare(b.name||''))) {
+			if (!o.ip || seen.has(o.ip)) continue;
+			seen.add(o.ip);
+			found.push({host:o.ip, ip:o.ip, name:o.name && o.name!=='WLED' ? o.name : o.ip, type:btype(o.type&0x7F), vid:o.vid, on:!!(o.type&0x80)});
 		}
 	}
-	if (i.ndc < 0) cn += `Instance List is disabled.`;
-	else if (nnodes == 0) cn += `No other instances found.`;
-	cn += `<table>
-	${inforow("Current instance:",esc(i.name))}
-	${urows}
-	</table>`;
+	for (let m of man) if (!seen.has(m.host)) {seen.add(m.host); rows.push(m);}
+	let cn = `<div class="gdNdL">Home</div>${gdRow(home)}`;
+	if (found.length) cn += `<div class="gdNdL">On this network</div>` + found.map(gdRow).join('');
+	if (rows.length) cn += `<div class="gdNdL">Added</div>` + rows.map(gdRow).join('');
+	if (!found.length) cn += `<p class="gdNdN">${n && i && i.ndc < 0 ? 'Discovery is off. Turn on the instance list in Home’s Sync settings, or add a controller below.' : n ? 'No other controllers found. Add one by its IP address below.' : 'Could not load the instance list from Home.'}</p>`;
+	if (!gdCanSwitch()) cn += `<p class="gdNdN">Switching needs GlowDeck opened at its plain http:// address. Secure pages cannot reach other controllers.</p>`;
 	gId('kn').innerHTML = cn;
 }
 
-function loadNodes()
-{
-	fetch(getURL('/json/nodes'), {
-		method: 'get'
-	})
-	.then((res)=>{
-		if (!res.ok) showToast('Could not load Node list!', true);
-		return res.json();
-	})
-	.then((json)=>{
-		clearErrorToast(100);
-		populateNodes(lastinfo, json);
-	})
-	.catch((e)=>{
-		showToast(e, true);
+async function loadNodes() {
+	const gen = ++loadNodes.n;
+	let n = null, hi;
+	try {n = await (await fetch(gdHomeURL('/json/nodes'))).json();} catch(e) {}
+	hi = {ndc: gdHomeNdc};
+	// Check manual entries and the active remote at the same time; each has its own timeout.
+	const man = await Promise.all(gdManual().map(async host => {
+		try {
+			const i = await gdProbe(host, 2000);
+			return {host, ip:i.ip, manual:true, name:i.name && i.name!=='WLED' ? i.name : host, type:(i.arch||'').toUpperCase(), ver:i.ver, old:!gdVerOK(i.ver), err:gdVerOK(i.ver)?'':'Needs WLED 0.14+'};
+		} catch(e) {return {host, manual:true, name:host, off:true, err:'Not reachable'};}
+	}));
+	if (gen === loadNodes.n) populateNodes(hi, n, man);
+}
+loadNodes.n = 0;
+
+async function gdAdd(e) {
+	e.preventDefault();
+	const f = e.target, inp = f.elements.host, host = gdHost(inp.value);
+	if (!host) return showToast('Enter an IP address or host name, for example 192.168.1.42', true);
+	if (host === gdHomeIp || (gdHome && host === gdHome.locip)) return showToast('That is the Home controller', true);
+	const btn = f.querySelector('button'); btn.disabled = true;
+	try {
+		const i = await gdProbe(host);
+		if (!gdVerOK(i.ver)) throw new Error('needs WLED 0.14 or newer');
+		const m = gdManual();
+		if (!m.includes(host)) {m.push(host); gdSetManual(m.slice(-20));}
+		inp.value = '';
+		showToast(`Added ${esc(i.name || host)}`);
+		loadNodes();
+	} catch(err) {showToast(`Could not add ${esc(host)}: ${esc(err.message)}`, true);}
+	btn.disabled = false;
+}
+
+function gdNodesInit() {
+	gId('kn').addEventListener('click', e => {
+		const p = e.target.closest('.gdNdP'), x = e.target.closest('.gdNdX'), g = e.target.closest('.gdNdGo');
+		if (p) return rmtTgl(p.dataset.ip, p, e);
+		if (x) {gdSetManual(gdManual().filter(h => h !== x.dataset.rm)); return loadNodes();}
+		if (g && !g.disabled) {
+			gdSwitch(g.dataset.host, g.parentNode);
+		}
 	});
+	gId('gdAdd').addEventListener('submit', gdAdd);
+	const nd = gId('nodes');
+	nd.tabIndex = -1; nd.inert = true;
+	nd.addEventListener('keydown', e => {if (e.key === 'Escape' && isNodes) {toggleNodes(); gId('controller').focus();}});
 }
 
 // update the 'sliderdisplay' background div of a slider for a visual indication of slider position
@@ -1709,6 +1853,7 @@ function setEffectParameters(idx)
 var jsonTimeout;
 var reqsLegal = false;
 async function requestJson(command=null, retry=0) {
+	const gen = gdGen;
 	return new Promise((resolve, reject) => {
 		gdConn('y');
 		if (command && !reqsLegal) {resolve(); return;}
@@ -1746,6 +1891,7 @@ async function requestJson(command=null, retry=0) {
 			return res.ok ? res.json() : Promise.reject();
 		})
 		.then(json => {
+			if (gen !== gdGen) {resolve(); return;} // reply from the previous controller
 			lastUpdate = new Date();
 			clearErrorToast(3000);
 			gdConn('g');
@@ -1763,7 +1909,8 @@ async function requestJson(command=null, retry=0) {
 			resolve();
 		})
 		.catch((e)=>{
-			if (retry<10) {
+			if (gen !== gdGen) resolve();
+			else if (retry<10) {
 				setTimeout(() => requestJson(command,retry+1).then(resolve).catch(reject), retry*50);
 			} else {
 				showToast(e, true);
@@ -1849,6 +1996,8 @@ function toggleNodes()
 	isNodes = !isNodes;
 	if (isNodes) loadNodes();
 	gId('nodes').style.transform = (isNodes) ? "translateY(0px)":"translateY(100%)";
+	gId('nodes').inert = !isNodes;
+	if (isNodes) gId('nodes').focus({preventScroll:true});
 	gId('buttonNodes').className = (isNodes) ? "active":"";
 }
 
@@ -2761,9 +2910,9 @@ function setBalance(b)
 	requestJson(obj);
 }
 
-function rmtTgl(ip,i) {
-	event.preventDefault();
-	event.stopPropagation();
+function rmtTgl(ip,i,e=window.event) {
+	e.preventDefault();
+	e.stopPropagation();
 	fetch(`http://${ip}/win&T=2`, {
 		method: 'get'
 	})
@@ -2824,7 +2973,7 @@ function rSegs()
 function loadPalettesData() {
 	return new Promise((resolve) => {
 		if (palettesData) return resolve(); // already loaded
-		var lsPalData = localStorage.getItem("wledPalx");
+		var lsPalData = localStorage.getItem(gdK("wledPalx"));
 		if (lsPalData) {
 			try {
 				var d = JSON.parse(lsPalData);
@@ -2838,7 +2987,7 @@ function loadPalettesData() {
 
 		palettesData = {};
 		getPalettesData(0, () => {
-			localStorage.setItem("wledPalx", JSON.stringify({
+			localStorage.setItem(gdK("wledPalx"), JSON.stringify({
 				p: palettesData,
 				vid: lastinfo.vid,
 				pcount: lastinfo.palcount // total palette count, refresh cache if it changes
@@ -3223,6 +3372,7 @@ function initPickers() {
 	gdInit();
 	gsInit();
 	gdNavInit();
+	gdNodesInit();
 	makePicker('palpick', gId('palw'), [...gId('palw').children], 'Palettes');
 }
 // put the lists back in place, used before switching to the simple UI
@@ -3627,10 +3777,10 @@ _C.addEventListener('touchend', move, false);
 
 // AI: GlowDeck library. Previews are illustrative and never send device commands.
 function gdList(key) {
- try {return JSON.parse(localStorage.getItem('gd'+key)||'[]')} catch {return []}
+ try {return JSON.parse(localStorage.getItem(gdK('gd'+key))||'[]')} catch {return []}
 }
 function gdStore(key,a) {
- try {localStorage.setItem('gd'+key,JSON.stringify(a))} catch {showToast('Storage unavailable')}
+ try {localStorage.setItem(gdK('gd'+key),JSON.stringify(a))} catch {showToast('Storage unavailable')}
 }
 function gdInit(){
  let sheet=d.createElement('dialog');
