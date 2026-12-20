@@ -300,6 +300,7 @@ function openTab(tabI) {
 		_C.style.setProperty('--i',pcMode ? 0 : iSlide);
 	}
 	updateTablinks(tabI===4 ? 4 : iSlide);
+	gdCompact();
 	const next = ['Colors','Effects','Segments','Presets','Sports'][tabI];
 	if(location.hash!=='#'+next) {
 		if(!location.hash) history.replaceState(null,'','#'+next);
@@ -3781,6 +3782,7 @@ function move(e) {
 function size() {
 	wW = window.innerWidth;
 	pcMode = wW>=1200 && pcModeA && !simplifiedUI;
+	if(!gdCompactOK()) d.body.classList.remove('gdCompact');
 	d.body.classList.toggle('gdWide',pcMode);
 	d.body.classList.toggle('simple',simplifiedUI);
 	_C.style.setProperty('--n',pcMode || simplifiedUI ? 1 : N);
@@ -3794,6 +3796,25 @@ function size() {
 		if(wheel>0 && Math.round(wheel)!==lastw) cpick.resize(lastw=Math.round(wheel));
 	}
 	updateTablinks(gId('gdPanel').firstChild?4:iSlide);
+}
+
+// Phones: shrink the controller card to one row while the open tab is scrolled
+// down, and restore it at the top. The scroll position is shifted by the height
+// the card gives up, so the content under the finger stays put.
+function gdCompactOK() {
+	return wW<800 && !simplifiedUI && !pcMode && !gId('gdPanel').firstChild;
+}
+function gdCompact() {
+	const tab = gEBCN('tabcontent')[iSlide], b = d.body.classList;
+	if(!tab) return;
+	const was = b.contains('gdCompact');
+	const on = gdCompactOK() && (was ? tab.scrollTop>4 : tab.scrollTop>200);
+	if(on===was) return;
+	const h0 = gId('top').offsetHeight;
+	b.toggle('gdCompact',on);
+	size();
+	const shift = h0 - gId('top').offsetHeight;
+	if(on) tab.scrollTop -= shift;
 }
 
 function togglePcMode() {
@@ -4021,6 +4042,7 @@ function simplifyUI() {
 size();
 
 window.addEventListener('resize', size, true);
+_C.addEventListener('scroll', gdCompact, {capture:true, passive:true});
 window.addEventListener('hashchange', handleLocationHash);
 
 

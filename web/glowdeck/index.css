@@ -92,7 +92,7 @@ button {
 }
 
 .off {
-	color: var(--c-6) !important;
+	color: var(--c-8) !important;
 	/* cursor: default !important; */
 }
 
@@ -941,7 +941,7 @@ textarea {
 }
 
 .pwr {
-	color: var(--c-6);
+	color: var(--c-8);
 	cursor: pointer;
 }
 
@@ -1566,7 +1566,7 @@ dialog.sheet .lstIname { -webkit-filter: none; filter: none; }
 .gsSets{display:flex;gap:6px}
 .gsTg{display:block;margin:10px 0;padding:4px 0 4px 40px;font-size:14px;color:var(--c-e)}
 .gsEnd{margin-top:14px}
-.danger{color:#ff6b6b!important}
+.danger{color:var(--c-r)!important}
 .gsMi{display:block;width:100%!important;margin:0 0 6px!important;text-align:left}
 .gsModes{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px}
 .gsOpts{margin-top:8px}
@@ -1842,7 +1842,7 @@ dialog.sheet {color:var(--c-f);padding-bottom:max(env(safe-area-inset-bottom),16
 @media(max-width:899px) {
  :root {--dbh:72px;--pad:max(18px,env(safe-area-inset-left),env(safe-area-inset-right));--gap:16px}
  #bot {top:auto;bottom:0;left:0;right:0;transform:none;justify-content:center;border-radius:0;padding:7px var(--pad) max(8px,env(safe-area-inset-bottom));background:color-mix(in srgb,var(--c-2) 92%,transparent);backdrop-filter:blur(22px);-webkit-backdrop-filter:blur(22px);box-shadow:0 -1px var(--line)}
- #bot button {flex:1;max-width:120px;padding:0;height:52px;font-size:11px;flex-direction:column;gap:4px}
+ #bot button {flex:1;max-width:120px;padding:0;height:52px;font-size:12px;flex-direction:column;gap:4px}
  #bot svg {width:23px;height:23px}
  #bot button.active {background:none!important;color:var(--accent)}
  #devBanner b {font-size:20px}
@@ -1877,7 +1877,7 @@ dialog.sheet {color:var(--c-f);padding-bottom:max(env(safe-area-inset-bottom),16
  .gdWide .panel {padding:14px}
  .gdWide h2 {font-size:17px}
  .gdWide #csl {gap:4px}
- .gdWide #csl button {font-size:11px;gap:4px;padding:0 3px}
+ .gdWide #csl button {font-size:12px;gap:4px;padding:0 3px}
  .gdWide #csl button:before {width:11px;height:11px}
  .gdWide #qcs-w button:before {width:min(1.65vw,30px)}
  .gdWide #channels button {padding:0 11px}
@@ -1919,12 +1919,23 @@ dialog.sheet {color:var(--c-f);padding-bottom:max(env(safe-area-inset-bottom),16
  :root {--pad:12px;--gap:12px;--dbh:60px}
  h2 {font-size:17px}
  .panel {padding:14px}
- #csl button {font-size:11px}
+ #csl button {font-size:12px}
  #csl button:before {width:11px;height:11px}
- #gsTools .btn {font-size:11px}
+ #gsTools .btn {font-size:12px}
  #hexw {padding:0 6px}
  #hexw label {gap:4px}
  #hexw label:before {display:none}
+}
+@media(max-width:799px) {
+ .gdCompact .device {height:62px;padding:0 14px;display:flex;gap:12px}
+ .gdCompact #top #buttonPower {width:40px;height:40px}
+ .gdCompact #buttonPower svg {width:20px;height:20px}
+ .gdCompact #namelabel {font-size:18px}
+ .gdCompact .status {display:none}
+ .gdCompact #top #controller {flex:1;max-width:42%;margin:0}
+ .gdCompact #briwrap {width:auto;flex:1;margin:0 0 0 auto;gap:8px}
+ .gdCompact #briwrap label {display:none}
+ .gdCompact #top #gdQP {display:none}
 }
 @media(max-height:560px) {
  :root {--dbh:52px;--gap:12px}
