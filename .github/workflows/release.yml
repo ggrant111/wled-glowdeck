@@ -3,10 +3,23 @@ name: Release firmware
 on:
   release:
     types: [published]
-  # Exercise the board matrix when this workflow changes, without publishing.
+  # Build and test every board on pull requests that touch firmware, interface or tooling.
+  # Nothing is published from a pull request.
   pull_request:
     paths:
       - .github/workflows/release.yml
+      - firmware/**
+      - src/**
+      - web/**
+      - tools/**
+      - tests/**
+      - patches/**
+      - library.json
+      - platformio_override.ini
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read

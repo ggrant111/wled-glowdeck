@@ -1,7 +1,6 @@
 name: GlowDeck firmware
+# Manual builds. Pull requests run the full board matrix in release.yml.
 on:
-  push:
-    branches: [feature/filesystem-2.5]
   workflow_dispatch:
     inputs:
       profile:

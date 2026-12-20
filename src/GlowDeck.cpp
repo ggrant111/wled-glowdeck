@@ -9,6 +9,13 @@
 #include "Web.h"
 #endif
 #include <nvs.h>
+// The build stamps the release version here (see tools/ui_package.py).
+#if __has_include("gd_recovery.h")
+#include "gd_recovery.h"
+#endif
+#ifndef GD_VERSION
+#define GD_VERSION "dev"
+#endif
 
 namespace gd {
 
@@ -125,7 +132,7 @@ struct Status {
     static const char* const phases[]={"","FUT","PRE","LIVE","FINAL"};
     static const char* const strengths[]={"","even","power","kill"};
     JsonObject o=root.createNestedObject("glowdeck");
-    o["version"]="2.10.0";
+    o["version"]=GD_VERSION;
     o["colors"]=bool(cfg.colors&1);
     o["share"]=bool(cfg.colors&2);
     o["temporary"]=temporary;

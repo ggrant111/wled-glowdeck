@@ -1,4 +1,4 @@
-# Building and testing GlowDeck 2.10.0 preview
+# Building and testing GlowDeck
 
 ## Standalone source
 
@@ -56,7 +56,7 @@ The package tests exercise both compressed pages using simulated controller resp
 
 ## Automatic release builds
 
-The release workflow sets `GD_VERSION` to the release tag (a leading `v` is dropped), so the firmware and `.gdu` report the release they came from. Controllers compare that with the latest release when they check GitHub for updates at /gd. Local builds use the version in `library.json`. Builds check `GD_REPO` (in GitHub Actions, the repository running the workflow) for updates, and fall back to `ggrant111/wled-glowdeck`. Set `GD_REPO=owner/name` to build a fork that updates from its own releases.
+The release workflow sets `GD_VERSION` to the release tag (a leading `v` is dropped), so the firmware and `.gdu` report the release they came from. Controllers compare that with the latest release when they check GitHub for updates at /gd. Local builds use the version in `library.json`. Manual usermod integration without `tools/build.py` reports `dev`. Builds check `GD_REPO` (in GitHub Actions, the repository running the workflow) for updates, and fall back to `ggrant111/wled-glowdeck`. Set `GD_REPO=owner/name` to build a fork that updates from its own releases.
 
 Publishing a GitHub release or prerelease from a commit containing `.github/workflows/release.yml` starts the **Release firmware** workflow. It builds the two SuperMini profiles, original ESP32 4 MB and 8 MB, ESP32-S3 4 MB and 8 MB, S3 N8R8 and S3 N16R8. Each job checks both images and exercises its board-specific filesystem installer. The C3 job also runs the six common C++ suites against the pinned WLED headers. Once all eight pass, GitHub attaches 16 binaries, eight UI packages and `SHA256SUMS.txt` to the triggering release. The downloads appear after the jobs finish.
 
