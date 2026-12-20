@@ -1,4 +1,4 @@
-# Building and testing GlowDeck 2.9.1 preview
+# Building and testing GlowDeck 2.10.0 preview
 
 ## Standalone source
 
