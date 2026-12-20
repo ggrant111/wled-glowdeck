@@ -4590,7 +4590,9 @@ function gsDo(fn){
 function gsUndo(back){
 	let a=back?gs.hist:gs.fut,b=back?gs.fut:gs.hist;
 	if(!a.length)return;
-	b.push(gsClone(gs.draft));gs.draft=a.pop();
+	let x=a.pop(),cur=gsClone(gs.draft);
+	cur.dirK=x.dirK;b.push(cur);gs.draft=x;
+	if(x.dirK)gsDirLive(x.dirK);
 	gsRender();gsEditFill();
 }
 function gsDirty(){return gsKey(gs.draft)!==gsKey(gsLiveL())}
@@ -4760,11 +4762,30 @@ function gsFix(a){
 		gsDo(()=>{b2.start=a2.stop});
 	}
 }
+// Direction applies to existing segments at once and is shown on the strip with a moving light.
 function gsSetDir(keys,i,alt){
-	gsDo(()=>{
-		let a=gs.draft.filter(t=>keys.includes(t.k));
-		a.forEach((t,j)=>{let d=GS_DIR[alt?(j%2):i];t.rev=!!d[2];t.mi=!!d[3]});
-	});
+	let a=gs.draft.filter(t=>keys.includes(t.k));
+	if(!a.length)return;
+	gsDo(()=>{a.forEach((t,j)=>{let d=GS_DIR[alt?(j%2):i];t.rev=!!d[2];t.mi=!!d[3]})});
+	gs.hist[gs.hist.length-1].dirK=keys.slice();
+	let live=gsDirLive(keys);
+	if(a.length==1){
+		let t=a[0];
+		gsProbe(t.k,t.start,t.stop,false,3000,{rev:t.rev,mi:t.mi});
+		gsToast(`${gsName(t)}: ${GS_DIR[gsDirI(t)][0]}`+(live?'':' (preview, tap Apply to keep)'));
+	} else gsToast(live?`Direction set on ${live} segment${live==1?'':'s'}`:'Tap Apply to keep the new directions');
+}
+// Send the draft direction of these segments to the controller. Returns how many were sent.
+function gsDirLive(keys){
+	let seg=[];
+	for(let t of gs.draft){
+		if(!keys.includes(t.k)||t.id==null)continue;
+		let g=gsLiveSeg(t);if(!g)continue;
+		g.rev=t.rev;g.mi=t.mi;
+		seg.push({id:t.id,rev:t.rev,mi:t.mi});
+	}
+	if(seg.length){gs.base=gsKey(gsLiveL());requestJson({seg});gsRender()}
+	return seg.length;
 }
 
 // ---------- device requests ----------
@@ -4817,18 +4838,20 @@ async function gsPost(o){
 	if(!r.ok)throw new Error('HTTP '+r.status);
 	return r.json();
 }
-function gsHi(a,b,ends){
+function gsHi(a,b,ends,dir){
 	let len=b-a,o={start:a,stop:b,n:'~gd1',grp:1,spc:0,of:0,rev:false,mi:false,on:true,bri:255,sel:false,fx:0,bm:0,frz:false,col:[[200,200,200],[0,0,0],[0,0,0]]};
-	if(ends)o.i=len>2?[0,'00FF00',1,len-1,'C8C8C8',len-1,'FF0000']:len>1?[0,'00FF00',1,'FF0000']:[0,'00FF00'];
+	// Lighthouse: one light with a tail running from the segment's first LED, so reverse and mirror are visible.
+	if(dir)Object.assign(o,{fx:41,sx:200,ix:160,rev:!!dir.rev,mi:!!dir.mi,col:[[255,255,255],[0,0,0],[0,0,0]]});
+	else if(ends)o.i=len>2?[0,'00FF00',1,len-1,'C8C8C8',len-1,'FF0000']:len>1?[0,'00FF00',1,'FF0000']:[0,'00FF00'];
 	return o;
 }
-async function gsProbe(k,a,b,ends,ms){
+async function gsProbe(k,a,b,ends,ms,dir){
 	b=Math.min(b,gsN());if(b<=a)return;
-	if(gsP&&gsP.busy){gsP.next=[k,a,b,ends,ms];return}
+	if(gsP&&gsP.busy){gsP.next=[k,a,b,ends,ms,dir];return}
 	let first=!gsP;
 	if(first){
 		let base=gs.raw+1;
-		if(maxSeg&&base>=maxSeg)return gsToast('Segment limit reached: delete a segment to use Identify',true);
+		if(maxSeg&&base>=maxSeg)return gsToast('Segment limit reached: delete a segment to light up segments on the strip',true);
 		gsP={k,busy:true,wasOff:!isOn,dim:!maxSeg||base+1<maxSeg};
 	}
 	clearTimeout(gsP.t);
@@ -4837,11 +4860,11 @@ async function gsProbe(k,a,b,ends,ms){
 		if(first){
 			let seg=[];
 			if(gsP.dim)seg.push({id:gs.raw+1,n:'~gd0',start:0,stop:gsN(),grp:1,spc:0,of:0,rev:false,mi:false,on:true,bri:255,sel:false,fx:0,bm:6,frz:false,col:[[40,40,40],[0,0,0],[0,0,0]]});
-			seg.push({id:gs.raw+1+seg.length,...gsHi(a,b,ends)});
+			seg.push({id:gs.raw+1+seg.length,...gsHi(a,b,ends,dir)});
 			let s=await gsPost({tt:0,on:true,seg,v:true});
 			gsP.ids=(s.seg||[]).filter(gsTmp).map(g=>g.id);
 			gsP.hi=(s.seg||[]).find(g=>g.n==='~gd1')?.id;
-		} else if(gsP.hi!=null) await gsPost({tt:0,seg:[{id:gsP.hi,...gsHi(a,b,ends)}]});
+		} else if(gsP.hi!=null) await gsPost({tt:0,seg:[{id:gsP.hi,...gsHi(a,b,ends,dir)}]});
 	}catch(e){gsToast('Could not reach the controller',true)}
 	if(!gsP)return;
 	gsP.busy=false;
@@ -5014,7 +5037,7 @@ function gsEdit(k){
 	`<label class="gsF">Name<input id="gsEn" type="text" maxlength="${lastinfo.arch=='esp8266'?32:64}" placeholder="e.g. Garage Left" autocomplete="off"></label>`+
 	`<div class="gsRow"><label class="gsF">Starting LED<input id="gsEs" type="number" inputmode="numeric" min="0" max="${N-1}"></label><label class="gsF">Number of LEDs<input id="gsEl" type="number" inputmode="numeric" min="1" max="${N}"></label></div>`+
 	`<p class="gsHint"><span id="gsElast"></span><button class="btn btn-s" data-e="ident">Identify</button></p>`+
-	`<div class="gsLbl">Direction</div><div class="gsDirs">${GS_DIR.map((x,i)=>`<button class="btn" data-e="dir${i}"><b>${x[0]}</b><small>${['● → → → ●','● ← ← ← ●','● ← ◆ → ●','● → ◆ ← ●'][i]}</small></button>`).join('')}</div>`+
+	`<div class="gsLbl">Direction <span id="gsEdirN" class="gsMuted"></span></div><div class="gsDirs">${GS_DIR.map((x,i)=>`<button class="btn" data-e="dir${i}"><b>${x[0]}</b><small>${['● → → → ●','● ← ← ← ●','● ← ◆ → ●','● → ◆ ← ●'][i]}</small></button>`).join('')}</div>`+
 	`<div id="gsElive"><div class="gsLbl">Brightness <span id="gsEbv"></span></div><input id="gsEb" type="range" class="noslide gsR" min="1" max="255">`+
 	`<div class="gsLbl">Effect</div><button class="btn pick" data-e="fx"><span class="pickn" id="gsEfx"></span></button>`+
 	`<div class="gsLbl">Color</div><div class="gsCols">${GS_COL.map((c,i)=>`<button data-e="c${i}" style="background:rgb(${c})" aria-label="Color ${['red','green','blue','purple','yellow','white'][i]}"></button>`).join('')}<button data-e="cmore" aria-label="More colors">+</button></div></div>`+
@@ -5051,6 +5074,7 @@ function gsEditFill(force){
 	gId('gsElast').textContent=`Last LED: ${Math.min(t.stop,N)-1}`;
 	let di=gsDirI(t);
 	s.querySelectorAll('.gsDirs button').forEach((b,i)=>b.classList.toggle('gsAct',i===di));
+	gId('gsEdirN').textContent=g?'· applies now':'· preview only, tap Apply to keep';
 	gId('gsElive').hidden=!g;gId('gsEnew').hidden=!!g;gId('gsEadv').hidden=!g;
 	if(g){
 		set('gsEb',g.bri);gsFill(gId('gsEb'));gId('gsEbv').textContent=Math.round(g.bri/2.55)+'%';

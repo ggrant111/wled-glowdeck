@@ -112,7 +112,9 @@ assert.match(await p.textContent('#gsSum'),/45 LEDs • 3 segments • All assig
 assert.match(await p.textContent('#gsWarn'),/All 45 LEDs assigned/);
 
 // Dragging a shared boundary resizes both neighbours and stays local until Apply.
-const h=await p.locator('.gsH[data-p="15"]').boundingBox(),tr=await p.locator('#gsTrack').boundingBox();
+// Wait for the tab's slide-in to finish so the handle is where the mouse goes.
+let h=null;for(let i=0;i<40;i++){const b=await p.locator('.gsH[data-p="15"]').boundingBox();if(h&&b.x===h.x)break;h=b;await p.waitForTimeout(100)}
+const tr=await p.locator('#gsTrack').boundingBox();
 await p.mouse.move(h.x+h.width/2,h.y+20);await p.mouse.down();
 await p.mouse.move(tr.x+tr.width*20/45,h.y+20,{steps:5});await p.mouse.up();
 assert.deepEqual((await rows()).map(r=>r.split(' ·')[0]),['LED 0–19','LED 20–29','LED 30–44']);
@@ -124,7 +126,18 @@ await p.click('[data-a=redo]');assert.match(await p.textContent('#gsChg'),/2 cha
 await p.click('.gsC[data-k="L1"] [data-a=edit]');
 assert.equal(await p.inputValue('#gsEs'),'20');
 await p.fill('#gsEn','Garage Left');await p.locator('#gsEn').blur();
-await p.click('#gsEdit [data-e=dir2]');
+assert.match(await p.textContent('#gsEdirN'),/applies now/);
+await p.click('#gsEdit [data-e=dir2]');await p.waitForTimeout(200);
+// Direction reaches the controller at once and a light runs through the segment in that direction.
+assert.deepEqual([dev.state.seg[1].rev,dev.state.seg[1].mi,dev.state.seg[1].stop],[true,true,30]);
+const run=dev.state.seg.find(s=>s.n==='~gd1');
+assert.deepEqual([run.start,run.stop,run.fx,run.rev,run.mi],[20,30,41,true,true]);
+await p.locator('#toast',{hasText:'Garage Left: Center out'}).waitFor();
+assert.match(await p.textContent('#gsChg'),/2 changes/,'name and resize still wait for Apply');
+await p.evaluate(()=>gsUndo(true));await p.waitForTimeout(200);
+assert.deepEqual([dev.state.seg[1].rev,dev.state.seg[1].mi],[true,false],'undo sends the old direction');
+await p.evaluate(()=>gsUndo(false));await p.waitForTimeout(200);
+assert.deepEqual([dev.state.seg[1].rev,dev.state.seg[1].mi],[true,true],'redo sends it again');
 await p.click('#gsLoc summary');await p.click('#gsEdit [data-e="st10"]');
 await p.waitForFunction(()=>true);await p.waitForTimeout(200);
 const o=overlays(dev);
@@ -146,6 +159,15 @@ await p.click('#gsAuto label:has([data-g=alt])');
 assert.match(await p.textContent('#gsAsum'),/5 segments will be created.*0 LEDs remaining/s);
 await p.click('#gsAuto [data-go]');await p.click('[data-a=apply]');await p.waitForTimeout(300);
 assert.deepEqual(dev.state.seg.map(s=>[s.start,s.stop,s.rev,s.fx]),[[0,9,false,9],[9,18,true,66],[18,27,false,92],[27,36,true,9],[36,45,false,9]]);
+
+// Bulk direction applies to every chosen segment; a segment not yet applied is preview only.
+await p.click('#gsTools [data-a=bulk]');await p.click('[data-a="s:all"]');
+await p.click('[data-a="b:dir"]');await p.locator('#gsAct .gsMi',{hasText:'Reverse'}).click();await p.waitForTimeout(200);
+assert.deepEqual(dev.state.seg.map(s=>s.rev),[true,true,true,true,true]);
+assert.match(await p.textContent('#gsChg'),/No changes/);
+await p.click('#gsTools [data-a=bulk]');
+await p.evaluate(()=>gsUndo(true));await p.waitForTimeout(200);
+assert.deepEqual(dev.state.seg.map(s=>s.rev),[false,true,false,true,false]);
 
 // Identify lights the range with green and red ends, then restores.
 await p.click('.gsC[data-k="L2"] [data-a=ident]');await p.waitForTimeout(200);
