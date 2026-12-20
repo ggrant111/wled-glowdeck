@@ -313,7 +313,8 @@
 			<div class="gsTop"><div><b>Segments</b><small id="gsSum"></small></div><span class="gsZm"><button class="btn btn-s" id="gsZo" aria-label="Zoom out" title="Zoom out"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m20 20-4.8-4.8M7.5 10.5h6"/></svg></button><button class="btn btn-s" id="gsZi" aria-label="Zoom in" title="Zoom in"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m20 20-4.8-4.8M7.5 10.5h6M10.5 7.5v6"/></svg></button></span></div>
 			<div id="gsView"><div id="gsTrack"></div></div>
 			<p class="gsHint">Drag the white boundaries to resize. Tap a section to select it.</p>
-			<div id="gsTools"><button class="btn" data-a="add">+ Add</button><button class="btn" data-a="split">Split</button><button class="btn" data-a="auto">Auto setup</button><button class="btn" data-a="tpl">Layouts</button><button class="btn" data-a="bulk">Select</button></div>
+			<div id="gsTools"><button class="btn gsPri" data-a="add">+ Add segment</button><button class="btn" data-a="bulk">Select</button><button class="btn" data-a="tools" aria-label="More segment tools" title="Split, Auto setup, Layouts">More</button></div>
+			<div id="gsStart" class="gsW" hidden><span>One segment covers the whole strip. Split it into zones?</span><button class="btn btn-s" data-a="auto">Auto setup</button><button class="btn btn-s" data-a="tpl">Layouts</button></div>
 			<div id="gsWarn"></div>
 			<div id="gsBulk"></div>
 			<div id="gsCards"></div>
@@ -358,7 +359,6 @@
 		<div id="pql">
 		</div>
 		<div id="psMode" role="group" aria-label="Presets or schedules"><button type="button" data-m="p" aria-pressed="true">Presets</button><button type="button" data-m="s" aria-pressed="false">Schedules<span id="scNextB"></span></button></div>
-		<h1>Presets</h1>
 		<div class="staytop fnd" id="psFind">
 			<input type="text" placeholder="Search presets" aria-label="Search presets" oninput="search(this,'pcont')" onfocus="search(this,'pcont')" />
 			<i class="icons clear-icon" onclick="clean(this);">&#xe38f;</i>

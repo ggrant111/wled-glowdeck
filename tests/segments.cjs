@@ -154,7 +154,7 @@ assert.deepEqual(dev.state.seg.map(s=>[s.id,s.n,s.start,s.stop,s.rev,s.mi]),
 assert.match(await p.textContent('#gsChg'),/No changes/);
 
 // Auto setup reuses existing IDs so their effects survive, and new ones copy the main look.
-await p.click('[data-a=auto]');await p.fill('#gsAuto [data-g=count]','5');
+await p.click('#gsTools [data-a=tools]');await p.locator('#gsAct .gsMi',{hasText:'Auto setup'}).click();await p.fill('#gsAuto [data-g=count]','5');
 await p.click('#gsAuto label:has([data-g=alt])');
 assert.match(await p.textContent('#gsAsum'),/5 segments will be created.*0 LEDs remaining/s);
 await p.click('#gsAuto [data-go]');await p.click('[data-a=apply]');await p.waitForTimeout(300);
@@ -188,7 +188,7 @@ await p.click('.gsC >> nth=1 >> [data-a=edit]');await p.fill('#gsEs','6');await 
 const w=(await p.locator('.gsW').allTextContents()).join('\n');
 assert.match(w,/overlap by 3 LEDs/);assert.match(w,/3 LEDs unassigned \(15–17\)/);
 await p.click('.gsW [data-a=fill]');assert.match(await p.textContent('#gsWarn'),/overlap/);
-await p.click('#gsTools [data-a=tpl]');await p.click('#gsTpl [data-t="6"]');await p.fill('#gsAuto [data-g=tp]','3');
+await p.click('#gsTools [data-a=tools]');await p.locator('#gsAct .gsMi',{hasText:'Layouts'}).click();await p.click('#gsTpl [data-t="6"]');await p.fill('#gsAuto [data-g=tp]','3');
 await p.click('#gsAuto [data-go]');
 assert.deepEqual((await rows()).map(r=>r.split(' · ').slice(0,1)[0]+' '+r.includes('Reverse')),['LED 0–14 false','LED 15–29 true','LED 30–44 false']);
 

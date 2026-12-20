@@ -14,11 +14,11 @@ var loc = false, locip, locproto = "http:";
 		// GlowDeck header bar, matching the main interface
 		css.textContent =
 			'#devBanner{position:fixed;top:0;left:0;right:0;height:40px;display:flex;align-items:center;gap:10px;'+
-			'padding:0 15px;box-sizing:border-box;background:#0b0f16;color:#f4f7fb;font:14px system-ui,sans-serif;z-index:20000;line-height:1}'+
-			'#devBanner a{font:italic 900 17px Arial,sans-serif;letter-spacing:-.8px;color:#f4f7fb;flex:none}'+
-			'#devBanner span{color:#bbf763}'+
-			'#devBanner a:before{content:"";display:inline-block;width:4px;height:13px;background:#bbf763;transform:skew(-18deg);box-shadow:6px 0 #bbf763,12px 0 #bbf763;margin-right:18px}'+
-			'#devBanner small{margin-left:auto;color:#7f95ab;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}'+
+			'padding:0 15px;box-sizing:border-box;background:var(--gd-bg,#0c0d10);color:var(--gd-text,#fafafc);font:14px system-ui,sans-serif;z-index:20000;line-height:1}'+
+			'#devBanner a{font:italic 900 17px Arial,sans-serif;letter-spacing:-.8px;color:var(--gd-text,#fafafc);flex:none}'+
+			'#devBanner span{color:var(--gd-accent,#bbf763)}'+
+			'#devBanner a:before{content:"";display:inline-block;width:4px;height:13px;background:var(--gd-accent,#bbf763);transform:skew(-18deg);box-shadow:6px 0 var(--gd-accent,#bbf763),12px 0 var(--gd-accent,#bbf763);margin-right:18px}'+
+			'#devBanner small{margin-left:auto;color:var(--gd-faint,#92939e);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}'+
 			'body{padding-top:40px !important;}.toprow{top:40px !important}';
 		d.head.appendChild(css);
 		var b = cE('div');
