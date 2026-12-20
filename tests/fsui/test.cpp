@@ -48,6 +48,8 @@ struct AsyncWebServerRequest {
   Bytes body;
   std::function<void()> disconnect;
   String header;
+  bool tight=false;
+  bool hasParam(String){return tight;}
   String host(){return "local";}
   bool hasHeader(String){return true;}
   auto getHeader(String name){header=name=="Origin"?"http://local":"1";return this;}
@@ -76,8 +78,9 @@ struct Server {
   std::vector<String> gets;
   template<class F,class...Args> void on(String p,int method,F f,Args...){
     if(method==0)gets.push_back(p);
-    routes[p]=f;
+    routes[(method?"POST ":"")+p]=f;
   }
+  void post(String path,AsyncWebServerRequest* q){routes.at("POST "+path)(q);}
   void get(String path,AsyncWebServerRequest* q){
     for(auto& p:gets)if(path==p || path.find(p+"/")==0)return routes.at(p)(q);
     assert(false);
@@ -88,6 +91,15 @@ bool correctPIN=true;
 bool inLocalSubnet(int){return true;}
 bool isTrustedSource(AsyncWebServerRequest*,bool){return true;}
 void updateFSInfo(){}
+bool jsonLocked=false;
+struct JSONBufferGuard {
+  bool held;
+  JSONBufferGuard(int){held=!jsonLocked;}
+  explicit operator bool()const{return held;}
+};
+unsigned long presetsModifiedTime=0;
+int cacheInvalidate=0;
+struct Toki {unsigned long second(){return 1234;}} toki;
 enum {HTTP_GET,HTTP_POST};
 #define PROGMEM
 #define GD_HOST_TEST
@@ -142,7 +154,7 @@ int main(int argc,char** argv){
   upload(a,200);
   assert(current(h)==0 && banks()==1 && files[bank(0)]==a && files["/presets.json"]==Bytes(4000,42));
   server.get("/gd/status",&q);
-  assert(q.payload.find(R"("keep":)"+std::to_string(a.size()-1)+"}")!=String::npos);
+  assert(q.payload.find(R"("keep":)"+std::to_string(a.size()-1)+",")!=String::npos);
   assert(q.payload.find(R"("room":)"+std::to_string(2*a.size()-1)+",")!=String::npos);
   // Too big even without the active interface, or built for another board: nothing is removed.
   WLED_FS.capacity=WLED_FS.usedBytes()+49152;
@@ -210,5 +222,52 @@ int main(int argc,char** argv){
   WLED_FS.capacity=WLED_FS.usedBytes()+49152+a.size();
   upload(a,200);
   assert(current(h)==0 && banks()==1);
+
+  // A large presets file: with 60,000 bytes free the package fits only within the presets margin.
+  // room() stops at zero, but the old room()+installed() check would have deleted the interface.
+  files["/presets.json"]=Bytes(60000,'1');
+  WLED_FS.capacity=WLED_FS.usedBytes()+60000;
+  server.get("/gd/status",&q);
+  assert(q.payload.find(R"("room":)"+std::to_string(a.size()-16384)+",")!=String::npos);
+  assert(q.payload.find(R"("keep":0,)")!=String::npos);
+  assert(q.payload.find(R"("tight":)"+std::to_string(a.size()+10848)+",")!=String::npos);
+  upload(a,409);
+  assert(current(h)==0 && banks()==1 && files[bank(0)]==a);
+  q.tight=true;
+  upload(b,200);
+  q.tight=false;
+  assert(current(h)>=0 && banks()==1 && files[bank(current(h))]==b && files["/presets.json"]==Bytes(60000,'1'));
+
+  // presets.json compaction removes whitespace outside strings and nothing else.
+  auto text=[](const char* t){return Bytes(t,t+strlen(t));};
+  const char* padded="{\"0\":{},   \n\"1\":{\"n\":\"a b\",\"x\":[1, 2]}        ,\t\"2\":{\"n\":\"q\\\"  r\\\\\"}}   \r\n";
+  const char* compact="{\"0\":{},\"1\":{\"n\":\"a b\",\"x\":[1,2]},\"2\":{\"n\":\"q\\\"  r\\\\\"}}";
+  files["/presets.json"]=text(padded);
+  WLED_FS.capacity=262144;
+  server.get("/gd/presets",&q);
+  assert(q.payload.find(R"("size":)"+std::to_string(strlen(padded))+R"(,"compact":)"+std::to_string(strlen(compact))+",")!=String::npos);
+  server.post("/gd/presets",&q);
+  assert(q.code==200 && files["/presets.json"]==text(compact) && !files.count(presetsTemp) && presetsModifiedTime==1234);
+  server.post("/gd/presets",&q);
+  assert(q.code==200 && files["/presets.json"]==text(compact));
+  // Unbalanced text, a busy WLED or no room for the copy: the original stays as it was.
+  for(const char* bad:{"{\"0\":{\"n\":\"x}  ","{\"0\":{}}}  ","{\"0\":[{}   "}){
+    files["/presets.json"]=text(bad);
+    server.post("/gd/presets",&q);
+    assert(q.code==422 && files["/presets.json"]==text(bad) && !files.count(presetsTemp));
+  }
+  files["/presets.json"]=text(padded);
+  jsonLocked=true;
+  server.post("/gd/presets",&q);
+  jsonLocked=false;
+  assert(q.code==422 && files["/presets.json"]==text(padded));
+  WLED_FS.capacity=WLED_FS.usedBytes()+strlen(compact)+16383;
+  server.post("/gd/presets",&q);
+  assert(q.code==422 && files["/presets.json"]==text(padded) && !files.count(presetsTemp));
+  correctPIN=false;
+  WLED_FS.capacity=262144;
+  server.post("/gd/presets",&q);
+  correctPIN=true;
+  assert(q.code==403 && files["/presets.json"]==text(padded));
   puts("Filesystem UI checks passed");
 }

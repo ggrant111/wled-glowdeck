@@ -25,6 +25,8 @@ enum Job:uint8_t{Check,Ui,All};
 struct State {
   volatile Phase phase=Idle;
   volatile uint32_t done=0,total=0;
+  uint32_t size=0;          // interface package size in the latest release
+  bool tight=false;         // the user agreed to use the presets margin for the interface
   volatile bool ok=false;   // outcome of the last job
   char tag[32]="";          // latest release tag from the last successful check
   char msg[112]="";
@@ -153,6 +155,7 @@ const char* check(){
     return "The latest release has no interface for this board";
   if(!tag[0])return "Unexpected release address";
   memcpy(st.tag,tag,sizeof(tag));
+  st.size=96+h.mainSize+h.sportsSize;
   return nullptr;
 }
 bool hex(const char* s,uint8_t* out){
@@ -258,7 +261,7 @@ const char* interface(const uint8_t want[32]){
   gdu::Header h{};
   if(!header(buf,h))return "The release interface is for another board";
   fs::File f;
-  if(!gdu::begin(f,buf,64,st.total))return "Not enough storage for the interface. Free up space and try again.";
+  if(!gdu::begin(f,buf,64,st.total,st.tight))return "Not enough storage for the interface. Free up space and try again.";
   Sha sha;
   const char* error=nullptr;
   size_t n=64;
@@ -344,13 +347,14 @@ bool firmwareAllowed(Request* q){
   return !otaLock && (!otaSameSubnet || strlen(settingsPIN) || inSameSubnet(q->client()->remoteIP()));
 #endif
 }
-void start(Request* q,Job job){
+void start(Request* q,Job job,bool tight=false){
   if(!gdu::allowed(q)){q->send(403,"text/plain","Unlock WLED settings and use the local network.");return;}
   if(job!=Check && !st.tag[0]){q->send(409,"text/plain","Check for updates first.");return;}
   if(job==All && !firmwareAllowed(q)){q->send(403,"text/plain","Firmware updates are locked in WLED security settings.");return;}
   if(gdu::fetching || gdu::writer || st.phase!=Idle){q->send(409,"text/plain","Another update is running.");return;}
   gdu::fetching=true;
   st.job=job;
+  st.tight=tight;
   st.done=0;st.total=0;
   st.ok=false;
   st.phase=job==Check?Checking:job==All?Firmware:Interface;
@@ -366,17 +370,17 @@ void start(Request* q,Job job){
 }
 // Appends ,"fw":...,"gh":{...}} at `at`, which holds the closing brace of /gd/status.
 void status(char* at,size_t size){
-  snprintf(at,size,R"(,"fw":"%s","repo":"%s","ota":%s,"gh":{"phase":%u,"done":%u,"total":%u,"tag":"%s","ok":%s,"msg":"%s"}})",
+  snprintf(at,size,R"(,"fw":"%s","repo":"%s","ota":%s,"gh":{"phase":%u,"done":%u,"total":%u,"tag":"%s","size":%u,"ok":%s,"msg":"%s"}})",
     GD_VERSION,GD_REPO,
 #ifdef WLED_DISABLE_OTA
     "false",
 #else
     otaLock?"false":"true",
 #endif
-    unsigned(st.phase),unsigned(st.done),unsigned(st.total),st.tag,st.ok?"true":"false",st.msg);
+    unsigned(st.phase),unsigned(st.done),unsigned(st.total),st.tag,unsigned(st.size),st.ok?"true":"false",st.msg);
 }
 void routes(){
   server.on("/gd/check",HTTP_POST,[](Request* q){start(q,Check);});
-  server.on("/gd/fetch",HTTP_POST,[](Request* q){start(q,q->hasParam("fw")?All:Ui);});
+  server.on("/gd/fetch",HTTP_POST,[](Request* q){start(q,q->hasParam("fw")?All:Ui,q->hasParam("tight"));});
 }
 }
