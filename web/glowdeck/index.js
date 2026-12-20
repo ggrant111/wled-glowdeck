@@ -52,6 +52,7 @@ var hol = [
 	l.onload = () => {
 		cpick = new iro.ColorPicker("#picker", {
 			width: 260,
+			handleRadius: 12,
 			wheelLightness: false,
 			wheelAngle: 270,
 			wheelDirection: "clockwise",
@@ -83,18 +84,12 @@ function rgbStr(a) {return "rgb(" + a.r + "," + a.g + "," + a.b + ")";}
 function rgbBri(a) {return 0.2126*parseInt(a.r) + 0.7152*parseInt(a.g) + 0.0722*parseInt(a.b);}
 
 // sets background of color slot selectors
-function setCSL(cs)
-{
-	let w = cs.dataset.w ? parseInt(cs.dataset.w) : 0;
-	let hasShadow = getComputedStyle(cs).textShadow !== "none";
-	if (hasRGB && !isRgbBlack(cs.dataset)) {
-		if (!hasShadow) cs.style.color = rgbBri(cs.dataset) > 127 ? "#000":"#fff"; // if text has no CSS "shadow"
-		cs.style.background = (hasWhite && w > 0) ? `linear-gradient(180deg, ${rgbStr(cs.dataset)} 30%, rgb(${w},${w},${w}))` : rgbStr(cs.dataset);
-	} else {
-		if (hasRGB && !hasWhite) w = 0;
-		cs.style.background = `rgb(${w},${w},${w})`;
-		if (!hasShadow) cs.style.color = w > 127 ? "#000":"#fff";
-	}
+function setCSL(cs) {
+	const w = Number(cs.dataset.w) || 0;
+	const rgb = hasRGB && !isRgbBlack(cs.dataset);
+	const white = 'rgb(' + [w,w,w] + ')';
+	const color = rgb ? rgbStr(cs.dataset) : white;
+	cs.style.setProperty('--swatch', rgb && hasWhite && w ? 'linear-gradient('+color+' 30%,'+white+')' : color);
 }
 
 function applyCfg()
@@ -103,22 +98,13 @@ function applyCfg()
 	var bg = cfg.theme.color.bg;
 	if (bg) sCol('--c-1', bg);
 	var l = cfg.comp.labels;
-	sCol('--tbp', l ? "14px 14px 10px 14px":"10px 22px 4px 22px");
-	sCol('--bbp', l ? "9px 0 7px 0":"10px 0 4px 0");
 	sCol('--bhd', l ? "block":"none"); // show/hide labels
-	sCol('--bmt', l ? "0px":"5px");
-	sCol('--t-b', cfg.theme.alpha.tab);
 	sCol('--sgp', !cfg.comp.segpwr ? "block":"none"); // show/hide segment power
 	size();
 	localStorage.setItem('wledUiCfg', JSON.stringify(cfg));
 	if (lastinfo.leds) updateUI(); // update component visibility
 }
 
-function tglHex()
-{
-	cfg.comp.colors.hex = !cfg.comp.colors.hex;
-	applyCfg();
-}
 
 function tglTheme()
 {
@@ -132,60 +118,16 @@ function tglLabels()
 	applyCfg();
 }
 
-function tglRgb()
-{
-	cfg.comp.colors.rgb = !cfg.comp.colors.rgb;
-	cfg.comp.colors.picker = !cfg.comp.colors.picker;
+function gdChannels(rgb) {
+	cfg.comp.colors.rgb = rgb;
 	applyCfg();
 }
 
 function cTheme(light) {
-	if (light) {
-	sCol('--c-1','#eef3f7');
-	sCol('--c-f','#0d1b2a');
-	sCol('--c-2','#fff');
-	sCol('--c-3','#dce6ef');
-	sCol('--c-4','#c8d8e7');
-	sCol('--c-5','#b3c6d8');
-	sCol('--c-6','#9db3c8');
-	sCol('--c-8','#6b8197');
-	sCol('--c-b','#4a5f75');
-	sCol('--c-c','#33475b');
-	sCol('--c-e','#13263a');
-	sCol('--c-d','#1b3149');
-	sCol('--c-r','#c4372c');
-	sCol('--c-g','#1f8a5b');
-	sCol('--c-l','#2463d6');
-	sCol('--c-o','rgba(238, 243, 247, 0.95)');
-	sCol('--c-sb','#0d1b2a33'); sCol('--c-sbh','#0d1b2a66');
-	sCol('--c-tb','rgba(238, 243, 247, var(--t-b))');
-	sCol('--c-tba','rgba(200, 216, 231, var(--t-b))');
-	sCol('--c-tbh','rgba(220, 230, 239, var(--t-b))');
-	gId('imgw').style.filter = "invert(0.8)";
-	} else {
-	sCol('--c-1','#0d1b2a');
-	sCol('--c-f','#f4f8fb');
-	sCol('--c-2','#13263a');
-	sCol('--c-3','#1b3149');
-	sCol('--c-4','#24405c');
-	sCol('--c-5','#2e4d6c');
-	sCol('--c-6','#3b5a7a');
-	sCol('--c-8','#7f95ab');
-	sCol('--c-b','#9fb3c8');
-	sCol('--c-c','#c3d2e0');
-	sCol('--c-e','#eef4f9');
-	sCol('--c-d','#dbe6f0');
-	sCol('--c-r','#ff6b5e');
-	sCol('--c-g','#7fd8b0');
-	sCol('--c-l','#4c8dff');
-	sCol('--c-o','rgba(13, 27, 42, 0.95)');
-
-	sCol('--c-sb','#fff3'); sCol('--c-sbh','#fff5');
-	sCol('--c-tb','rgba(13, 27, 42, var(--t-b))');
-	sCol('--c-tba','rgba(36, 64, 92, var(--t-b))');
-	sCol('--c-tbh','rgba(27, 49, 73, var(--t-b))');
-	gId('imgw').style.filter = "unset";
-	}
+	d.documentElement.classList.toggle('light', light);
+	d.querySelector('meta[name="theme-color"]').content = light ? '#f2f2f7' : '#0c0d10';
+	gId('imgw').style.filter = light ? 'invert(0.8)' : '';
+	gId('gdPanel').firstChild?.contentWindow.postMessage({gdTheme:cfg.theme.base}, location.origin);
 }
 
 function loadBg() {
@@ -258,7 +200,7 @@ function onLoad()
 	resetPUtil();
 	initFilters();
 
-	if (localStorage.getItem('pcm') == "true" || (!/Mobi/.test(navigator.userAgent) && localStorage.getItem('pcm') == null)) togglePcMode(true);
+	pcModeA = localStorage.getItem('gdWide') === 'true';
 	applyCfg();
 	if (cfg.comp.hdays) { //load custom holiday list
 		fetch(getURL("/holidays.json"), {	// may be loaded from external source
@@ -310,7 +252,7 @@ function onLoad()
 
 	d.addEventListener("visibilitychange", handleVisibilityChange, false);
 	//size();
-	gId("cv").style.opacity=0;
+	gId('cv').hidden=true;
 	d.querySelectorAll('input[type="range"]').forEach((sl)=>{
 		sl.addEventListener('touchstart', toggleBubble);
 		sl.addEventListener('touchend', toggleBubble);
@@ -332,54 +274,46 @@ function onLoad()
 	}, false);
 }
 
-function updateTablinks(tabI)
-{
-	var tablinks = gEBCN("tablinks");
-	for (var i of tablinks) i.classList.remove('active');
-	tablinks[tabI].classList.add('active');
+function updateTablinks(tabI) {
+	Array.from(gEBCN('tablinks')).forEach((tab,i)=>{
+		tab.classList.toggle('active',i===tabI);
+		if(i===tabI) tab.setAttribute('aria-current','page');
+		else tab.removeAttribute('aria-current');
+	});
+	Array.from(gEBCN('tabcontent')).forEach((page,i)=>page.inert = !pcMode && i!==tabI);
 }
 
-function openTab(tabI, force = false)
-{
-	if (tabI === 4 && simplifiedUI) {
-        window.location.href = getURL('/sports');
-        return;
-    }
-    if (pcMode && !force && tabI !== 4) return;
-    const panel = gId('gdPanel');
-    if (tabI === 4) {
-        if (!panel.firstChild) {
-            const frame = d.createElement('iframe');
-            frame.title = 'GlowDeck Sports';
-            frame.src = getURL('/sports');
-            panel.appendChild(frame);
-            _C.inert = true;
-            gId('top').inert = gdNavMq.matches; // wide screens keep the top bar above Sports
-        }
-        updateTablinks(4);
-        window.location.hash = 'Sports';
-        return;
-    }
-    if (panel.firstChild) {
-        panel.replaceChildren();
-        gId('top').inert = _C.inert = false;
-    }
-	iSlide = tabI;
-	_C.classList.toggle('smooth', false);
-	_C.style.setProperty('--i', iSlide);
-	updateTablinks(tabI);
-	switch (tabI) {
-		case 0: window.location.hash = "Colors"; break;
-		case 1: window.location.hash = "Effects"; break;
-		case 2: window.location.hash = "Segments"; break;
-		case 3: window.location.hash = "Presets"; break;
+function openTab(tabI) {
+	const panel = gId('gdPanel');
+	if ((tabI!==1 && !pcMode) || tabI===4) gId('gdAdjust')?.close();
+	if (isInfo) toggleInfo();
+	if (isNodes) toggleNodes();
+	if (tabI===4) {
+		if (!panel.firstChild) {
+			const frame = d.createElement('iframe');
+			frame.title = 'GlowDeck Sports';
+			frame.src = getURL('/sports?theme='+cfg.theme.base);
+			panel.appendChild(frame);
+			_C.inert = true;
+		}
+	} else {
+		if(panel.firstChild) panel.replaceChildren();
+		_C.inert = false;
+		iSlide = simplifiedUI ? 0 : tabI;
+		_C.style.setProperty('--i',pcMode ? 0 : iSlide);
+	}
+	updateTablinks(tabI===4 ? 4 : iSlide);
+	const next = ['Colors','Effects','Segments','Presets','Sports'][tabI];
+	if(location.hash!=='#'+next) {
+		if(!location.hash) history.replaceState(null,'','#'+next);
+		else history.pushState(null,'','#'+next);
 	}
 }
 
 function handleLocationHash() {
 	switch (window.location.hash) {
 		case "#Sports": openTab(4); break;
-        case "": case "#Colors": openTab(0); break;
+		case "": case "#Colors": openTab(0); break;
 		case "#Effects": openTab(1); break;
 		case "#Segments": openTab(2); break;
 		case "#Presets": openTab(3); break;
@@ -627,6 +561,22 @@ function populateQL()
 	gId('pql').innerHTML = cn;
 }
 
+// Use the saved primary channel for both the shortcut and the preset list.
+// Playlists and command-only presets may have no saved color.
+function gdPresetSwatch(id) {
+	const seg = pJson[id]?.seg;
+	const rgb = (Array.isArray(seg) ? seg[0] : seg)?.col?.[0];
+	if(!Array.isArray(rgb) || rgb.length<3 || !rgb.every(Number.isFinite)) return '';
+	return '<span class="presetDot" style="background:rgb('+rgb.slice(0,3)+')" aria-hidden="true"></span>';
+}
+
+function gdPress(e) {
+	if (e.key==='Enter' || e.key===' ') {
+		e.preventDefault();
+		e.currentTarget.click();
+	}
+}
+
 function populatePresets(fromls)
 {
 	if (fromls) pJson = JSON.parse(localStorage.getItem("wledP"));
@@ -647,9 +597,9 @@ function populatePresets(fromls)
 
 		cn += `<div class="pres lstI" id="p${i}o">`;
 		if (cfg.comp.pid) cn += `<div class="pid">${i}</div>`;
-		cn += `<div class="pname lstIname" onclick="setPreset(${i})">${i==lastinfo.leds.bootps?"<i class='icons btn-icon'>&#xe410;</i>":""}${isPlaylist(i)?"<i class='icons btn-icon'>&#xe139;</i>":""}${pName(i)}
+		cn += `<div class="pname lstIname" role="button" tabindex="0" onkeydown="gdPress(event)" onclick="setPreset(${i})">${gdPresetSwatch(i)}${i==lastinfo.leds.bootps?"<i class='icons btn-icon'>&#xe410;</i>":""}${isPlaylist(i)?"<i class='icons btn-icon'>&#xe139;</i>":""}${pName(i)}
 	<i class="icons edit-icon flr" id="p${i}nedit" onclick="tglSegn(${i+100})">&#xe2c6;</i></div>
-	<i class="icons e-icon flr" id="sege${i+100}" onclick="expand(${i+100})">&#xe395;</i>
+	<i class="icons e-icon flr" role="button" tabindex="0" onkeydown="gdPress(event)" aria-label="Edit ${pName(i)}" id="sege${i+100}" onclick="expand(${i+100})">&#xe395;</i>
 	<div class="presin lstIcontent" id="seg${i+100}"></div>
 </div>`;
 		pNum++;
@@ -673,6 +623,8 @@ function parseInfo(i) {
 	lastinfo = i;
 	var name = i.name;
 	gId('namelabel').textContent = name;
+	gId('controller').setAttribute('aria-label',name + ', choose controller');
+	gId('leds').textContent = i.leds.count + (i.leds.count===1?' LED':' LEDs');
 	if (name === "Dinnerbone") d.documentElement.style.transform = "rotate(180deg)"; // Minecraft easter egg
 	if (i.live) name = "(Live) " + name;
 	if (loc)    name = "(L) " + name;
@@ -1316,7 +1268,7 @@ function updatePA()
 
 function updateUI()
 {
-	gId('buttonPower').className = (isOn) ? 'active':'';
+	gId('buttonPower').setAttribute('aria-pressed',isOn);
 	gId('buttonNl').className = (nlA) ? 'active':'';
 	gId('buttonSync').className = (syncSend) ? 'active':'';
 
@@ -1341,17 +1293,18 @@ function updateUI()
 	var ccfg = cfg.comp.colors;
 	gId('wwrap').style.display   = (hasWhite) ? "block":"none";               // white channel
 	gId('wbal').style.display    = (hasCCT) ? "block":"none";                 // white balance
-	gId('hexw').style.display    = (ccfg.hex) ? "block":"none";               // HEX input
-	gId('picker').style.display  = (hasRGB && ccfg.picker) ? "block":"none";  // color picker wheel
-	gId('hwrap').style.display   = (hasRGB && !ccfg.picker) ? "block":"none"; // hue slider
-	gId('swrap').style.display   = (hasRGB && !ccfg.picker) ? "block":"none"; // saturation slider
-	gId('vwrap').style.display   = (hasRGB) ? "block":"none";                 // brightness (value) slider
+	gId('hexw').hidden = !hasRGB;
+	gId('picker').style.display = hasRGB ? 'block':'none';
+	gId('channels').hidden = !hasRGB;
+	Array.from(gId('channels').children).forEach((b,i)=>b.setAttribute('aria-pressed', i===Number(ccfg.rgb)));
+	gId('hwrap').style.display = gId('swrap').style.display = hasRGB && !ccfg.rgb ? 'block':'none';
+
+	gId('vwrap').style.display   = hasRGB && !ccfg.rgb ? 'block':'none';        // brightness (value) slider
 	gId('kwrap').style.display   = (hasRGB && !hasCCT) ? "block":"none";      // Kelvin slider
 	gId('rgbwrap').style.display = (hasRGB && ccfg.rgb) ? "block":"none";     // RGB sliders
-	gId('qcs-w').style.display   = (hasRGB && ccfg.quick) ? "block":"none";   // quick selection
-	//gId('csl').style.display     = (hasRGB || hasWhite) ? "block":"none";     // color selectors (hide for On/Off bus)
-	//gId('palw').style.display    = (hasRGB) ? "inline-block":"none";          // palettes are shown/hidden in setEffectParameters()
-
+	gId('qcs-w').hidden = !(hasRGB && ccfg.quick);
+	gId('tune').hidden = !(hasRGB || hasWhite || hasCCT);
+	gId('wheelCard').hidden = !(hasRGB || hasWhite);
 	updatePA();
 	updatePSliders();
 }
@@ -1421,6 +1374,7 @@ function updateSelectedFx()
 
 		// Display selected effect name on button in simplified UI
 		let selectedNameOnlyAscii = selectedName.replace(/[^\x00-\x7F]/g, "");
+		gId('fxName').textContent = gsFx(selectedFx);
 		if (!simplifiedUI) gdRender();
 		if (simplifiedUI) {
 			gId("fxbtn").innerText = "Effect: " + selectedNameOnlyAscii;
@@ -1525,7 +1479,7 @@ function readState(s,command=false)
 	for (let seg of (s.seg||[])) {
 		let w  = (seg.stop - seg.start);
 		let h  = seg.stopY ? (seg.stopY - seg.startY) : 1;
-		let lc = seg.lc;
+		let lc = seg.lc ?? lastinfo.leds.seglc?.[seg.id] ?? lastinfo.leds.lc;
 		if (w*h > segLmax) segLmax = w*h;
 		if (seg.sel) {
 			if (isEmpty(i) || (i.id == s.mainseg && !i.sel)) i = seg; // get first selected segment (and replace mainseg if it is not selected)
@@ -1541,18 +1495,20 @@ function readState(s,command=false)
 		return true;
 	} else if (i.id == s.mainseg) {
 		// fallback if no segments are selected but we have mainseg
-		hasRGB   |= !!(i.lc & 0x01);
-		hasWhite |= !!(i.lc & 0x02);
-		hasCCT   |= !!(i.lc & 0x04);
+		hasRGB   |= !!((i.lc ?? lastinfo.leds.lc) & 0x01);
+		hasWhite |= !!((i.lc ?? lastinfo.leds.lc) & 0x02);
+		hasCCT   |= !!((i.lc ?? lastinfo.leds.lc) & 0x04);
 		has2D    |= (i.stop - i.start) > 1 && (i.stopY ? (i.stopY - i.startY) : 1) > 1;
 	}
 
+	const targets = s.seg.filter(seg=>seg.sel);
+	gId('segName').textContent = targets.length>1 ? targets.length+' selected' : i.n || 'Segment '+i.id;
 	var cd = gId('csl').querySelectorAll("button");
 	for (let e = cd.length-1; e >= 0; e--) {
 		cd[e].dataset.r = i.col[e][0];
 		cd[e].dataset.g = i.col[e][1];
 		cd[e].dataset.b = i.col[e][2];
-		if (hasWhite || (!hasRGB && !hasWhite)) { cd[e].dataset.w = i.col[e][3]; }
+		cd[e].dataset.w = hasWhite || !hasRGB ? i.col[e][3] || 0 : 0;
 		setCSL(cd[e]);
 	}
 	selectSlot(csel);
@@ -1678,7 +1634,8 @@ function setEffectParameters(idx)
 			// restore overwritten default tooltips
 			if (i<2 && slOnOff[i]==="!") text = i==0 ? "Effect speed" : "Effect intensity";
 			slider.setAttribute("title", text);
-            slider.parentElement.dataset.label=text;
+			slider.querySelector('input').setAttribute('aria-label',text);
+			slider.parentElement.dataset.label=text;
 			slider.parentElement.classList.remove('hide');
 		} else
 			slider.parentElement.classList.add('hide');
@@ -1697,47 +1654,27 @@ function setEffectParameters(idx)
 		});
 	} else gId('fxopt').classList.add('fade');
 
-	// set the bottom position of selected effect (sticky) as the top of sliders div
-	// set html color items on/off
-	var cslLabel = '';
-	var sep = '';
+	// Name only the color slots defined by the active effect.
 	var cslCnt = 0, oCsel = csel;
 	d.querySelectorAll("#csl button").forEach((e,i)=>{
 		var btn = gId("csl" + i);
-		// if no controlDefined or coOnOff has a value
-		// AI: GlowDeck names each color slot in words under its swatch
-		if (coOnOff.length>i && coOnOff[i] != "") {
-			btn.classList.remove('hide');
-			btn.dataset.hide = 0;
-			btn.dataset.name = coOnOff[i] != "!" ? coOnOff[i] : ["Main","Background","Accent"][i];
-			btn.innerHTML = "";
-			if (!cslCnt || oCsel==i) selectSlot(i); // select 1st displayed slot or old one
+		const used = !controlDefined || !!coOnOff[i];
+		btn.classList.toggle('hide', !used);
+		btn.dataset.hide = used ? 0 : 1;
+		btn.dataset.name = coOnOff[i] && !/^[!123]$/.test(coOnOff[i]) ? coOnOff[i] : ['Main','Background','Accent'][i];
+		btn.textContent = '';
+		btn.title = btn.dataset.name + ' color';
+		if (used) {
+			if (!cslCnt || oCsel===i) selectSlot(i);
 			cslCnt++;
-		} else if (!controlDefined) { // if no controls then all buttons should be shown for color 1..3
-			btn.classList.remove('hide');
-			btn.dataset.hide = 0;
-			btn.dataset.name = `Color ${i+1}`;
-			btn.innerHTML = "";
-			if (!cslCnt || oCsel==i) selectSlot(i); // select 1st displayed slot or old one
-			cslCnt++;
-		} else {
-			btn.classList.add('hide');
-			btn.dataset.hide = 1;
-			btn.innerHTML = `${i+1}`; // name hidden buttons 1..3 for * palettes
-			delete btn.dataset.name;
 		}
-		btn.title = btn.dataset.name ? `${btn.dataset.name} color` : "Select slot";
 		btn.setAttribute('aria-label', btn.title);
 	});
-	gId("cslLabel").innerHTML = cslLabel;
-	if (cslLabel!=="") gId("cslLabel").classList.remove("hide");
-	else               gId("cslLabel").classList.add("hide");
 
 	// set palette on/off
 	var palw = gId("palw"); // wrapper
 	var pall = gId("pall");	// label
-	var icon = '<i class="icons sel-icon" onclick="tglHex()">&#xe2b3;</i> ';
-	var text = 'Color palette';
+	var text = 'Palette';
 	// if not controlDefined or palette has a value
 	if (hasRGB && ((!controlDefined) || (paOnOff.length>0 && paOnOff[0]!="" && isNaN(paOnOff[0])))) {
 		palw.style.display = "inline-block";
@@ -1757,7 +1694,8 @@ function setEffectParameters(idx)
 			palw.lastElementChild.close();
 		}
 	}
-	pall.innerHTML = icon + text;
+	pall.textContent = text;
+	gId('paletteRow').hidden = palw.style.display==='none';
 	// not all color selectors shown, hide palettes created from color selectors
 	// NOTE: this will disallow user to select "* Color ..." palettes which may be undesirable in some cases or for some users
 	//for (let e of (gId('pallist').querySelectorAll('.lstI')||[])) {
@@ -2546,7 +2484,7 @@ function setPreset(i)
 		delete obj.n;  // no need for name
 	}
 	if (isPlaylist(i)) obj.on = true; // force on
-	showToast("Loading preset " + pName(i) +" (" + i + ")");
+	showToast("Loading " + pName(i));
 	requestJson(obj);
 }
 
@@ -2654,8 +2592,7 @@ function selectSlot(b)
 {
 	csel = b;
 	var cd = gId('csl').children;
-	for (let i of cd) i.classList.remove('sl');
-	cd[b].classList.add('sl');
+	for (let i of cd) i.setAttribute('aria-pressed',i===cd[b]);
 	setPicker(rgbStr(cd[b].dataset));
 	// force slider update on initial load (picker "color:change" not fired if black)
 	if (cpick.color.value == 0) updatePSliders();
@@ -2689,10 +2626,11 @@ function updatePSliders() {
 
 	// update hex field
 	var str = cpick.color.hexString.substring(1);
-	var w = parseInt(gId("csl").children[csel].dataset.w);
-	if (w > 0) str += w.toString(16);
-	gId('hexc').value = str;
-	gId('hexcnf').style.backgroundColor = "var(--c-3)";
+	var w = hasWhite ? parseInt(gId("csl").children[csel].dataset.w) : 0;
+	if (w > 0) str += w.toString(16).padStart(2,'0');
+	if(d.activeElement!==gId('hexc')) gId('hexc').value = str.toUpperCase();
+	gId('hexc').size = str.length;
+	gId('hexw').style.setProperty('--swatch', cpick.color.hexString);
 
 	// update HSV sliders
 	var c;
@@ -2712,11 +2650,14 @@ function updatePSliders() {
 
 	// update Kelvin slider
 	gId('sliderK').value = cpick.color.kelvin;
+	gdReadouts();
 }
 
-function hexEnter()
-{
-	if(event.keyCode == 13) fromHex();
+function gdReadouts() {
+	const units = {sliderH:'°',sliderS:'%',sliderV:'%',sliderK:' K'};
+	for (const range of gId('tune').querySelectorAll('input')) {
+		range.parentElement.parentElement.dataset.value = Math.round(range.value)+(units[range.id]||'');
+	}
 }
 
 function segEnter(s) {
@@ -2725,14 +2666,22 @@ function segEnter(s) {
 
 function fromHex()
 {
-	var str = gId('hexc').value;
-	let w = parseInt(str.substring(6), 16);
-	try {
-		setPicker("#" + str.substring(0,6));
-	} catch (e) {
-		setPicker("#ffaa00");
+	const input = gId('hexc');
+	let str = input.value.trim().replace(/^#/,'');
+	if(!/^(?:[a-f0-9]{3}|[a-f0-9]{6}|[a-f0-9]{8})$/i.test(str)) {
+		showToast('Enter a hex color like FF8800');
+		input.select();
+		return;
 	}
-	gId("csl").children[csel].dataset.w = isNaN(w) ? 0 : w;
+	if(str.length===3)str = str.replace(/./g,'$&$&');
+	gId('hexw').classList.remove('editing');
+	input.blur();
+	let w = hasWhite ? parseInt(str.slice(6),16)||0 : 0;
+	gId('csl').children[csel].dataset.w = w;
+	gId('sliderW').value = w;
+	updateTrail(gId('sliderW'));
+	setPicker('#'+str.slice(0,6));
+	updatePSliders();
 	setColor(2);
 }
 
@@ -3132,80 +3081,47 @@ let iSlide = 0, x0 = null, scrollS = 0, locked = false;
 
 function unify(e) {	return e.changedTouches ? e.changedTouches[0] : e; }
 
-function hasIroClass(classList)
-{
-	let found = false;
-	classList.forEach((e)=>{ if (e.startsWith('Iro')) found = true; });
-	return found;
-}
-//required by rangetouch.js
-function lock(e)
-{
-	if (pcMode || simplifiedUI) return;
-	var l = e.target.classList;
-	var pl = e.target.parentElement.classList;
 
-	if (l.contains('noslide') || hasIroClass(l) || hasIroClass(pl)) return;
-
+function lock(e) {
+	locked = false;
+	if(pcMode || simplifiedUI || e.target.closest('.noslide, input, button, select, #gsView, #gsCards')) return;
 	x0 = unify(e).clientX;
-	scrollS = gEBCN("tabcontent")[iSlide].scrollTop;
-
-	_C.classList.toggle('smooth', !(locked = true));
-}
-//required by rangetouch.js
-function move(e)
-{
-	if(!locked || pcMode || simplifiedUI) return;
-	var clientX = unify(e).clientX;
-	var dx = clientX - x0;
-	var s = Math.sign(dx);
-	var f = +(s*dx/wW).toFixed(2);
-
-	if((clientX != 0) &&
-		(iSlide > 0 || s < 0) && (iSlide < N - 1 || s > 0) &&
-		f > 0.12 &&
-		gEBCN("tabcontent")[iSlide].scrollTop == scrollS)
-	{
-		_C.style.setProperty('--i', iSlide -= s);
-		f = 1 - f;
-		updateTablinks(iSlide);
-	}
-	_C.style.setProperty('--f', f);
-	_C.classList.toggle('smooth', !(locked = false));
-	x0 = null;
+	scrollS = gEBCN('tabcontent')[iSlide].scrollTop;
+	locked = true;
 }
 
-function size()
-{
+function move(e) {
+	if(!locked) return;
+	locked = false;
+	const delta = x0 - unify(e).clientX;
+	const to = iSlide + Math.sign(delta);
+	if(to>=0 && to<=N && Math.abs(delta)>wW*.15 && gEBCN('tabcontent')[iSlide].scrollTop===scrollS)
+		openTab(to);
+}
+
+function size() {
 	wW = window.innerWidth;
-	var h = gId('top').clientHeight + gId('devBanner').clientHeight;
-	sCol('--th', h + "px");
-	sCol('--bh', gId('bot').clientHeight + "px");
-	if (isLv) h -= 4;
-	sCol('--tp', h + "px");
-	togglePcMode();
-	gdJumpSync();
-	lastw = wW;
+	pcMode = wW>=1200 && pcModeA && !simplifiedUI;
+	d.body.classList.toggle('gdWide',pcMode);
+	d.body.classList.toggle('simple',simplifiedUI);
+	_C.style.setProperty('--n',pcMode || simplifiedUI ? 1 : N);
+	_C.style.setProperty('--i',pcMode || simplifiedUI ? 0 : iSlide);
+	const h = gId('top').offsetHeight + gId('devBanner').offsetHeight;
+	sCol('--th',h+'px');
+	sCol('--bh',wW>=900 || simplifiedUI ? '0px':gId('bot').offsetHeight+'px');
+	if(cpick) {
+		const width = gId('wheelCard').clientWidth;
+		const wheel = Math.min(width-(pcMode || wW<800 ? 42 : 68), wW<800 ? 274 : 320, Math.max(215,window.innerHeight*.355));
+		if(wheel>0 && Math.round(wheel)!==lastw) cpick.resize(lastw=Math.round(wheel));
+	}
+	updateTablinks(gId('gdPanel').firstChild?4:iSlide);
 }
 
-function togglePcMode(fromB = false)
-{
-	let ap = (fromB && !lastinfo) || (lastinfo && lastinfo.wifi && lastinfo.wifi.ap);
-	if (fromB) {
-		pcModeA = !pcModeA;
-		localStorage.setItem('pcm', pcModeA);
-	}
-	pcMode = (wW >= 1024) && pcModeA;
-	if (cpick) cpick.resize(pcMode && wW>1023 && wW<1250 ? 230 : 260); // for tablet in landscape
-	if (!fromB && ((wW < 1024 && lastw < 1024) || (wW >= 1024 && lastw >= 1024))) return; // no change in size and called from size()
-	if (pcMode) openTab(0, true);
-	gId('buttonPcm').className = (pcMode) ? "active":"";
-	gId('bot').style.height = (pcMode && !cfg.comp.pcmbot) ? "0":"auto";
-	sCol('--bh', gId('bot').clientHeight + "px");
-	_C.style.width = (pcMode || simplifiedUI)?'100%':'400%';
-	d.body.classList.toggle('gdWide',pcMode);
+function togglePcMode() {
+	pcModeA = !pcModeA;
+	localStorage.setItem('gdWide',pcModeA);
+	size();
 	gdThemeRow();
-	gdJumpSync();
 }
 
 function mergeDeep(target, ...sources)
@@ -3378,18 +3294,14 @@ function simplifyUI() {
 	dropPickers(); // the simple UI builds its own dialogs from the same lists
 
 	// Disable PC Mode as it does not exist in simple UI
-	if (pcMode) togglePcMode(true);
+	if (pcMode) size();
 	_C.style.width = '100%'
 	_C.style.setProperty('--n', 1);
 
 	gId("Colors").classList.add("simplified");
-	// Put effects below palett list
-	gId("Colors").append(gId("fx"));
-	gId("Colors").append(gId("sliders"));
-	// Put segments before palette list
-	gId("Colors").insertBefore(gId("segcont"), gId("pall"));
-	// Put preset quick load before palette list and segemts
-	gId("Colors").insertBefore(gId("pql"), gId("pall"));
+	// Keep the device's compact selectors below the color card.
+	gId("Colors").append(gId("segcont"));
+	gId("Colors").append(gId("pql"));
 
 	// Create dropdown for palette list
 	createDropdown("palw", "Change palette");
@@ -3397,7 +3309,7 @@ function simplifyUI() {
 
 	// Hide palette label
 	gId("pall").style.display = "none";
-	gId("Colors").insertBefore(d.createElement("br"), gId("pall"));
+	gId("Colors").append(gId("palw"),gId("fx"),gId("sliders"));
 	// Hide effect label
 	gId("modeLabel").style.display = "none";
 
@@ -3405,9 +3317,9 @@ function simplifyUI() {
 	gId("buttonNl").style.display = "none";
 	gId("buttonSync").style.display = "none";
 	gId("buttonSr").style.display = "none";
-	gId("buttonPcm").style.display = "none";
 
-	// Hide bottom bar 
+
+	// Hide bottom bar
 	gId("bot").style.display = "none";
     gId("gdJump").style.display = "block";
 	d.documentElement.style.setProperty('--bh', '0px');
@@ -3422,7 +3334,7 @@ function simplifyUI() {
 
 	// Hide buttons for pixel art and custom palettes (add / delete)
 	gId("btns").style.display = "none";
-	gdNavPlace(); // simplified mode keeps the classic top bar
+	size();
 }
 
 // Version reporting feature
@@ -3703,16 +3615,14 @@ function updateVersionInfo(version, neverAsk, alwaysReport) {
 }
 
 size();
-_C.style.setProperty('--n', N);
 
 window.addEventListener('resize', size, true);
 window.addEventListener('hashchange', handleLocationHash);
 
-_C.addEventListener('mousedown', lock, false);
+
 _C.addEventListener('touchstart', lock, false);
 
-_C.addEventListener('mouseout', move, false);
-_C.addEventListener('mouseup', move, false);
+
 _C.addEventListener('touchend', move, false);
 
 // AI: GlowDeck library. Previews are illustrative and never send device commands.
@@ -3736,7 +3646,7 @@ function gdInit(){
 // AI: quick preset row under brightness (quick-load presets, otherwise the first 12)
 function gdQP(ids){
  let r=gId('gdQP');ids=ids.slice(0,12);
- r.innerHTML=ids.map(i=>`<button data-p="${i}" onclick="setPreset(${i})">${pName(i)}</button>`).join('');
+ r.innerHTML=ids.map(i=>`<button data-p="${i}" onclick="setPreset(${i})">${gdPresetSwatch(i)}${pName(i)}</button>`).join('');
  r.hidden=!ids.length;updatePA();size();
 }
 function gdDock(){
@@ -3950,7 +3860,7 @@ const gdObserver=new IntersectionObserver(entries=>{
  }
 });
 setInterval(()=>{
- if(d.hidden)return;
+ if(d.hidden || gId('gdPanel').firstChild || (!pcMode && iSlide!==1))return;
  let still=gdMotion.matches;
  for(let el of gdVisible){el.look=gdLook(el.fx);if(!still||gdPainted!==gdLookKey)gdPaint(el,still?.35:performance.now()/1600)}
  gdPainted=gdLookKey;
@@ -4744,21 +4654,30 @@ function gsInit(){
 }
 // AI: end
 
-// AI: GlowDeck mobile menu. On phones the top-row buttons and the Colors tools move into a
-// slide-in drawer and Power moves into the header. The original elements are moved, not copied,
-// so their IDs, handlers and active states keep working. Wider screens keep the classic layout.
-const gdNavMq=matchMedia('(max-width:1023px)');
-let gdNav=null;
+// Reuse WLED's original handlers and state in a single control sheet.
 function gdNavInit(){
-	if(gdNav)return;
-	let wrap=d.querySelector('#top .btnwrap'),menu=d.createElement('button'),dlg=d.createElement('dialog');
-	gdNav={wrap,btns:[...wrap.children],tools:[...gId('btns').children],menu,dlg,on:false};
-	menu.id='gdMenu';menu.type='button';menu.setAttribute('aria-label','Menu');menu.setAttribute('aria-haspopup','dialog');
-	menu.innerHTML='<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>';
-	gId('devBanner').prepend(menu);
+	const menu=gId('gdMenu'), dlg=d.createElement('dialog');
+
 	dlg.id='gdNav';dlg.setAttribute('aria-label','Menu');
 	dlg.innerHTML='<div class="gdNavH"><b>GLOW<span>DECK</span></b><button type="button" class="gdNavX" aria-label="Close menu">✕</button></div><div id="gdNavList"></div><p class="gdNavL">Tools</p><div id="gdNavTools"></div><p class="gdNavL">Display</p><div id="gdNavPrefs"><button type="button" id="gdTheme" role="switch" aria-checked="false" onclick="gdTheme()"><i class="icons">&#xe2a6;</i><span class="tab-label">Light theme</span></button><button type="button" id="gdWideSw" role="switch" aria-checked="false" onclick="togglePcMode(true)"><i class="icons">&#xe23d;</i><span class="tab-label">Wide layout</span></button></div>';
 	d.body.append(dlg);
+	gId('gdNavList').append(...gId('top').querySelector('.btnwrap').children);
+	gId('gdNavTools').append(...gId('btns').children);
+	gId('buttonSr').querySelector('p').textContent='Live preview';
+	gId('tune').addEventListener('input',gdReadouts);
+	// Safari blurs a text input before delivering a tap on the submit button.
+	const hex = gId('hexw');
+	gId('hexc').onfocus = e=>{hex.classList.add('editing');e.target.select()};
+	d.addEventListener('pointerdown', e=>{
+		if(!hex.contains(e.target) && hex.classList.contains('editing')) {
+			hex.classList.remove('editing');
+			gId('hexc').blur();
+			updatePSliders();
+		}
+	});
+	for(const range of gId('tune').querySelectorAll('input')) range.setAttribute('aria-label',range.parentNode.title);
+	gId('installApp').hidden = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
+	gId('installApp').onclick=gdInstall;
 	menu.onclick=()=>{gdThemeRow();dlg.showModal()};
 	// a tap anywhere on a tool row, including its label, opens that tool
 	gId('gdNavTools').addEventListener('click',e=>{let r=e.target.closest('#gdNavTools>div');if(r&&!e.target.closest('button'))r.querySelector('button').click()});
@@ -4768,56 +4687,22 @@ function gdNavInit(){
 		// toggles stay open so the new state is visible
 		if(b&&!['buttonNl','buttonSync','buttonSr','gdTheme','gdWideSw'].includes(b.id))dlg.close();
 	});
-	gdNavMq.addEventListener('change',gdNavPlace);
-	gdNavPlace();
-}
-function gdNavPlace(){
- gId('top').inert=!!gId('gdPanel').firstChild&&gdNavMq.matches;
-	if(!gdNav)return;
-	// one menu at every size: Power in the header, other controls and tools in the menu
-	let n=gdNav,on=!simplifiedUI,mode=on?(gdNavMq.matches?'m':'w'):'';
-	if(mode===n.on)return;
-	n.on=mode;
-	d.body.classList.toggle('gdNavOn',on);
-	d.body.classList.toggle('gdMenuOn',on);
-	if(!on&&n.dlg.open)n.dlg.close();
-	if(on){
-		gId('devBanner').append(gId('buttonPower'));
-		gId('gdNavList').append(...n.btns.filter(b=>b.id!=='buttonPower'&&b.id!=='buttonPcm'));
-		gId('gdNavTools').append(...n.tools);
-	}else{
-		n.wrap.append(...n.btns);
-		gId('btns').append(...n.tools);
-	}
-	// wide screens: brightness moves into the header and the top bar empties
-	let bw=gId('briwrap');
-	if(mode==='w')gId('namelabel').before(bw);
-	else gId('gdQP').before(bw);
-	gdNavLabels(on);
 	size();
 }
-// Menu rows use fuller names than the compact top bar
-function gdNavLabels(menu){
-	let set=(id,t)=>{let l=gId(id)&&gId(id).querySelector('.tab-label');if(l)l.textContent=t};
-	set('buttonSr',menu?'Live preview':'Preview');
-}
-// Header connection dot, with words for people and screen readers
+
+// Keep the status label steady while a normal update is in flight.
 function gdConn(c){
-	let e=gId('connind');if(!e)return;
-	let t={g:'Connected',l:'Connected',y:'Updating',r:'Reconnecting…'}[c]||'';
-	e.style.backgroundColor=`var(--c-${c})`;
-	e.dataset.s=c;e.title=t;e.setAttribute('aria-label','Connection: '+t);
+	const e=gId('connind');
+	if(c==='y' && e.dataset.s) return;
+	e.dataset.s=c;
+	e.textContent = c==='r' ? 'Reconnecting…' : c==='y' ? 'Connecting…' : 'Connected';
 }
-// Brightness as a percentage next to the slider
+
 function gdBriPct(v){
-	let e=gId('gdBriPct');if(e)e.textContent=Math.round(v/2.55)+'%';
+	gId('gdBriPct').textContent=Math.round(v/2.55)+'%';
+	gId('sliderBri').setAttribute('aria-valuetext',gId('gdBriPct').textContent);
 }
-// The header Sports link is only needed when the bottom tab bar is hidden
-function gdJumpSync(){
-	let v=gId('gdView'),b=gId('bot');if(!v||!b)return;
-	v.style.display=b.clientHeight?'none':'flex';
-	gId('gdLights').hidden=simplifiedUI;
-}
+
 function gdTheme(){
 	tglTheme();gdThemeRow();
 }
@@ -4825,3 +4710,89 @@ function gdThemeRow(){
 	let r=gId('gdTheme'),w=gId('gdWideSw');if(r)r.setAttribute('aria-checked',cfg.theme.base==='light');if(w)w.setAttribute('aria-checked',pcModeA);
 }
 // AI: end
+
+// A single, resolution-independent light texture. The controller only sends
+// these drawing instructions, and the canvas only redraws when resized.
+function gdRibbons() {
+	const el = gId('ribbons'), ctx = el.getContext('2d');
+	const mobile = window.innerWidth<800;
+	const w=el.width=mobile?1000:2200, h=el.height=mobile?340:300;
+	const ink=ctx.createLinearGradient(mobile ? 160 : 300,0,mobile ? 1000 : 675,0);
+	['#bfff52','#5cf698','#00dafa','#3577ff','#9144ff','#e139fc','#ff4e8b'].forEach((color,i)=>ink.addColorStop(i/6,color));
+	ctx.strokeStyle=ink;
+	ctx.globalCompositeOperation='lighter';
+	ctx.scale(w/1000,h/300);
+	// Older versions of Safari lack canvas filters. Keep only the fine lines there.
+	const first = 'filter' in ctx ? -3 : 0;
+	if(!first) el.style.filter='drop-shadow(0 0 5px #728cff)';
+	for(let band=0; band<3; band++) {
+		for(let i=first;i<68;i++) {
+			const t=i<0 ? .5 : i/67;
+			ctx.beginPath();
+			ctx.moveTo(0,200);
+			if(band===0) {
+				ctx.bezierCurveTo(300,330+t*160,310,-120+t*250,490,126+t*20);
+				ctx.bezierCurveTo(650,344-t*110,680,5-280*t,1000,140);
+			} else if(band===1) {
+				ctx.bezierCurveTo(330,40-t*220,375,398-210*t,505,202-54*t);
+				ctx.bezierCurveTo(633,9+50*t,682,-104+t*180,1000,242);
+			} else {
+				ctx.bezierCurveTo(220,420,400,100+t*240,520,46+t*140);
+				ctx.bezierCurveTo(647,-12+t*90,735,440-300*t,1000,80);
+			}
+			if(i<0) {
+				ctx.globalAlpha=.24;
+				ctx.lineWidth=[80,22,7][i+3];
+				ctx.filter='blur('+[50,20,6][i+3]+'px)';
+			} else {
+				ctx.filter='none';
+				ctx.globalAlpha=.045+.22*Math.pow(t,6)+(i%11===0 ? .16 : 0);
+				ctx.lineWidth=.35+(.5+.5*Math.cos(i*.3));
+			}
+			ctx.stroke();
+		}
+	}
+	ctx.globalCompositeOperation='destination-in';
+	ctx.globalAlpha=1;
+	const mask=ctx.createLinearGradient(0,0,1000,0);
+	(mobile ? [[0,0],[.32,.04],[.64,.84],[1,.5]] : [[.13,0],[.29,.3],[.41,1],[.56,1],[.72,.1],[.96,0]])
+		.forEach(([at,a])=>mask.addColorStop(at,'rgba(0,0,0,'+a+')'));
+	ctx.fillStyle=mask;
+	ctx.fillRect(0,0,1000,300);
+}
+gdRibbons();
+matchMedia('(max-width:799px)').addEventListener('change',gdRibbons);
+
+// The ESP32 serves HTTP. Only a secure origin can provide the worker.
+let installPrompt;
+window.addEventListener('beforeinstallprompt',event=>{
+	event.preventDefault();
+	installPrompt=event;
+});
+window.addEventListener('appinstalled',()=>gId('installApp').hidden=true);
+function gdInstall(){
+	if(installPrompt) {
+		installPrompt.prompt();
+		installPrompt=null;
+	} else {
+		gId('installTips').showModal();
+	}
+}
+
+if(location.protocol.startsWith('http')) {
+	const link=d.createElement('link');
+	link.rel='manifest';
+	if(window.isSecureContext) {
+		d.querySelector('link[rel=apple-touch-icon]').href='/icon-192.png';
+		link.href='/glowdeck.webmanifest';
+		if('serviceWorker' in navigator)
+			navigator.serviceWorker.register('/gd-sw.js').catch(e=>console.warn('GlowDeck offline page unavailable',e));
+	} else {
+		link.href='data:application/manifest+json,'+encodeURIComponent(JSON.stringify({
+			name:'GlowDeck',short_name:'GlowDeck',display:'standalone',start_url:location.origin+'/',
+			theme_color:'#0c0d10',background_color:'#0c0d10',
+			icons:[{src:d.querySelector('link[rel="apple-touch-icon"]').href,type:'image/png',sizes:'180x180'}]
+		}));
+	}
+	d.head.append(link);
+}

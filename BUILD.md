@@ -1,4 +1,4 @@
-# Building and testing GlowDeck 2.9.1 preview
+# Building and testing GlowDeck 2.10.0 preview
 
 ## Standalone source
 
@@ -36,6 +36,21 @@ python3 tools/check.py .build/WLED
 ```
 
 This generates all eight board-specific packages under `dist/ui/` using Git, Python, Node and npm. PlatformIO is unnecessary. The helper compresses Sports once and builds two main pages because the C3 omits the upgrade survey. Each board still gets its own header and digest. This option does not publish a release or update firmware images. Use a full build for changes to shared `common.js`, `style.css`, recovery, firmware, or the UI contract. The manual workflow runs the common host tests. Only a full build checks the matching firmware and storage harness.
+
+### Browser checks
+
+With Playwright and Chromium available, use these checks after the UI build. Set `CHROMIUM` to the installed browser path if needed.
+
+```sh
+node tests/gdu.cjs dist/ui/gd_esp32_4m.gdu
+node tests/gdu.cjs dist/ui/gd_c3_4m.gdu
+node tests/segments.cjs
+node tests/dashboard.cjs
+node tests/recovery.cjs dist/ui/gd_c3_4m.gdu
+node --test pwa/test.cjs
+```
+
+The package tests exercise both compressed pages using simulated controller responses. Set `WEBKIT=1` for `tests/gdu.cjs` to run the touch checks in Playwright WebKit. The [HTTPS companion](pwa/README.md) runs separately from the firmware. Its test uses OpenSSL to create a temporary certificate.
 
 ## Automatic release builds
 

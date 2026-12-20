@@ -4,7 +4,7 @@ const {chromium}=require('playwright');
 const assert=require('node:assert/strict');
 const fs=require('fs'),path=require('path');
 const ROOT=path.join(__dirname,'../web/glowdeck');
-const LIB=path.join(process.argv[2]||path.join(__dirname,'../.build/WLED'),'wled00/data');
+const LIB=path.join((require.main===module&&process.argv[2])||path.join(__dirname,'../.build/WLED'),'wled00/data');
 function makeDevice(count=45,maxseg=32){
   const fx=['Solid','Blink','Breathe','Wipe','Wipe Random','Random Colors','Sweep','Dynamic','Colorloop','Rainbow','Scan','Scan Dual','Fade','Theater','Theater Rainbow','Running','Saw','Twinkle','Dissolve','Dissolve Rnd','Sparkle','Sparkle Dark','Sparkle+','Strobe','Strobe Rainbow','Strobe Mega','Blink Rainbow','Android','Chase','Chase Random','Chase Rainbow','Chase Flash','Chase Flash Rnd','Rainbow Runner','Colorful','Traffic Light','Sweep Random','Chase 2','Aurora','Stream','Scanner','Lighthouse','Fireworks','Rain','Tetrix','Fire Flicker','Gradient','Loading','Rolling Balls','Fairy','Two Dots','Fairytwinkle','Running Dual','RSVD','Chase 3','Tri Wipe','Tri Fade','Lightning','ICU','Multi Comet','Scanner Dual','Stream 2','Oscillate','Pride 2015','Juggle','Palette','Fire 2012','Colorwaves','Bpm','Fill Noise','Noise 1','Noise 2','Noise 3','Noise 4','Colortwinkles','Lake','Meteor','Meteor Smooth','Railway','Ripple','Twinklefox','Twinklecat','Halloween Eyes','Solid Pattern','Solid Pattern Tri','Spots','Spots Fade','Glitter','Candle','Fireworks Starburst','Fireworks 1D','Bouncing Balls','Sinelon','Sinelon Dual','Sinelon Rainbow','Popcorn'];
   const seg=(id,start,stop,n,fxi)=>({id,start,stop,len:stop-start,grp:1,spc:0,of:0,on:true,frz:false,bri:255,cct:127,set:0,n,col:[[255,160,0],[0,0,0],[0,0,0]],fx:fxi,sx:128,ix:128,pal:0,c1:128,c2:128,c3:16,sel:id==0,rev:id==1,mi:false,o1:false,o2:false,o3:false,si:0,m12:0,bm:0});
@@ -28,7 +28,9 @@ function applySeg(dev,elem,it){
     st.seg.push(seg);st.seg.sort((a,b)=>a.id-b.id);
   }
   if('stop' in elem && elem.stop===0){st.seg=st.seg.filter(s=>s!==seg);if(st.mainseg===seg.id)st.mainseg=st.seg[0]?.id??0;return}
-  for(const k of Object.keys(elem)){if(k==='id'||k==='i'||k==='len')continue;seg[k]=elem[k]}
+  for(const k of Object.keys(elem)){if(k==='id'||k==='i'||k==='len')continue;
+    if(k==='col')elem.col.forEach((color,index)=>{if(color.length)seg.col[index]=color});
+    else seg[k]=elem[k]}
   if(elem.len&&!('stop' in elem))seg.stop=seg.start+elem.len;
   if('bri' in elem)seg.on=elem.bri>0;
   if(elem.i){seg.frz=true;seg.lastI=elem.i}
@@ -75,8 +77,9 @@ async function attach(page,dev){
   });
 }
 
+module.exports={makeDevice,attach};
 const overlays=dev=>dev.state.seg.filter(s=>String(s.n).startsWith('~gd'));
-(async()=>{
+if(require.main===module)(async()=>{
 const browser=await chromium.launch({executablePath:process.env.CHROMIUM||undefined,headless:true});
 try{
 const p=await browser.newPage({viewport:{width:390,height:844}});

@@ -1,13 +1,13 @@
-# GlowDeck Sports 2.9.1 for WLED
+# GlowDeck Sports 2.10.0 for WLED
 
-The ESP32 follows one team in the NHL, NBA, MLB, NFL, college football (FBS) or men's college basketball (Division I), shows both clubs' colors on the primary strip and can trigger native effects on up to four other WLED controllers. Open **/sports** on the primary to set up the lights. Once **Monitoring** appears, you can close the browser or lock your phone. Keep the primary powered and connected to the internet.
+The ESP32 follows one team in the NHL, NBA, MLB, NFL, college football (FBS) or men's college basketball (Division I), shows both clubs' colors on the primary strip and can trigger native effects on up to four other WLED controllers. Open **Sports** in GlowDeck on the primary to set up the lights. Once **Monitoring** appears, you can close the browser or lock your phone. Keep the primary powered and connected to the internet.
 
 This is a **preview build** based on [WLED 17.0.0-devV5 at c9fca5cb](https://github.com/wled/WLED/tree/c9fca5cb4be5200188babacb08d675ba0ff18340). It is a native firmware extension. Uploading an HTML file to WLED's file manager cannot install it. Host simulations and image verification do not prove operation on a physical controller. Test on a spare device first.
 
 <details>
 <summary>Phone dashboard preview with simulated game data</summary>
 
-<img src="Dashboard-example.png" width="320" alt="GlowDeck Sports showing both team colors after a power play">
+<img src="WLED-ui-example.png" width="320" alt="GlowDeck color controls"> <img src="Dashboard-example.png" width="320" alt="GlowDeck Sports showing both team colors during a power play">
 
 </details>
 
@@ -39,20 +39,19 @@ The WLED settings, update and file pages use the GlowDeck header and colors from
 
 At **/gd**, Install stays disabled until you choose a file. The page then shows the file's name, size against the free space, the board it was built for and its version, and only enables Install when the package matches this controller and fits.
 
-## Editing the interface
- 
-Power sits in the GlowDeck header at every screen size. The ☰ menu holds Timer, Sync, Live preview, Info, Nodes and Settings, with switches showing which are on, plus the Files, Palettes and UI Update tools and the Light theme switch. UI Update opens /gd to install a new .gdu.
+## Using GlowDeck
 
-**Home screen:** in Safari on iPhone or iPad, open the controller's address, tap Share → **Add to Home Screen**. GlowDeck then opens full-screen with its own icon and name. Add **/sports** the same way for a separate GlowDeck Sports icon. It still needs your Wi-Fi and the controller; it doesn't work offline. Android browsers add a shortcut that opens in the browser, because installable web apps need HTTPS, which WLED doesn't serve.
- The button at the end of the brightness row turns the live preview strip on and off. The header shows Reconnecting… when the controller stops answering. Simplified mode keeps its original layout.
+Open the controller address. Use **Colors**, **Effects**, **Segments**, **Presets** and **Sports** along the bottom on phones, or at the top on larger screens. The controller card keeps power, connection status and brightness in reach. Tap the device name to see other controllers or the eye for live preview.
 
-Screens 1024 px and wider use the wide layout: Colors, Effects, Segments and Presets side by side, with brightness in the header and a Lights / Sports switch next to the logo. Sports opens in the same page. Turn off Wide layout in the menu to use tabs instead.
+The sliders icon opens the controls for the timer, sync, device information, settings and tools. Choose **UI Update** for the installer or **Light theme** for a light background. On screens at least 1200 px wide, **Wide layout** shows all four lighting panels together with a Lights / Sports switch. The tabbed layout is the new default.
+
+**Home Screen installation** — On iPhone, open the controller in Safari and choose **Share → Add to Home Screen → Add**. Enable **Open as Web App** if offered. For a full installable PWA with an offline retry screen, use the [optional HTTPS companion](pwa/README.md). Direct controller HTTP cannot register a service worker. Both options need a reachable controller to operate the lights.
 
 Your presets appear as a row of chips under the brightness slider, in the same order as the Presets list (up to 12, or your quick-load presets if you set any). Tap one to load it; the active preset is highlighted. The row is hidden until you save a preset.
 
 Tapping an effect docks its speed and intensity controls at the bottom of the effect list. The list stays scrollable, so you can try other effects while the controls stay open. Done or Esc closes them.
 
-On the Colors tab, each color slot is named under its swatch (Main, Background, Accent, or the effect's own names), and the sliders under the wheel are labeled. The brightness slider shows a percentage.
+On **Colors**, use the wheel, a quick color, a hex value, or HSV and RGB sliders. Effects that use multiple colors show a button for each slot. Select the slot, then change its color. The rows below the adjustments open the active effect, palette (when supported) and segments.
 
 Search by name or filter by category in Effects. Tap a tile to apply its effect and adjust available controls. The dots simulate supported effect IDs at sample settings with synthetic audio for reactive effects. They use your selected colors: Color 1 for the effect and Color 2 for the background where the effect uses it. With a palette selected, effects that use palettes draw from it. Rainbow-style effects keep their hues until a palette is chosen. Copy Segment depends on the source segment. The 1D particle (PS) effects have simulations too. Tiles without a simulation show the name only. The controller renders the actual effect when selected. Favorites and the ten latest choices are stored in this browser for this controller. Simplified mode keeps its original selector.
 
@@ -132,7 +131,7 @@ Only if the chip, memory configuration, bootloader and installed partition layou
 
 1. In WLED, open **Config → Time & Macros**, enable **Get time from NTP server** and save. Give the device time to sync. It needs DNS, a working clock and outbound HTTPS to `api-web.nhle.com` (NHL) or `site.api.espn.com` (all other leagues).
 2. Set the normal lighting you want to return to. Stop any older browser-based GlowDeck monitor, playlist, realtime input or nightlight. Unfreeze segments and select the ones to animate.
-3. Open **http://<controller-IP>/sports** in a phone or desktop browser on the same network. Bookmark this address. Pick a league next to the team name, then a team. The initial selection is Utah in the NHL. Opening the page or changing teams previews the schedule without starting the lights. Pregame and upcoming times use your browser’s time zone.
+3. Open **Sports** in GlowDeck on the same network, or bookmark **http://<controller-IP>/sports** for the standalone dashboard. Pick a league next to the team name, then a team. The initial selection is Utah in the NHL. Opening the page or changing teams previews the schedule without starting the lights. Pregame and upcoming times use your browser’s time zone.
 4. In **Settings**, set the TV delay from 0 to 180 seconds. The default is 20 seconds in addition to feed and polling delays. The built-in brightness limit ranges from 1 to 255 and starts at 100. Preset ID 0 uses a built-in effect. IDs 1–250 use saved WLED scenes with their own brightness on the primary. Receivers always run the built-in recipe for that event.
 5. Leave **Team colors** on to show the away club on the first half of the primary strip and the home club on the second during live play. A 48-LED strip shows 24 of each. The split follows TV delay and uses the lower of 60 or your brightness limit. Events take priority. Receivers keep their own lighting between events. Turn this option off to restore the primary's original scene between events. To split the other WLED lights the same way, turn on **Team colors on other lights** under Game lights. Each receiver shows the away color on the first half and the home color on the second of every segment, using WLED's Percent effect. It works with the primary's option on or off, and you can switch it while monitoring. The change is temporary until you save.
 6. Check the receiver list and status under **Game lights**. **Unsaved** means there are edits on this page. **Temporary** means the ESP32 is using settings that differ from its last save. Start and group Test apply the current edits temporarily. **Save to controller** keeps them across restarts. Unlock WLED settings first if a PIN is configured. **Revert** reloads the last saved settings or the defaults.
