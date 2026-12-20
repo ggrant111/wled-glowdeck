@@ -189,10 +189,10 @@
 				<div class="iconlabel">Palettes</div>
 			</div>
 			<div>
-				<button class="btn btn-xs" title="Install a GlowDeck interface update (.gdu)" type="button" onclick="window.location.href=getURL('/gd')">
-				<svg class="gdUpd" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V4m-5 5 5-5 5 5M5 15v4h14v-4"/></svg>
+				<button class="btn btn-xs" title="Check for and install GlowDeck firmware and interface updates" type="button" onclick="window.location.href=getURL('/gd')">
+				<svg class="gdUpd" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m-5-5 5 5 5-5M5 15v4h14v-4"/></svg>
 				</button>
-				<div class="iconlabel">UI Update</div>
+				<div class="iconlabel">Updates</div>
 			</div>
 		</div>
 
@@ -397,9 +397,8 @@
 	<div id="kv">Loading...</div><br>
 	<div>
 		<button class="btn ibtn" onclick="requestJson()">Refresh</button>
-		<button class="btn ibtn" onclick="toggleNodes()">Instance List</button>
 		<button class="btn ibtn" onclick="location.href=getURL('/gd')" id="updBt">Updates</button>
-		<button class="btn ibtn" id="resetbtn" onclick="cnfReset()">Reboot WLED</button>
+		<button class="btn ibtn" id="resetbtn" onclick="cnfReset()">Restart controller</button>
 	</div>
 	<br>
 	<span class="h">Made with&#32;<span id="heart">&#10084;&#xFE0E;</span>&#32;by&#32;<a href="https://github.com/Aircoookie/" target="_blank">Aircoookie</a>&#32;and the&#32;<a href="https://wled.discourse.group/" target="_blank">WLED community</a></span>
