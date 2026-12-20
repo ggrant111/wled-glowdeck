@@ -647,7 +647,7 @@ function parseInfo(i) {
 	} else {
 		gId("filter2D").classList.remove('hide');
 	}
-	gId("updBt").style.display = (i.opt & 1) ? '':'none';
+	// Updates (/gd) also manages the interface, so it stays visible when OTA is disabled.
 //	if (i.noaudio) {
 //		gId("filterVol").classList.add("hide");
 //		gId("filterFreq").classList.add("hide");
