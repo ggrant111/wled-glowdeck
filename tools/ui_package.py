@@ -56,3 +56,19 @@ def prepare(wled,board):
         if s.count(init)!=1 or s.count(serve)!=1:raise ValueError('Unexpected WLED routes')
         s=s.replace(init,'#include "gd_store.h"\n'+init+'\n  gdu::routes();').replace(serve,'gdu::page(request,false);')
         path.write_text(s)
+    brand(src)
+
+# WLED text a GlowDeck controller shows before it joins WiFi or after a reset.
+# Each entry must match exactly once (or already be applied) so WLED updates fail loudly.
+BRAND=(
+    ('const.h','#define DEFAULT_AP_SSID     WLED_BRAND "-AP"','#define DEFAULT_AP_SSID     "GlowDeck-AP"'),
+    ('set.cpp','F("Connect to WLED-AP to setup again")','F("Connect to the GlowDeck-AP WiFi network to set up again")'),
+)
+
+def brand(src):
+    for name,old,new in BRAND:
+        path=src/name
+        s=path.read_text()
+        if new in s:continue
+        if s.count(old)!=1:raise ValueError('Unexpected WLED text in '+name)
+        path.write_text(s.replace(old,new))

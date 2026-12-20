@@ -765,8 +765,20 @@ static void snapshotFields() {
   team[0]='X';
   assert(doc["team"]=="UTA");
 }
+static void branding() {
+  gd::Sports app;
+  app.setup();
+  assert(!strcmp(apSSID,"GlowDeck-AP") && !strcmp(serverDescription,"GlowDeck"));
+  assert(!strcmp(cmDNS,"glowdeck-d3e4f5"));
+  // Names the user chose survive later restarts.
+  strcpy(apSSID,"Den lights"); strcpy(serverDescription,"Den"); strcpy(cmDNS,"den");
+  app.setup();
+  assert(!strcmp(apSSID,"Den lights") && !strcmp(serverDescription,"Den") && !strcmp(cmDNS,"den"));
+}
+
 int main() {
   snapshotFields();
+  branding();
   settings();
   previews();
   glowdeck.setup(); // New instance loads saved NVS configuration.

@@ -671,6 +671,9 @@ function parseInfo(i) {
 //}
 //setInnerHTML(obj, html);
 
+// Controllers that still carry the factory name are listed by address instead.
+function defaultName(n) { return n==='WLED' || n==='GlowDeck'; }
+
 function populateInfo(i)
 {
 	var cn="";
@@ -1762,7 +1765,7 @@ function populateNodes(i, n, man) {
 		for (let o of n.nodes.slice().sort((a,b)=>(a.name||'').localeCompare(b.name||''))) {
 			if (!o.ip || seen.has(o.ip)) continue;
 			seen.add(o.ip);
-			found.push({host:o.ip, ip:o.ip, name:o.name && o.name!=='WLED' ? o.name : o.ip, type:btype(o.type&0x7F), vid:o.vid, on:!!(o.type&0x80)});
+			found.push({host:o.ip, ip:o.ip, name:o.name && !defaultName(o.name) ? o.name : o.ip, type:btype(o.type&0x7F), vid:o.vid, on:!!(o.type&0x80)});
 		}
 	}
 	for (let m of man) if (!seen.has(m.host)) {seen.add(m.host); rows.push(m);}
@@ -1783,7 +1786,7 @@ async function loadNodes() {
 	const man = await Promise.all(gdManual().map(async host => {
 		try {
 			const i = await gdProbe(host, 2000);
-			return {host, ip:i.ip, manual:true, name:i.name && i.name!=='WLED' ? i.name : host, type:(i.arch||'').toUpperCase(), ver:i.ver, old:!gdVerOK(i.ver), err:gdVerOK(i.ver)?'':'Needs WLED 0.14+'};
+			return {host, ip:i.ip, manual:true, name:i.name && !defaultName(i.name) ? i.name : host, type:(i.arch||'').toUpperCase(), ver:i.ver, old:!gdVerOK(i.ver), err:gdVerOK(i.ver)?'':'Needs WLED 0.14+'};
 		} catch(e) {return {host, manual:true, name:host, off:true, err:'Not reachable'};}
 	}));
 	if (gen === loadNodes.n) populateNodes(hi, n, man);

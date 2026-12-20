@@ -433,7 +433,17 @@ class Sports final : public Usermod {
   }
 
 public:
+  // Replace WLED's untouched defaults with GlowDeck names. Names the user chose are kept.
+  // Runs before WLED starts the access point and mDNS, so a fresh or reset controller
+  // broadcasts GlowDeck-AP and answers at glowdeck-XXXXXX.local.
+  static void brandDefaults() {
+    if(!strcmp(apSSID,"WLED-AP"))strlcpy(apSSID,"GlowDeck-AP",sizeof(apSSID));
+    if(!strcmp(serverDescription,"WLED"))strlcpy(serverDescription,"GlowDeck",sizeof(serverDescription));
+    if(!strcmp(cmDNS,"x")&&escapedMac.length()>=12)
+      snprintf(cmDNS,sizeof(cmDNS),"glowdeck-%s",escapedMac.c_str()+6);
+  }
   void setup() override {
+    brandDefaults();
     commands=xQueueCreate(1,sizeof(Command));
     published=xQueueCreate(1,sizeof(Status));
     saved.store(false);

@@ -10,6 +10,9 @@
 using String = std::string;
 constexpr int ESP_OK = 0, TOKI_TS_SEC = 1, HTTP_GET = 1;
 bool correctPIN = true, WLED_CONNECTED = true;
+// WLED's untouched defaults, which GlowDeck renames at startup.
+char apSSID[33] = "WLED-AP", serverDescription[33] = "WLED", cmDNS[33] = "x";
+String escapedMac = "a0b1c2d3e4f5";
 
 struct IPAddress {
   uint8_t octets[4]{};
