@@ -1,138 +1,178 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-	<meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1">
+	<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 	<meta charset="utf-8">
-	<meta name="theme-color" content="#0d1b2a">
+	<meta name="theme-color" content="#0c0d10">
 	<meta content="yes" name="apple-mobile-web-app-capable">
 	<link rel="icon" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgBAMAAACBVGfHAAAAGFBMVEUAAAD/awCAgID/hzL////WWgDfGzu7FjCGXipzAAAAAXRSTlMAQObYZgAAAGlJREFUKM+lzoEJwCAMBEBXcAVXyApZwRVcwfX735RQeSkF3yj8oWD5m17NBNaOmMC7O8DtA9y9Yu9hYHVULhaFOQD1jrEolBn/cgCLApNPEIW2QhPAsFsEZQecPBQoOJ9hV2Dy9iFEFC672Cg/j/YptAAAAABJRU5ErkJggg=="/>
 	<meta name="mobile-web-app-capable" content="yes">
 	<meta name="apple-mobile-web-app-title" content="GlowDeck">
-	<meta name="apple-mobile-web-app-status-bar-style" content="black">
+	<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 	<link rel="apple-touch-icon" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAALQAAAC0BAMAAADP4xsBAAAAGFBMVEXD/Wa7+GO792O692Kp31sWHhsLDxYFBhNprfieAAADLElEQVR42u2bPXPTQBCG7zxpsRQXtDJJkZIMDJMW/gz/E6gZJoGSGRySkiTn0MY+Ct/JeHW797HL0KybyBv52dV7jzSyJrHvzb96zYyiFa1oRSta0YpWtKIVrWhFK1rR/wV9RP3Su7hl+8JCIdp+j8fkj3pjjLF3a1C4j2g/q0Kb7Zew0V3sft5du8PC0+eIvqgKZL4+gaXFIjQN713cY9PXZX01hGSuX4de1oXCm92sY9jzOkP8fjPMdOUOC10MyH7rGuWzsFcomJ+weRna/oi7b5fZ47J1gWyGKMgLd9jr2btdEK71bHRwprFXKNj7DvSqz7qHvXqYVF0g83jq/bVY6HH1dYFE1exjd9grquZbr3xMrcuybtKaQHO1pqZmak2hmVqXZd2kNYHmak1NzdSaQHO1Lsq6TWsczdaamJqrNYHmal2UdZvWOJqtNTE1V2sczda6JOtGrVH0VOtJshmt8Xu+zRBvSp/vtH4YtT4p0hoPhNB6BrSev3WNWU+0hhcAP6uaemtxrbFehej+I9B67GVvPWJnIXrywbGXcUug9a1v/HI30XqSlFtWoVf41RrtVYa2T+Bqve8VVXOZMwadGn5w38sXal2QdavWGFpAawwtoDWGFtA6n3Wz1hhaQGsELaE1NrWA1vmsm7VG0BJaI2gJrRG0hNbZrNu1RtASWqfRIlojU0tonc26Xes0WkTrNFpE6zRaROtc1gyt0+iVEdA6ibabl0DrcdHm56ZU61zWQetfsZdfOKD1eR3aZZd/r/XC1aD9ZLFcg9ZJdPcJaD32sjemWOucfP1hL7MegNY3dVP7/PKPWq+HKrSDi+VbtE6h96qxtM5kzdGaDoSldQotpHUKLaR1JmuO1nQgLK1TaCGtE2gpremsWVqTgfC0TqCltE6gpbSms2ZpTQbC0zqBltJ6ihbTmsyapzUVCFPrKVpM6+kz1e7r8jigo9Y2FFZnoLDpq9DmYRuT7p0xxnQfIuD37gludxl3fTyrQvtXkRSfsp8uwb3xadzDDVQ2Fv7LQs0fbpjjqqntcXWh8csd46VoRSta0YpWtKIVrWhFK1rRilY09foDBHu1jK5z4XEAAAAASUVORK5CYII=" sizes="180x180"/>
 	<title>GlowDeck</title>
 	<link rel="stylesheet" href="index.css">
 </head>
 <body>
 
-<div id="devBanner"><b>GLOW<span>DECK</span></b><div id="gdView"><button id="gdLights" onclick="openTab(0,true)">Lights</button><button id="gdJump" onclick="openTab(4)">Sports</button></div><button id="namelabel" onclick="if(!document.getElementById('gdPanel').firstChild)toggleNodes()"></button><div id="connind" aria-label="Connection"></div></div>
-<div id="cv" class="overlay">Loading WLED UI...</div>
+<header id="devBanner">
+	<b>GLOW<span>DECK</span></b>
+	<div id="gdView"><button id="gdLights" onclick="openTab(0)">Lights</button><button id="gdJump" onclick="openTab(4)">Sports</button></div>
+	<button id="gdLvTgl" onclick="toggleLiveview()" aria-pressed="false" aria-label="Live preview" title="Live preview"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12Q12-3 22 12Q12 27 2 12ZM15.5 12a3.5 3.5 0 1 1-7 0 3.5 3.5 0 1 1 7 0"/></svg></button>
+	<button id="gdMenu" aria-label="Menu" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h4m5 0h9M3 17h9m5 0h4M12 7a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0ZM17 17a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0Z"/></svg></button>
+</header>
+<div id="cv" class="overlay">Connecting to GlowDeck…</div>
 <noscript><div class="overlay" style="opacity:1;">Sorry, WLED UI needs JavaScript!</div></noscript>
 <div id="bg"></div>
 
-<div class="wrapper" id="top">
-	<div class="tab top">
-		<div class="btnwrap">
-			<button id="buttonPower" onclick="togglePower()" class="tgl"><i class="icons">&#xe08f;</i><p class="tab-label">Power</p></button>
-			<button id="buttonNl" onclick="toggleNl()"><i class="icons">&#xe2a2;</i><p class="tab-label">Timer</p></button>
-			<button id="buttonSync" onclick="toggleSync()"><i class="icons">&#xe116;</i><p class="tab-label">Sync</p></button>
-			<button id="buttonSr" onclick="toggleLiveview()"><i class="icons">&#xe410;</i><p class="tab-label">Preview</p></button>
-			<button id="buttonI" onclick="toggleInfo()"><i class="icons">&#xe066;</i><p class="tab-label">Info</p></button>
-			<button id="buttonNodes" onclick="toggleNodes()"><i class="icons">&#xe22d;</i><p class="tab-label">Nodes</p></button>
-			<button onclick="window.location.href=getURL('/settings');"><i class="icons">&#xe0a2;</i><p class="tab-label">Settings</p></button>
-			<button id="buttonPcm" onclick="togglePcMode(true)"><i class="icons">&#xe23d;</i><p class="tab-label">PC Mode</p></button>
-		</div>
+<div id="top">
+	<div class="device">
+		<canvas id="ribbons" aria-hidden="true"></canvas>
+		<button id="buttonPower" aria-label="Power" onclick="togglePower()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v10M6.2 5.4a9 9 0 1 0 11.6 0"/></svg></button>
+		<button id="controller" onclick="toggleNodes()" aria-label="Select controller">
+			<span id="namelabel">GlowDeck</span>
+			<span class="status"><span id="connind">Connecting…</span><span id="leds"></span></span>
+		</button>
 		<div id="briwrap">
-			<p class="hd">Brightness</p>
-			<div class="slider">
-				<i class="icons slider-icon" aria-hidden="true" style="transform: translateY(2px);">&#xe2a6;</i>
-				<div class="sliderwrap il">
-					<input id="sliderBri" onchange="setBri()" oninput="updateTrail(this)" max="255" min="1" type="range" value="128" aria-label="Brightness" />
-					<div class="sliderdisplay"></div>
-				</div>
-				<span id="gdBriPct" aria-hidden="true"></span>
-				<button id="gdLvTgl" onclick="toggleLiveview()" aria-pressed="false" aria-label="Live preview" title="Live preview"><i class="icons" aria-hidden="true">&#xe410;</i></button>
+			<label for="sliderBri"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0M12 1v2m0 18v2M1 12h2m18 0h2M4.2 4.2l1.4 1.4m12.8 12.8 1.4 1.4m0-15.6-1.4 1.4M5.6 18.4l-1.4 1.4"/></svg><span>Brightness</span></label>
+			<span id="gdBriPct"></span>
+			<div class="sliderwrap">
+				<input id="sliderBri" onchange="setBri()" oninput="updateTrail(this)" max="255" min="1" type="range" value="128" aria-label="Brightness">
+				<div class="sliderdisplay"></div>
 			</div>
 		</div>
-		<div id="gdQP" role="group" aria-label="Presets" hidden></div>
-		<iframe id="liveview" src="about:blank" title="Live preview"></iframe>
 	</div>
+	<iframe id="liveview" src="about:blank" title="Live preview"></iframe>
+	<div id="gdQP" role="group" aria-label="Presets" hidden></div>
+	<div class="btnwrap" hidden>
+		<button id="buttonNl" onclick="toggleNl()"><i class="icons">&#xe2a2;</i><p class="tab-label">Timer</p></button>
+		<button id="buttonSync" onclick="toggleSync()"><i class="icons">&#xe116;</i><p class="tab-label">Sync</p></button>
+		<button id="buttonSr" onclick="toggleLiveview()"><i class="icons">&#xe410;</i><p class="tab-label">Preview</p></button>
+		<button id="installApp"><i class="icons">&#xe18a;</i><p class="tab-label">Add to Home Screen</p></button>
+		<button id="buttonI" onclick="toggleInfo()"><i class="icons">&#xe066;</i><p class="tab-label">Info</p></button>
+		<button id="buttonNodes" onclick="toggleNodes()"><i class="icons">&#xe22d;</i><p class="tab-label">Nodes</p></button>
+		<button onclick="window.location.href=getURL('/settings');"><i class="icons">&#xe0a2;</i><p class="tab-label">Settings</p></button>
+		</div>
 </div>
-
-<div class ="container">
+<main class="container">
 	<div id="Colors" class="tabcontent">
-		<div id="picker" class="noslide"></div>
-		<div id="hwrap" class="slider">
-			<div title="Hue" class="sliderwrap il">
-				<input id="sliderH" class="noslide" oninput="fromH()" onchange="setColor(0)" max="359" min="0" type="range" value="0" step="any">
-				<div class="sliderdisplay" style="background: linear-gradient(90deg, #f00 2%, #ff0 19%, #0f0 35%, #0ff 52%, #00f 68%, #f0f 85%, #f00)"></div>
-			</div>
-		</div>
-		<div id="swrap" class="slider">
-			<div title="Saturation" class="sliderwrap il">
-				<input id="sliderS" class="noslide" oninput="fromS()" onchange="setColor(0)" max="100" min="0" type="range" value="100" step="any">
-				<div class="sliderdisplay" style="background: linear-gradient(90deg, #aaa 0%, #f00)"></div>
-			</div>
-		</div>
-		<div id="vwrap" class="slider">
-			<div title="Value/Brightness" class="sliderwrap il">
-				<input id="sliderV" class="noslide" oninput="fromV()" onchange="setColor(0)" max="100" min="0" type="range" value="100" step="any" />
-				<div class="sliderdisplay"></div>
-			</div>
-		</div>
-		<div id="kwrap" class="slider">
-			<div title="Kelvin/Temperature" class="sliderwrap il">
-				<input id="sliderK" class="noslide" oninput="fromK()" onchange="setColor(0)" max="10091" min="1900" type="range" value="6550" />
-				<div class="sliderdisplay"></div>
-			</div>
-		</div>
-		<div id="rgbwrap">
-			<div id="rwrap" class="slider">
-				<div title="Red channel" class="sliderwrap il">
-					<input id="sliderR" class="noslide" oninput="fromRgb()" onchange="setColor(0)" max="255" min="0" type="range" value="128" />
-					<div class="sliderdisplay"></div>
+		<div class="studio">
+			<section id="wheelCard" class="panel">
+				<div class="row">
+					<h2>Color picker</h2>
+					<form id="hexw" onsubmit="fromHex();return false">
+						<label for="hexc">#</label>
+						<input id="hexc" aria-label="Hex color" type="text" class="noslide" autocomplete="off" spellcheck="false" maxlength="9">
+						<button id="hexcnf" aria-label="Apply hex color"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg></button>
+					</form>
 				</div>
-			</div>
-			<div id="gwrap" class="slider">
-				<div title="Green channel" class="sliderwrap il">
-					<input id="sliderG" class="noslide" oninput="fromRgb()" onchange="setColor(0)" max="255" min="0" type="range" value="128" />
-					<div class="sliderdisplay"></div>
+				<div id="csl">
+					<button id="csl0" title="Select slot" class="btn" onclick="selectSlot(0);" data-r="0" data-g="0" data-b="0" data-w="0">1</button>
+					<button id="csl1" title="Select slot" class="btn" onclick="selectSlot(1);" data-r="0" data-g="0" data-b="0" data-w="0">2</button>
+					<button id="csl2" title="Select slot" class="btn" onclick="selectSlot(2);" data-r="0" data-g="0" data-b="0" data-w="0">3</button>
 				</div>
-			</div>
-			<div id="bwrap" class="slider">
-				<div title="Blue channel" class="sliderwrap il">
-					<input id="sliderB" class="noslide" oninput="fromRgb()" onchange="setColor(0)" max="255" min="0" type="range" value="128" />
-					<div class="sliderdisplay"></div>
+				<div id="picker" class="noslide"></div>
+				<div id="qcs-w" role="group" aria-label="Quick colors">
+					<button class="qcs" style="--swatch:#ff272d" onclick="pC('#ff272d')" aria-label="Red"></button>
+					<button class="qcs" style="--swatch:#ff9000" onclick="pC('#ff9000')" aria-label="Orange"></button>
+					<button class="qcs" style="--swatch:#ffdb1c" onclick="pC('#ffdb1c')" aria-label="Yellow"></button>
+					<button class="qcs" style="--swatch:#47e86b" onclick="pC('#47e86b')" aria-label="Green"></button>
+					<button class="qcs" style="--swatch:#00d4e7" onclick="pC('#00d4e7')" aria-label="Cyan"></button>
+					<button class="qcs" style="--swatch:#307aff" onclick="pC('#307aff')" aria-label="Blue"></button>
+					<button class="qcs" style="--swatch:#9344ff" onclick="pC('#9344ff')" aria-label="Purple"></button>
+					<button class="qcs" style="--swatch:#ff4aac" onclick="pC('#ff4aac')" aria-label="Pink"></button>
+					<button class="qcs" style="--swatch:#ffffff" onclick="pC('#ffffff')" aria-label="White"></button>
+					<button class="qcs" style="--swatch:#000000" onclick="pC('#000000')" aria-label="Black"></button>
+					<button class="qcs" onclick="pC('rnd')" aria-label="Random color"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h3c5 0 6 12 12 12h3m-3-3 3 3-3 3M3 18h3c2 0 3-2 4-3m4-6q2-3 4-3h3m-3-3 3 3-3 3"/></svg></button>
 				</div>
-			</div>
+			</section>
+			<section id="tune" class="panel">
+				<div class="row">
+					<h2>Adjustments</h2>
+					<div id="channels"><button onclick="gdChannels(false)">HSV</button><button onclick="gdChannels(true)">RGB</button></div>
+				</div>
+				<div id="hwrap" class="slider">
+					<div title="Hue" class="sliderwrap il">
+						<input id="sliderH" class="noslide" oninput="fromH()" onchange="setColor(0)" max="359" min="0" type="range" value="0" step="any">
+						<div class="sliderdisplay" style="background: linear-gradient(90deg, #f00 2%, #ff0 19%, #0f0 35%, #0ff 52%, #00f 68%, #f0f 85%, #f00)"></div>
+					</div>
+				</div>
+				<div id="swrap" class="slider">
+					<div title="Saturation" class="sliderwrap il">
+						<input id="sliderS" class="noslide" oninput="fromS()" onchange="setColor(0)" max="100" min="0" type="range" value="100" step="any">
+						<div class="sliderdisplay" style="background: linear-gradient(90deg, #aaa 0%, #f00)"></div>
+					</div>
+				</div>
+				<div id="vwrap" class="slider">
+					<div title="Value/Brightness" class="sliderwrap il">
+						<input id="sliderV" class="noslide" oninput="fromV()" onchange="setColor(0)" max="100" min="0" type="range" value="100" step="any" />
+						<div class="sliderdisplay"></div>
+					</div>
+				</div>
+				<div id="kwrap" class="slider">
+					<div title="Kelvin/Temperature" class="sliderwrap il">
+						<input id="sliderK" class="noslide" oninput="fromK()" onchange="setColor(0)" max="10091" min="1900" type="range" value="6550" />
+						<div class="sliderdisplay"></div>
+					</div>
+				</div>
+				<div id="rgbwrap">
+					<div id="rwrap" class="slider">
+						<div title="Red channel" class="sliderwrap il">
+							<input id="sliderR" class="noslide" oninput="fromRgb()" onchange="setColor(0)" max="255" min="0" type="range" value="128" />
+							<div class="sliderdisplay"></div>
+						</div>
+					</div>
+					<div id="gwrap" class="slider">
+						<div title="Green channel" class="sliderwrap il">
+							<input id="sliderG" class="noslide" oninput="fromRgb()" onchange="setColor(0)" max="255" min="0" type="range" value="128" />
+							<div class="sliderdisplay"></div>
+						</div>
+					</div>
+					<div id="bwrap" class="slider">
+						<div title="Blue channel" class="sliderwrap il">
+							<input id="sliderB" class="noslide" oninput="fromRgb()" onchange="setColor(0)" max="255" min="0" type="range" value="128" />
+							<div class="sliderdisplay"></div>
+						</div>
+					</div>
+				</div>
+				<div id="wwrap" class="slider">
+					<div id="whibri" title="White channel" class="sliderwrap il">
+						<input id="sliderW" class="noslide" oninput="fromW()" onchange="setColor(0)" max="255" min="0" type="range" value="128" />
+						<div class="sliderdisplay"></div>
+					</div>
+				</div>
+				<div id="wbal" class="slider">
+					<div title="White balance" class="sliderwrap il">
+						<input id="sliderA" class="noslide" onchange="setBalance(this.value)" max="255" min="0" type="range" value="128" />
+						<div class="sliderdisplay"></div>
+					</div>
+				</div>
+			</section>
+			<section class="panel" id="links">
+				<button class="jump" onclick="openTab(1)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4c1.2 6 2 7 8 8-6 1-6.8 2-8 8-1.2-6-2-7-8-8 6-1 6.8-2 8-8Zm9-2v6m-3-3h6m-3 11v5m-2.5-2.5h5"/></svg>Effect<span id="fxName"></span></button>
+				<div id="paletteRow"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a10 10 0 1 0 0 20c3 0 3-2 2-3.5S13.5 15 16 15h2a4 4 0 0 0 4-4c0-5-4.5-9-10-9ZM7 10h.7M11 6.8h.7M16 8h.7M6.8 15h.7"/></svg><span id="pall">Palette</span>
+					<div id="palw" class="il">
+						<div class="staytop fnd">
+							<input type="text" placeholder="Search palettes" aria-label="Search palettes" oninput="search(this,'pallist')" onfocus="search(this,'pallist')" />
+							<i class="icons clear-icon" onclick="clean(this)">&#xe38f;</i>
+							<i class="icons search-icon">&#xe0a1;</i>
+						</div>
+						<div id="pallist" class="list">
+							<div class="lstI">
+								<label class="radio schkl" onclick="loadPalettes()">
+									<div class="lstIcontent">
+										<span class="lstIname">
+											Loading...
+										</span>
+									</div>
+								</label>
+							</div>
+						</div>
+					</div>
+				</div>
+				<button class="jump" onclick="openTab(2)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 10 5-10 5L2 7zM2 12l10 5 10-5M2 17l10 5 10-5"/></svg>Segments<span id="segName"></span></button>
+			</section>
 		</div>
-		<div id="wwrap" class="slider">
-			<div id="whibri" title="White channel" class="sliderwrap il">
-				<input id="sliderW" class="noslide" oninput="fromW()" onchange="setColor(0)" max="255" min="0" type="range" value="128" />
-				<div class="sliderdisplay"></div>
-			</div>
-		</div>
-		<div id="wbal" class="slider">
-			<div title="White balance" class="sliderwrap il">
-				<input id="sliderA" class="noslide" onchange="setBalance(this.value)" max="255" min="0" type="range" value="128" />
-				<div class="sliderdisplay"></div>
-			</div>
-		</div>
-		<div id="qcs-w">
-			<div class="qcs" onclick="pC('#ff0000');" style="background-color:#ff0000;"></div>
-			<div class="qcs" onclick="pC('#ffa000');" style="background-color:#ffa000;"></div>
-			<div class="qcs" onclick="pC('#ffc800');" style="background-color:#ffc800;"></div>
-			<div class="qcs" onclick="pC('#ffe0a0');" style="background-color:#ffe0a0;"></div>
-			<div class="qcs qcsw" onclick="pC('#ffffff');" style="background-color:#ffffff;"></div>
-			<div class="qcs qcsb" onclick="pC('#000000');" style="background-color:#000000;"></div><br>
-			<div class="qcs" onclick="pC('#ff00ff');" style="background-color:#ff00ff;"></div>
-			<div class="qcs" onclick="pC('#0000ff');" style="background-color:#0000ff;"></div>
-			<div class="qcs" onclick="pC('#00ffc8');" style="background-color:#00ffc8;"></div>
-			<div class="qcs" onclick="pC('#08ff00');" style="background-color:#08ff00;"></div>
-			<div class="qcs gdRnd" onclick="pC('rnd');" title="Random color" aria-label="Random color" role="button" style="background:linear-gradient(to right, red, orange, yellow, green, blue, purple);transform: translateY(-11px);"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h3c4 0 6 10 10 10h5m-3-3 3 3-3 3M3 17h3c1.6 0 2.8-1.6 3.9-3.5M14 8.6C14.8 7.6 15.6 7 16 7h5m-3-3 3 3-3 3"/></svg></div>
-		</div>
-		<div id="csl">
-			<button id="csl0" title="Select slot" class="btn" onclick="selectSlot(0);" data-r="0" data-g="0" data-b="0" data-w="0">1</button>
-			<button id="csl1" title="Select slot" class="btn" onclick="selectSlot(1);" data-r="0" data-g="0" data-b="0" data-w="0">2</button>
-			<button id="csl2" title="Select slot" class="btn" onclick="selectSlot(2);" data-r="0" data-g="0" data-b="0" data-w="0">3</button>
-		</div>
-		<p class="labels h" id="cslLabel"></p>
-		<div id="hexw">
-			<i class="icons sel-icon" onclick="tglRgb()">&#xe22d;</i>
-			<input id="hexc" title="Hex RGB" type="text" class="noslide" onkeydown="hexEnter()" autocomplete="off" maxlength="8" />
-			<button id="hexcnf" class="btn btn-xs" onclick="fromHex();"><i class="icons btn-icon">&#xe390;</i></button>
-		</div>
-
 		<div style="padding: 12px 0; display:flex; justify-content:center; gap:16px;" id="btns">
 			<div>
 				<button class="btn btn-xs" title="File editor" type="button" onclick="window.location.href=getURL('/edit')">
@@ -154,30 +194,13 @@
 			</div>
 		</div>
 
-		<p class="labels hd" id="pall"><i class="icons sel-icon" onclick="tglHex()">&#xe2b3;</i> Color palette</p>
-		<div id="palw" class="il">
-			<div class="staytop fnd">
-				<input type="text" placeholder="Search" oninput="search(this,'pallist')" onfocus="search(this,'pallist')" />
-				<i class="icons clear-icon" onclick="clean(this)">&#xe38f;</i>
-				<i class="icons search-icon">&#xe0a1;</i>
-			</div>
-			<div id="pallist" class="list">
-				<div class="lstI">
-					<label class="radio schkl" onclick="loadPalettes()">
-						<div class="lstIcontent">
-							<span class="lstIname">
-								Loading...
-							</span>
-						</div>
-					</label>
-				</div>
-			</div>
-		</div>
+
 	</div>
 
 	<div id="Effects" class="tabcontent">
 		<div id="fx">
 			<div id="modeLabel" class="noslide">
+ <h1>Effects</h1>
  <input type="search" id="gdSearch" placeholder="Search effects" aria-label="Search effects" oninput="gdRender()">
  <select id="gdGroup" aria-label="Category" onchange="gdRender()"><option>All</option><option>Favorites</option><option>Recent</option><option>Rainbow</option><option>Nature</option><option>Sparkle</option><option>Motion</option><option>Ambient</option><option>Audio</option><option>Matrix</option><option>Other</option></select>
  <div id="gdGrid"></div>
@@ -332,9 +355,9 @@
 	<div id="Presets" class="tabcontent">
 		<div id="pql">
 		</div>
-		<p class="labels hd">Presets</p>
+		<h1>Presets</h1>
 		<div class="staytop fnd" id="psFind">
-			<input type="text" placeholder="Search" oninput="search(this,'pcont')" onfocus="search(this,'pcont')" />
+			<input type="text" placeholder="Search presets" aria-label="Search presets" oninput="search(this,'pcont')" onfocus="search(this,'pcont')" />
 			<i class="icons clear-icon" onclick="clean(this);">&#xe38f;</i>
 			<i class="icons search-icon">&#xe0a1;</i>
 		</div>
@@ -344,17 +367,22 @@
 		<div id="putil" class="staybot">
 		</div>
 	</div>
-</div>
+</main>
 
-<div class="tab bot" id="bot">
-	<button class="tablinks" onclick="openTab(0)"><i class="icons">&#xe2b3;</i><p class="tab-label">Colors</p></button>
-	<button class="tablinks" onclick="openTab(1)"><i class="icons">&#xe23d;</i><p class="tab-label">Effects</p></button>
-	<button class="tablinks" onclick="openTab(2)"><i class="icons">&#xe34b;</i><p class="tab-label">Segments</p></button>
-	<button class="tablinks" onclick="openTab(3)"><i class="icons">&#xe04c;</i><p class="tab-label">Presets</p></button>
-    <button class="tablinks" onclick="openTab(4)" aria-label="Sports"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M7 3h10v6a5 5 0 0 1-10 0zM7 5H3q0 7 5 7m9-7h4q0 7-5 7m-4 2v6m-5 0h10"/></svg><p class="tab-label">Sports</p></button>
-</div>
-
+<nav id="bot" aria-label="Main">
+	<button class="tablinks" onclick="openTab(0)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a10 10 0 1 0 0 20c3 0 3-2 2-3.5S13.5 15 16 15h2a4 4 0 0 0 4-4c0-5-4.5-9-10-9ZM7 10h.7M11 6.8h.7M16 8h.7M6.8 15h.7"/></svg><span>Colors</span></button>
+	<button class="tablinks" onclick="openTab(1)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4c1.2 6 2 7 8 8-6 1-6.8 2-8 8-1.2-6-2-7-8-8 6-1 6.8-2 8-8Zm9-2v6m-3-3h6m-3 11v5m-2.5-2.5h5"/></svg><span>Effects</span></button>
+	<button class="tablinks" onclick="openTab(2)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 10 5-10 5L2 7zM2 12l10 5 10-5M2 17l10 5 10-5"/></svg><span>Segments</span></button>
+	<button class="tablinks" onclick="openTab(3)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h14v18l-7-4-7 4Z"/></svg><span>Presets</span></button>
+	<button class="tablinks" onclick="openTab(4)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h10v6a5 5 0 0 1-10 0zM7 5H3q0 7 5 7m9-7h4q0 7-5 7m-4 2v6m-5 0h10"/></svg><span>Sports</span></button>
+</nav>
 <div id="gdPanel"></div>
+<dialog id="installTips" class="sheet" aria-label="Install GlowDeck">
+	<div class="sheeth">Add to Home Screen<button class="btn" onclick="this.closest('dialog').close()">Done</button></div>
+	<p>On iPhone or iPad, open GlowDeck in Safari. Tap Share, then Add to Home Screen. Turn on Open as Web App if shown, then tap Add.</p>
+	<p>In Chrome, open the browser menu and choose Install app or Add to Home screen. A direct HTTP connection only supports a shortcut in Chrome.</p>
+	<p>Keep your controller on and connected to your Wi-Fi to control your lights.</p>
+</dialog>
 <div id="toast" onclick="clearErrorToast(100);"></div>
 
 <div id="info" class="modal">

@@ -2,6 +2,7 @@
 // implementation, and drive its JSON callbacks and WLED loop from the host.
 #include "../../src/GlowDeck.cpp"
 #include <iostream>
+#include <ctime>
 
 using std::string;
 static const string api="https://api-web.nhle.com/v1/";
@@ -599,7 +600,11 @@ static void espnSend(gd::Sports& app,const char* cmd,const char* league,uint32_t
   app.readFromJsonState(root);
 }
 static string espnEvent(const string& state,int lal,int den,int period=1) {
-  return R"({"id":"401910148","date":"2026-12-20T02:00Z","competitions":[{"competitors":[)"
+  // Keep "next event" outside the pregame window regardless of the host date.
+  const auto tomorrow=std::time(nullptr)+24*60*60;
+  char date[24];
+  std::strftime(date,sizeof(date),"%Y-%m-%dT%H:%MZ",std::gmtime(&tomorrow));
+  return string(R"({"id":"401910148","date":")")+date+R"(","competitions":[{"competitors":[)"
     R"({"homeAway":"home","score":")"+std::to_string(den)+R"(","team":{"id":"7","abbreviation":"DEN","color":"0e2240","alternateColor":"fec524"}},)"
     R"({"homeAway":"away","score":")"+std::to_string(lal)+R"(","team":{"id":"13","abbreviation":"LAL","color":"552583","alternateColor":"fdb927"}}],)"
     R"("status":{"clock":600.0,"displayClock":"10:00","period":)"+std::to_string(period)+
