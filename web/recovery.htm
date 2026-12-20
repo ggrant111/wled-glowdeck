@@ -1,5 +1,5 @@
 <!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>GlowDeck · Interface manager</title>
+<title>GlowDeck · Updates</title>
 <style>
 *{box-sizing:border-box}body{background:#09121f;color:#eff5ff;font:16px/1.5 system-ui;margin:0 auto;padding:32px 18px;max-width:490px;color-scheme:dark}
 b{font:italic 900 19px Arial}span,a{color:#bbf763}h1{font-size:26px;margin:26px 0 4px}p,small{color:#afc1d6}
@@ -9,7 +9,7 @@ input::file-selector-button{background:#29445e;color:white}button:disabled{backg
 h2{font-size:18px;margin:0 0 4px}progress{width:100%;margin:10px 0 2px;accent-color:#bbf763}button.alt{background:#29445e;color:white}dl{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;margin:10px 0 4px;padding:12px 14px;background:#0d1b2a;border-radius:12px;font-size:15px}[hidden]{display:none!important}dt{color:#afc1d6}dd{margin:0;overflow-wrap:anywhere}.ok{color:#bbf763}.no{color:#ff8a7a}nav{display:flex;gap:18px;flex-wrap:wrap}output{display:block;overflow-wrap:anywhere}a{padding:9px 0}
 </style>
 <b>/// GLOW<span>DECK</span></b>
-<h1>Interface manager</h1><small id="info">Reading controller…</small>
+<h1>Updates</h1><small id="info">Reading controller…</small>
 <section id="gh">
 <h2>Update from GitHub</h2>
 <small id="ghv">Latest release not checked yet</small>
@@ -27,16 +27,18 @@ h2{font-size:18px;margin:0 0 4px}progress{width:100%;margin:10px 0 2px;accent-co
 <output id="pmsg" aria-live="polite"></output>
 </section>
 <section>
-<h2>Install from a file</h2>
-<label for="file">Choose the matching .gdu file</label>
-<input type="file" id="file" accept=".gdu" disabled>
+<h2>Install from files</h2>
+<label for="file">Choose the firmware (.ota.bin), the interface (.gdu) or both</label>
+<input type="file" id="file" accept=".bin,.gdu" multiple disabled>
+<dl id="fwsum" hidden><dt>Firmware</dt><dd id="wn"></dd><dt>Size</dt><dd id="ws"></dd><dt>Board</dt><dd id="wb"></dd></dl>
 <dl id="sum" hidden><dt>File</dt><dd id="fn"></dd><dt>Size</dt><dd id="fs"></dd><dt>Board</dt><dd id="fb"></dd><dt>Version</dt><dd id="fv"></dd></dl>
-<button id="install" disabled>Install interface</button>
+<progress id="fbar" hidden></progress>
+<button id="install" disabled>Install</button>
 <output id="msg" aria-live="polite"></output>
 </section>
-<nav><a id="open" hidden href="/?sliders">Open GlowDeck</a><a href="/settings">Settings</a><a href="/update">Firmware</a></nav>
+<nav><a id="open" hidden href="/?sliders">Open GlowDeck</a><a href="/settings">Settings</a><a href="/update">WLED update page</a></nav>
 <p>Updates from GitHub download this board's files from the latest release of <span id="repo">the GlowDeck repository</span> and check them against the release checksums. Firmware updates restart the controller. Lights pause while the firmware downloads.</p>
-<p>Installing replaces the current interface. Use only packages from a trusted GlowDeck build. Install .bin files under Firmware. If settings are locked, unlock them first.</p>
+<p>Installing from files: use the .ota.bin and .gdu built for this board, from a trusted GlowDeck build. Never the .factory.bin, which is only for USB. With both files, the firmware installs first and the controller restarts. This page then installs the interface, so keep it open. Firmware updates keep settings. If settings are locked, unlock them first. The WLED update page is only needed for bootloader updates.</p>
 <script>
 const $=id=>document.getElementById(id), file=$('file'),btn=$('install'),msg=$('msg');
 let statusData,busy=false,checked=false,timer=0,target='';
@@ -105,34 +107,110 @@ $('all').onclick=()=>{
  if(!approve(statusData.gh.size))return;
  target=statusData.gh.tag.replace(/^v/,'');start('/gd/fetch?fw=1'+(tight()?'&tight=1':''))};
 const kib=n=>Math.ceil(n/1024)+' KiB',row=(id,t,ok)=>{$(id).textContent=t;$(id).className=ok?'ok':ok===0?'no':''};
-file.onchange=async()=>{
- btn.disabled=true;msg.textContent='';
- const f=file.files[0];$('sum').hidden=!f;if(!f||!statusData)return;
- const data=new Uint8Array(await f.slice(0,64).arrayBuffer());
+// Files chosen under Install from files, sorted by content: a GlowDeck package starts with its
+// magic, an ESP32 app image with 0xE9.
+let pick={};
+function pickGdu(f,data){
  const str=(a,b)=>new TextDecoder().decode(data.slice(a,b)).split('\0')[0];
- const gdu=str(0,8)==='GDU2501!',board=gdu&&str(8,32),fit=f.size<=163840&&fits(f.size)!=='no';
+ const board=str(8,32),fit=f.size<=163840&&fits(f.size)!=='no';
+ $('sum').hidden=false;
  row('fn',f.name);
  row('fs',kib(f.size)+' \u00b7 '+Math.floor(statusData.room/1024)+' KiB free',fit||0);
- row('fb',!gdu?'Not a GlowDeck package':board===statusData.board?'\u2713 '+board+' matches this controller':'\u2717 '+board+' (this controller is '+statusData.board+')',gdu&&board===statusData.board||0);
- row('fv',gdu?str(32,56):'\u2014');
- if(!gdu||board!==statusData.board){msg.textContent='Select a compatible GlowDeck package for this board.';return}
- if(f.size>163840){msg.textContent='This package is too large for GlowDeck.';return}
- if(fits(f.size)==='no'){msg.textContent='Insufficient storage: the package needs '+Math.ceil(f.size/1024)+' KiB and '+Math.floor((statusData.tight??statusData.room)/1024)+' KiB is free. Compact presets or free up space on the controller, then try again.';return}
- if(fits(f.size)==='tight'){msg.textContent=TIGHT+(statusData.version?' The current interface is removed first.':'');btn.disabled=busy;return}
- msg.textContent=statusData.version&&f.size>statusData.keep?'Ready to install. There is not room to keep the current interface during the update, so it is removed first. If the upload fails, this page stays available to try again.':'Ready to install.';btn.disabled=busy;
-};
-async function send(action,body){
- if(busy)return;
- busy=btn.disabled=file.disabled=true;
- msg.textContent='Checking interface…';
- try{
- const res=await fetch('/gd/'+action,{method:'POST',headers:{'X-GlowDeck':'1','Content-Type':'application/octet-stream'},body});
- const result=await res.text();
- await refresh();msg.textContent=result;
- }catch(e){msg.textContent='Connection interrupted. Reload this page to check the active UI.'}
- finally{busy=file.disabled=false;file.value='';$('sum').hidden=true}
+ row('fb',board===statusData.board?'\u2713 '+board+' matches this controller':'\u2717 '+board+' (this controller is '+statusData.board+')',board===statusData.board||0);
+ row('fv',str(32,56));
+ if(board!==statusData.board)return 'Select a compatible GlowDeck package for this board.';
+ if(f.size>163840)return 'This package is too large for GlowDeck.';
+ if(fits(f.size)==='no')return 'Insufficient storage: the package needs '+Math.ceil(f.size/1024)+' KiB and '+Math.floor((statusData.tight??statusData.room)/1024)+' KiB is free. Compact presets or free up space on the controller, then try again.';
+ pick.gdu=f;
 }
-btn.onclick=()=>{const f=file.files[0];if(approve(f.size))send('install'+(fits(f.size)==='tight'?'?tight=1':''),f)};
+function pickFw(f){
+ const named=(f.name.match(/(gd_[a-z0-9_]+?)\.(ota|factory)\.bin$/i)||[])[1];
+ $('fwsum').hidden=false;
+ row('wn',f.name);
+ row('ws',kib(f.size));
+ row('wb',named?(named===statusData.board?'\u2713 '+named+' matches this controller':'\u2717 '+named+' (this controller is '+statusData.board+')'):'Not in the file name. WLED checks the firmware before installing it.',named?named===statusData.board||0:undefined);
+ if(/\.factory\.bin$/i.test(f.name))return 'This is a USB image. Choose '+statusData.board+'.ota.bin instead.';
+ if(named&&named!==statusData.board)return 'This firmware is for another board. Choose '+statusData.board+'.ota.bin.';
+ if(!statusData.ota)return 'Firmware updates are locked in WLED security settings. Unlock them first.';
+ pick.fw=f;
+}
+file.onchange=async()=>{
+ btn.disabled=true;msg.textContent='';pick={};
+ $('sum').hidden=$('fwsum').hidden=true;
+ const list=[...file.files];
+ if(!list.length||!statusData)return;
+ let err='',gdus=0,fws=0;
+ for(const f of list){
+  const data=new Uint8Array(await f.slice(0,64).arrayBuffer());
+  const gdu=new TextDecoder().decode(data.slice(0,8))==='GDU2501!';
+  if(gdu&&!gdus++)err=pickGdu(f,data)||err;
+  else if(!gdu&&data[0]===0xE9&&/\.bin$/i.test(f.name)&&!fws++)err=pickFw(f)||err;
+  else{
+   err=gdu||data[0]===0xE9?'Choose at most one firmware file and one interface package.':'Not a GlowDeck package or firmware file.';
+   if(list.length===1){$('sum').hidden=false;row('fn',f.name);row('fs',kib(f.size));row('fb','Not a GlowDeck package',0);row('fv','\u2014')}
+  }
+ }
+ if(err){pick={};msg.textContent=err;return}
+ const t=pick.gdu&&fits(pick.gdu.size)==='tight';
+ msg.textContent=pick.fw&&pick.gdu?'Ready to install. The firmware installs first and the controller restarts, then this page installs the interface. Keep this page open.'+(t?' '+TIGHT:'')
+  :pick.fw?'Ready to install the firmware. The controller restarts afterwards.'
+  :t?TIGHT+(statusData.version?' The current interface is removed first.':'')
+  :statusData.version&&pick.gdu.size>statusData.keep?'Ready to install. There is not room to keep the current interface during the update, so it is removed first. If the upload fails, this page stays available to try again.':'Ready to install.';
+ btn.disabled=busy;
+};
+// POST with upload progress, which fetch cannot report.
+const xhr=(url,body,headers)=>new Promise((ok,fail)=>{
+ const x=new XMLHttpRequest();
+ x.open('POST',url);
+ for(const k in headers)x.setRequestHeader(k,headers[k]);
+ x.upload.onprogress=e=>{if(e.lengthComputable){$('fbar').hidden=false;$('fbar').max=e.total;$('fbar').value=e.loaded}};
+ x.onload=()=>ok({ok:x.status>=200&&x.status<300,text:x.responseText});
+ x.onerror=x.onabort=()=>fail(Error('Connection interrupted.'));
+ x.send(body);
+});
+// WLED answers /update with a small HTML page. Show its text.
+const plain=h=>(new DOMParser().parseFromString(h.replace(/</g,' <'),'text/html').body.textContent||'').replace(/\s+/g,' ').trim();
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+async function firmware(f){
+ const before=statusData.fw;
+ msg.textContent='Uploading firmware\u2026';
+ const form=new FormData();
+ form.append('update',f,f.name);
+ const res=await xhr('/update',form,{});
+ $('fbar').hidden=true;
+ if(!res.ok){msg.textContent=plain(res.text)||'The controller refused the firmware.';return false}
+ msg.textContent='Firmware installed. Restarting\u2026';
+ // Wait for the restart: first for the controller to go away, then for it to answer again.
+ await sleep(4000);
+ for(let i=0;i<45;i++){
+  try{await refresh();msg.textContent='Firmware '+(statusData.fw||'')+' is running'+(statusData.fw===before?' (same version as before)':'')+'.';return true}
+  catch(e){await sleep(2000)}
+ }
+ msg.textContent='The controller has not come back after the firmware update. Reload this page in a minute.';
+ return false;
+}
+async function iface(f,tight){
+ msg.textContent='Installing interface\u2026';
+ const res=await xhr('/gd/install'+(tight?'?tight=1':''),f,{'X-GlowDeck':'1','Content-Type':'application/octet-stream'});
+ $('fbar').hidden=true;
+ await refresh();
+ msg.textContent=res.text;
+}
+btn.onclick=async()=>{
+ const {fw,gdu}=pick;
+ if(busy||!fw&&!gdu||gdu&&!approve(gdu.size))return;
+ const tight=!!gdu&&fits(gdu.size)==='tight';
+ busy=btn.disabled=file.disabled=true;
+ try{
+  if(fw&&!await firmware(fw))return;
+  if(gdu){
+   const text=fw?msg.textContent+' ':'';
+   await iface(gdu,tight);
+   msg.textContent=text+msg.textContent;
+  }
+ }catch(e){msg.textContent='Connection interrupted. Reload this page to check the controller.'}
+ finally{busy=file.disabled=false;file.value='';pick={};$('sum').hidden=$('fwsum').hidden=$('fbar').hidden=true;btn.disabled=true}
+};
 // presets.json compaction: shown only when it would free at least one 4 KB block.
 async function presets(){
  const p=await fetch('/gd/presets',{cache:'no-store'}).then(r=>r.json()).catch(()=>null);

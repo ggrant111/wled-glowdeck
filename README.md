@@ -17,11 +17,11 @@ Get ready-made files from the **Assets** list on the [latest release](https://gi
 
 | File | What it is | Where it goes |
 | --- | --- | --- |
-| `<profile>.ota.bin` | Firmware update. Keeps your settings. | WLED **/update** |
+| `<profile>.ota.bin` | Firmware update. Keeps your settings. | GlowDeck **/gd** (or WLED **/update**) |
 | `<profile>.factory.bin` | Full USB image, for a first install or a partition layout change. Can erase settings. | USB flash tool at offset 0x0, see [Install once](#2-install-once) |
 | `<profile>.gdu` | GlowDeck interface: main screen and Sports. | GlowDeck **/gd** |
 
-`SHA256SUMS.txt` lists a checksum for every file. Flash the firmware first, then install the `.gdu` at **/gd**, which shows your board's profile name at the top. When a release changes only the interface, installing the new `.gdu` is enough.
+`SHA256SUMS.txt` lists a checksum for every file. At **/gd** you can choose the `.ota.bin` and the `.gdu` together: the firmware installs first, and after the restart the page installs the interface. Keep the page open until it finishes. The page shows your board's profile name at the top. When a release changes only the interface, installing the new `.gdu` is enough.
 
 Once a controller runs a release that includes **Update from GitHub**, you no longer need to download files by hand. See [Update from GitHub](#update-from-github).
 
@@ -52,11 +52,11 @@ The 2.5 build helper and GitHub builds deliver three files per board. Back up co
 2. Choose the **.gdu** with the exact board name displayed, for example `gd_c3_4m.gdu`. Tap **Install interface**, then **Open GlowDeck**. Check Effects and Sports. Use only trusted builds. The SHA-256 check detects damage and does not authenticate the publisher.
 3. For compatible UI-only changes repeat step 2 at **/gd**. This updates the main screen and Sports together. Firmware changes still need an app update. The controller keeps only the installed interface. During an update the current one keeps working until the new package is received and verified, then it is replaced and deleted. A failed or interrupted upload leaves the current interface in place. If there is not room for both, the current interface is deleted first, once the new package's header shows it is built for this board and fits. A failed upload then leaves the recovery page at **/gd**, where you can try again. Firmware and lighting settings are not affected. To go back to an older interface, install its .gdu. Firmware from before this change kept a second copy for rollback. The first boot after updating the firmware deletes that copy to free space.
 
-If the UI is missing or damaged, reopen **/gd** directly. Firmware update and settings remain available at **/update** and **/settings**. If storage is low, back up and remove unused custom files. Do not format LittleFS or upload a filesystem image. The updater reserves at least 48 KiB or the presets file size plus 16 KiB, whichever is larger. An update fits if the package fits in the free space plus the space of the installed interface. Firmware from before this change also needs room for both at once, so install the firmware update first; that firmware may refuse a larger .gdu.
+If the UI is missing or damaged, reopen **/gd** directly. It installs firmware and the interface. The **Updates** button on the main screen opens it. Settings remain available at **/settings**, and WLED's own **/update** page is still there for bootloader updates. If storage is low, back up and remove unused custom files. Do not format LittleFS or upload a filesystem image. The updater reserves at least 48 KiB or the presets file size plus 16 KiB, whichever is larger. An update fits if the package fits in the free space plus the space of the installed interface. Firmware from before this change also needs room for both at once, so install the firmware update first; that firmware may refuse a larger .gdu.
 
 The WLED settings, update and file pages use the GlowDeck header and colors from `web/glowdeck/style.css` and `web/glowdeck/common.js`. They are built into the firmware rather than the .gdu, so changes to them need a firmware update. On these pages each setting sits on its own row with the label on the left: text fields stack under their label on phones, and screens 768 px and wider show labels and fields in two columns. The settings menu shows an icon and a short description for each page, and an **Unsaved changes** marker appears next to Save once you edit a field.
 
-At **/gd**, Install stays disabled until you choose a file. The page then shows the file's name, size against the free space, the board it was built for and its version, and only enables Install when the package matches this controller and fits.
+At **/gd**, Install stays disabled until you choose files. For a `.gdu` the page shows its name, size against the free space, the board it was built for and its version. For firmware it shows the name, size and the board in the file name. It refuses `.factory.bin` files, firmware named for another board and firmware while OTA updates are locked. WLED checks the firmware's compatibility data before writing it.
 
 ## Using GlowDeck
 
@@ -146,7 +146,7 @@ Replace the port and image with the exact ones for your device. Stop if the dete
 
 ### Existing compatible installation
 
-Only if the chip, memory configuration, bootloader and installed partition layout already match, use WLED's **/update** page with the corresponding **.ota.bin**. OTA preserves the current partition table. Never put a factory image into /update, and never write an OTA image at offset zero. If unsure about the layout, use the documented USB process after backup.
+Only if the chip, memory configuration, bootloader and installed partition layout already match, install the corresponding **.ota.bin** at **/gd** (or WLED's **/update** page). OTA preserves the current partition table. Never put a factory image into /update, and never write an OTA image at offset zero. If unsure about the layout, use the documented USB process after backup.
 
 **Upgrading from GlowDeck 2.0 through 2.1** — Stop monitoring and record your Sports settings separately from WLED's backup. Update only the primary. Version 2.2 reads the earlier team, delay, brightness limit, presets and any saved receiver addresses and lengths. Reopen **/sports**, check the new **Team colors** option, then run **Detect** and **Test 5s** for each receiver before saving. Earlier firmware may not read settings saved by 2.2.
 

@@ -7,11 +7,20 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
   const data=fs.readFileSync(process.argv[2]);
   const board=data.toString('ascii',8,32).split('\0')[0];
   const state={board,room:200000,version:''};
-  let broken=true,github=null,presets={size:0,compact:0,free:0},installs=[];
+  let broken=true,github=null,presets={size:0,compact:0,free:0},installs=[],order=[],restarting=0,firmware=null;
   await page.route('**/*',async route=>{
    const request=route.request(),url=new URL(request.url());
    if(url.pathname==='/gd')return route.fulfill({contentType:'text/html',body:fs.readFileSync(__dirname+'/../web/recovery.htm')});
+   if(url.pathname==='/gd/status' && restarting>0){restarting--;return route.abort()}
    if(url.pathname==='/gd/status' && !broken)return route.fulfill({json:state});
+   if(url.pathname==='/update'){
+    // WLED's own firmware upload: multipart with the file in the "update" field.
+    order.push('/update');
+    assert.equal(request.method(),'POST');
+    assert.match(request.headers()['content-type'],/multipart\/form-data/);
+    assert(request.postDataBuffer().includes(Buffer.from('name="update"; filename="'+board+'.ota.bin"')));
+    return firmware(route);
+   }
    if(url.pathname==='/gd/presets' && request.method()==='GET')return route.fulfill({json:presets});
    if(url.pathname==='/gd/status')return route.fulfill({contentType:'text/html',body:'<html>Manager</html>'});
    assert.equal(request.headers()['x-glowdeck'],'1');
@@ -23,6 +32,7 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
    assert.equal(request.headers().origin,url.origin);
    assert.equal(url.pathname,'/gd/install');
    installs.push(url.search);
+   order.push('/gd/install');
    assert.deepEqual(request.postDataBuffer(),data);
    state.version='2.5.0';
    return route.fulfill({body:'Done'});
@@ -88,6 +98,46 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
   await page.getByText(/Insufficient storage/).waitFor();
   assert(await page.isDisabled('#install'));
   Object.assign(state,{room:200000,keep:200000,tight:200000});
+  // Firmware from a file: USB images, other boards and locked OTA are refused before uploading.
+  const fw=Buffer.alloc(4096,1);
+  fw[0]=0xE9;
+  const bin=name=>({name,mimeType:'application/octet-stream',buffer:fw});
+  const pick=files=>page.setInputFiles('#file',files);
+  Object.assign(state,{ota:true,fw:'2.10.0'});
+  await page.reload();
+  await pick([bin(board+'.factory.bin')]);
+  await page.getByText(/This is a USB image/).waitFor();
+  assert(await page.isDisabled('#install'));
+  await pick([bin('gd_other_8m.ota.bin')]);
+  await page.getByText(/This firmware is for another board/).waitFor();
+  assert(await page.isDisabled('#install'));
+  await pick([{name:'notes.txt',mimeType:'text/plain',buffer:Buffer.from('hello')}]);
+  await page.getByText('Not a GlowDeck package or firmware file.').waitFor();
+  await pick([bin(board+'.ota.bin'),bin('second.bin')]);
+  await page.getByText(/at most one firmware file/).waitFor();
+  state.ota=false;
+  await page.reload();
+  await pick([bin(board+'.ota.bin')]);
+  await page.getByText(/Firmware updates are locked/).waitFor();
+  assert(await page.isDisabled('#install'));
+  state.ota=true;
+  // Both files: the firmware goes to WLED's /update first, then after the restart the interface.
+  firmware=route=>{restarting=2;state.fw='2.11.0';return route.fulfill({contentType:'text/html',body:'<html><body><h2>Update successful!</h2><p>Rebooting...</p></body></html>'})};
+  await page.reload();
+  await pick([bin(board+'.ota.bin'),{name:'ui.gdu',mimeType:'application/octet-stream',buffer:data}]);
+  await page.getByText(/The firmware installs first and the controller restarts/).waitFor();
+  assert(await page.isVisible('#fwsum') && await page.isVisible('#sum'));
+  assert.match(await page.textContent('#wb'),/matches this controller/);
+  await page.click('#install');
+  await page.getByText('Firmware 2.11.0 is running. Done').waitFor({timeout:30000});
+  assert.deepEqual(order.slice(-2),['/update','/gd/install']);
+  // A refused firmware shows WLED's message and the interface is not sent.
+  firmware=route=>route.fulfill({status:500,contentType:'text/html',body:'<html><body><h2>Update failed!</h2><p>This firmware file is missing compatibility metadata.</p></body></html>'});
+  const sent=order.length;
+  await pick([bin(board+'.ota.bin'),{name:'ui.gdu',mimeType:'application/octet-stream',buffer:data}]);
+  await page.click('#install');
+  await page.getByText('Update failed! This firmware file is missing compatibility metadata.').waitFor();
+  assert.deepEqual(order.slice(sent),['/update']);
   // Presets: hidden unless compacting frees a block; compacting is a POST and the result stays.
   await page.reload();
   assert(!await page.isVisible('#pre'));
