@@ -46,6 +46,7 @@ node tests/gdu.cjs dist/ui/gd_esp32_4m.gdu
 node tests/gdu.cjs dist/ui/gd_c3_4m.gdu
 node tests/segments.cjs
 node tests/controllers.cjs
+node tests/schedules.cjs
 node tests/dashboard.cjs
 node tests/recovery.cjs dist/ui/gd_c3_4m.gdu
 node --test pwa/test.cjs
