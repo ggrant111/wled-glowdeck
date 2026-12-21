@@ -34,7 +34,11 @@ Open `http://<controller-IP>/gd` and unlock WLED settings if needed. The page as
 - **Update firmware and interface to X** appears when the release has newer firmware. The controller downloads `SHA256SUMS.txt`, `<board>.ota.bin` and `<board>.gdu` from the same release. It writes the firmware to the idle update slot and checks it against the checksum file and WLED's own compatibility check. Then it installs the interface the same way as an upload. Only when both pass does it switch to the new firmware and restart. If any step fails, the running firmware stays active. The lights pause while the firmware downloads. Settings are kept.
 - **Install interface X** appears when the firmware already matches the release and only the interface differs.
 
-Requirements: internet access, a synced clock (WLED gets it over NTP) and, for firmware, OTA updates unlocked under **Settings → Security**. Downloads go only to github.com and GitHub's download hosts, over verified HTTPS. Prereleases are not offered. Right after a release is published its files take a few minutes to appear, so the check reports them as missing until then. Manual installs at **/update** and **/gd** keep working, for example on a network without internet.
+When the update finishes, the page opens the GlowDeck controls by itself. Installs under **Install from files** do the same.
+
+If an update from GitHub fails, the page shows the error and download links for this board's files from the same release. Download them to your phone or computer, then choose both under **Install from files**. If the firmware is larger than the controller's update slot, the page links the `.factory.bin` USB image instead. This happens on boards first installed with stock WLED, which uses smaller app slots on 4 MB. Flash that image over USB once, as described in [Install once](#2-install-once). After that, updates from GitHub work.
+
+Requirements: internet access and, for firmware, OTA updates unlocked under **Settings → Security**. Downloads go only to github.com and GitHub's download hosts, over verified HTTPS. Prereleases are not offered. GlowDeck builds turn on WLED's NTP time sync by default. If NTP is off, an update turns it on and waits briefly for the clock. Right after a release is published its files take a few minutes to appear, so the check reports them as missing until then. Manual installs at **/update** and **/gd** keep working, for example on a network without internet.
 
 **Storage on 4 MB boards.** The filesystem holds 256 KB. Updates keep 48 KB free, or the presets file size plus 16 KB if that is larger, because WLED needs that much room to add presets. A large `presets.json` can leave too little room for the interface:
 
@@ -156,7 +160,7 @@ Only if the chip, memory configuration, bootloader and installed partition layou
 
 ## 3. Start game lights
 
-1. In WLED, open **Config → Time & Macros**, enable **Get time from NTP server** and save. Give the device time to sync. It needs DNS, a working clock and outbound HTTPS to `api-web.nhle.com` (NHL) or `site.api.espn.com` (all other leagues).
+1. In WLED, open **Config → Time & Macros** and check that **Get time from NTP server** is enabled. It is on by default in GlowDeck builds. Give the device time to sync. It needs DNS, a working clock and outbound HTTPS to `api-web.nhle.com` (NHL) or `site.api.espn.com` (all other leagues).
 2. Set the normal lighting you want to return to. Stop any older browser-based GlowDeck monitor, playlist, realtime input or nightlight. Unfreeze segments and select the ones to animate.
 3. Open **Sports** in GlowDeck on the same network, or bookmark **http://<controller-IP>/sports** for the standalone dashboard. Pick a league next to the team name, then a team. The initial selection is Utah in the NHL. Opening the page or changing teams previews the schedule without starting the lights. Pregame and upcoming times use your browser’s time zone.
 4. In **Settings**, set the TV delay from 0 to 180 seconds. The default is 20 seconds in addition to feed and polling delays. The built-in brightness limit ranges from 1 to 255 and starts at 100. Preset ID 0 uses a built-in effect. IDs 1–250 use saved WLED scenes with their own brightness on the primary. Receivers always run the built-in recipe for that event.
