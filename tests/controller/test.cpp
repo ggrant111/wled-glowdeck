@@ -866,6 +866,116 @@ static void testWhileArmed() {
   tick(app);
   assert(status(app)["armed"]==false);
 }
+static void soundSend(gd::Sports& app,const char* json) {
+  DynamicJsonDocument request(1024);
+  assert(!deserializeJson(request,json));
+  JsonObject root=request.as<JsonObject>();
+  app.readFromJsonState(root);
+  tick(app);
+}
+static string lastPlayed() {
+  return gd::Speaker::played.empty() ? "" : gd::Speaker::played.back();
+}
+static void sounds() {
+  using gd::Speaker;
+  soundBlob.clear();
+  gd::Sports app;
+  app.setup();
+  tick(app);
+  JsonObject snd=status(app)["sound"];
+  // Defaults: nothing wired, so nothing plays, and game events don't report it.
+  assert(snd["ready"]==false && snd["bclk"]==-1 && snd["vol"]==50 && snd["on"]==true);
+  assert(snd["picks"].size()==12 && snd["picks"][2]==int(gd::Synth::Horn) && snd["picks"][0]==0);
+  send(app,"test","DAL",70,"goal");
+  tick(app);
+  assert(Speaker::played.empty() && status(app)["sound"]["error"]=="");
+  tick(app,5000);
+  // A preview says why it is silent.
+  soundSend(app,R"({"glowdeck":{"cmd":"play","event":"goal"}})");
+  assert(status(app)["sound"]["error"]=="Set the speaker pins first" && Speaker::played.empty());
+
+  const char* wired=R"({"glowdeck":{"cmd":"sound","sound":{"on":true,"vol":70,"bclk":12,"ws":11,"dout":13,"amp":-1,)"
+                    R"("picks":[0,3,255,0,0,0,4,3,9,5,6,7]}}})";
+  correctPIN=false;
+  soundSend(app,wired);
+  assert(!soundCommits && status(app)["sound"]["error"]=="Unlock WLED settings before saving");
+  correctPIN=true;
+  // Shared pins and a missing data pin are refused.
+  soundSend(app,R"({"glowdeck":{"cmd":"sound","sound":{"on":true,"vol":70,"bclk":12,"ws":12,"dout":13,"amp":-1,"picks":[0,0,0,0,0,0,0,0,0,0,0,0]}}})");
+  assert(!soundCommits && status(app)["sound"]["error"]=="Invalid sound settings");
+  soundSend(app,R"({"glowdeck":{"cmd":"sound","sound":{"on":true,"vol":70,"bclk":12,"ws":11,"dout":-1,"amp":-1,"picks":[0,0,0,0,0,0,0,0,0,0,0,0]}}})");
+  soundSend(app,R"({"glowdeck":{"cmd":"sound","sound":{"on":true,"vol":101,"bclk":12,"ws":11,"dout":13,"amp":-1,"picks":[0,0,0,0,0,0,0,0,0,0,0,0]}}})");
+  soundSend(app,R"({"glowdeck":{"cmd":"sound","sound":{"on":true,"vol":70,"bclk":12,"ws":11,"dout":13,"amp":-1,"picks":[0,0,0,0,0,0,0,0,0,0,0,99]}}})");
+  assert(!soundCommits && status(app)["sound"]["error"]=="Invalid sound settings");
+  // A pin another WLED feature holds is reported, and nothing is opened.
+  Speaker::refuse="GPIO 12 is used by LEDs";
+  soundSend(app,wired);
+  assert(soundCommits==1 && soundBlob.size()==18);
+  snd=status(app)["sound"];
+  assert(snd["ready"]==false && snd["error"]=="GPIO 12 is used by LEDs");
+  // Saving again retries the pins.
+  soundSend(app,wired);
+  snd=status(app)["sound"];
+  assert(soundCommits==2 && snd["ready"]==true && snd["error"]=="" && snd["vol"]==70 && snd["bclk"]==12);
+  const int opens=Speaker::opens;
+  // A volume change keeps the open I2S channel.
+  soundSend(app,R"({"glowdeck":{"cmd":"sound","sound":{"on":true,"vol":40,"bclk":12,"ws":11,"dout":13,"amp":-1,)"
+                R"("picks":[0,3,255,0,0,0,4,3,9,5,6,7]}}})");
+  assert(Speaker::opens==opens && status(app)["sound"]["vol"]==40);
+
+  // Previews: the saved pick and volume, or the page's unsaved choice.
+  soundSend(app,R"({"glowdeck":{"cmd":"play","event":"win"}})");
+  assert(lastPlayed()=="sound 6 40");
+  soundSend(app,R"({"glowdeck":{"cmd":"play","event":"win","pick":8,"vol":90}})");
+  assert(lastPlayed()=="sound 8 90");
+  // A custom pick needs the uploaded clip.
+  const size_t before=Speaker::played.size();
+  soundSend(app,R"({"glowdeck":{"cmd":"play","event":"goal"}})");
+  assert(Speaker::played.size()==before && status(app)["sound"]["error"]=="Upload a clip for this event first");
+  clipFiles.insert("/gds-goal.wav");
+  assert(status(app)["sound"]["clips"]==0);
+  soundSend(app,R"({"glowdeck":{"cmd":"clips"}})");
+  assert(status(app)["sound"]["clips"]==int(1<<gd::Goal));
+  soundSend(app,R"({"glowdeck":{"cmd":"play","event":"goal"}})");
+  assert(lastPlayed()=="clip /gds-goal.wav 40" && status(app)["sound"]["error"]=="");
+
+  // Tests play the event's sound with the lights.
+  send(app,"test","DAL",70,"period");
+  tick(app);
+  assert(lastPlayed()=="sound 3 40");
+  tick(app,5000);
+  tick(app,200);
+  // While monitoring, events play once, when the lights show them.
+  send(app,"start");
+  tick(app);
+  reply(app,scores,schedule("1551"));
+  tick(app,200);
+  const size_t quiet=Speaker::played.size();
+  assert(Speaker::played.size()==quiet);
+  tick(app,10000);
+  reply(app,landing,game("1551",1));
+  tick(app,200);
+  assert(Speaker::played.size()==quiet+1 && lastPlayed()=="clip /gds-goal.wav 40");
+  tick(app,200);
+  assert(Speaker::played.size()==quiet+1);
+  // Muted: events stay silent, the lights still run.
+  soundSend(app,R"({"glowdeck":{"cmd":"sound","sound":{"on":false,"vol":40,"bclk":12,"ws":11,"dout":13,"amp":-1,)"
+                R"("picks":[0,3,255,0,0,0,4,3,9,5,6,7]}}})");
+  const int stops=Speaker::stops;
+  soundSend(app,R"({"glowdeck":{"cmd":"hush"}})");
+  assert(Speaker::stops==stops+1);
+  send(app,"stop");
+  tick(app);
+  assert(Speaker::stops==stops+2);
+
+  // A restart reads the saved sound settings and opens the speaker.
+  gd::Sports again;
+  again.setup();
+  tick(again);
+  snd=status(again)["sound"];
+  assert(snd["ready"]==true && snd["on"]==false && snd["picks"][2]==255 && snd["clips"]==int(1<<gd::Goal));
+  clipFiles.clear();
+}
 int main() {
   snapshotFields();
   branding();
@@ -885,6 +995,7 @@ int main() {
   espnFlow();
   phoneAlerts();
   testWhileArmed();
+  sounds();
   std::cout<<"GlowDeck controller tests passed ("<<urls.size()<<" requests, "
            <<writes<<" light writes)\n";
 }

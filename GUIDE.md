@@ -49,7 +49,7 @@ Check the available files under **Assets** on the release page. Never substitute
 
 - All profiles use WLED's optional pioarduino 55.03.39 platform with the ESP-IDF HTTPS client and certificate bundle. WLED's Audio Reactive usermod is included on the original ESP32 (4 MB and 8 MB) and the 8 MB and 16 MB S3 profiles, but not on the C3, `gd_s3_4m` or the S3 SuperMini, where flash is too tight.
 - 4 MB and 8 MB builds trim infrared, Alexa, Hue sync, Loxone, MQTT and DMX input. The 4 MB builds also trim PixelForge, 2D effects and 2D particle effects. `gd_esp32_4m` and `gd_c3_4m` keep the 1D particle (PS) effects; `gd_s3_4m` and the S3 SuperMini trim them too. Keep a backup of presets that depend on these features.
-- **Audio Reactive** is off until you enable it under Config → Usermods → AudioReactive. Choose a microphone type and pins to use a local mic. To follow another WLED controller's audio without a microphone, choose the microphone type **None - network receive only**, set Sync mode to **Receive** and use the same sync port as the sender, then reboot. When enabled it runs an audio task that takes roughly 15–25 KB of RAM. On boards without PSRAM, check `freeheap` in /json/info during a live game; Sports needs memory for HTTPS. Without Audio Reactive, the ♪ and ♫ effects run on WLED's simulated beat.
+- **Audio Reactive** is off until you enable it under Config → Usermods → AudioReactive. Choose a microphone type and pins to use a local mic. To follow another WLED controller's audio without a microphone, choose the microphone type **None - network receive only**, set Sync mode to **Receive** and use the same sync port as the sender, then reboot. When enabled it runs an audio task that takes roughly 15–25 KB of RAM. On boards without PSRAM, check `freeheap` in /json/info during a live game; Sports needs memory for HTTPS. Without Audio Reactive, the ♪ and ♫ effects run on WLED's simulated beat. A GlowDeck speaker can share the board with an I2S microphone on the S3 and original ESP32; see the [speaker wiring guide](docs/SOUND.md).
 - The C3 profile also disables GIF playback, ESP-NOW, and serial lighting protocols including Adalight. WebSockets are enabled for WLED Native. With the app connected, check for a positive `ws` count at `/json/info`. The main interface uses GlowDeck branding. The WLED base is still a preview. The sports dashboard uses HTTP. Check the final image size with the included verifier because PlatformIO's size summary can exclude sections that are present in the actual file.
 - **4 MB boards require WLED's larger app partition layout.** The stock 1.5 MiB OTA slots are too small. Each slot in `WLED_ESP32_4MB_256KB_FS.csv` is 0x1D0000 bytes, leaving a 256 KiB filesystem. Check that your presets, configuration and custom files will fit. Changing layouts requires USB.
 - The 8 MB and 16 MB profiles use WLED's `WLED_ESP32_8MB.csv` and `WLED_ESP32_16MB_9MB_FS.csv` respectively. Support for ESP8266, 2 MB boards, octal flash and other ESP32 variants is outside this release.
@@ -237,6 +237,16 @@ The controller can send a push notification for game events through [ntfy](https
 4. Tap **Send test alert**, then **Save to controller**.
 
 Alerts are sent by the controller while it is monitoring, so the page can be closed. They follow the TV delay, like the lights, and show the score, for example `WSH 0 - 1 DAL`. Tapping one opens the Sports page on your home network. Monitoring started mid-game doesn't alert earlier events. Each alert is one HTTPS request, sent between score updates; if delivery fails, Game lights says so and monitoring continues. Anyone who knows a topic name can read and post to it, so keep it private, or enter a topic on your own ntfy server (`https://your-server/topic`). The topic URL is visible in `/json/info` on your local network.
+
+### Game sounds
+
+With an I2S amplifier and a speaker on the controller, GlowDeck plays a sound with each event. Sounds start with the lights, so they follow the TV delay. **Test lights** plays them too.
+
+- **Sports → Sound** sets the amplifier pins, the volume and a sound for each event.
+- There are ten built-in sounds, such as a goal horn, whistle, buzzer, fanfare and "womp womp". You can also upload your own clip per event.
+- Sound settings save separately from the other Sports settings, even while monitoring. Saving them needs the WLED settings PIN when one is set.
+
+On the ESP32-S3 and the original ESP32, the speaker uses the second I2S port, so Audio Reactive can keep an I2S microphone. The ESP32-C3 has one I2S port, so it can't run a speaker and an I2S microphone together. Wiring tables for the ESP32-S3 N16R8 and other boards, with an INMP441 microphone, are in the [speaker wiring guide](docs/SOUND.md).
 
 ### Other leagues
 
