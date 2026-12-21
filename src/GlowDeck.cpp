@@ -202,6 +202,7 @@ class Sports final : public Usermod {
   uint32_t ticket=0, nextPoll=0, testEnd=0, lastPublish=0;
   uint32_t detailId=0, group=0;
   uint8_t failures=0;
+  bool scanned=false; // ESPN daily scoreboard read since arming or a reset
   Effect attempted=None, alerted=None;
   Alerts alerts;
   bool once=false, restoring=false;
@@ -323,7 +324,7 @@ class Sports final : public Usermod {
   void clearGame() {
     view.game=Game(); view.seen=false; view.http=0; group=0;
     for(auto& line:view.log)line=Record();
-    detailId=0; failures=0;
+    detailId=0; failures=0; scanned=false;
   }
   void command(Command& c,uint32_t now) {
     if(c.type==Stop) {
@@ -367,6 +368,7 @@ class Sports final : public Usermod {
         memcpy(view.cfg.tint,c.options.tint,sizeof(view.cfg.tint));
       } else if(network.busy())return;
       if(!view.armed && now-view.updated>120000)detailId=0;
+      if(!detailId)scanned=false; // a manual refresh checks the whole day
       once=true; nextPoll=now;
       view.feed=updating(); view.http=0;
       return;
@@ -393,7 +395,7 @@ class Sports final : public Usermod {
     if(c.type==Save)saved=c.options;
     if(!c.options.sameTeam(view.cfg))clearGame();
     ++ticket;
-    detailId=0; failures=0;
+    detailId=0; failures=0; scanned=false;
     once=false;
     view.cfg=c.options;
     view.error="";
@@ -415,11 +417,19 @@ class Sports final : public Usermod {
       once=true; nextPoll=now;
     }
   }
+  // A game hours away doesn't need a poll every minute. Pregame begins 45
+  // minutes before the start, so the last hour keeps the one-minute cadence.
+  static uint32_t untilStart(const Game& g) {
+    const uint32_t at=g.startUTC[0]?unixTime(g.startUTC):0, t=uint32_t(time(nullptr));
+    if(!at || t<1704067200UL)return 60000UL;
+    const int32_t left=int32_t(at-t);
+    return left>3*3600?900000UL:left>3600?300000UL:60000UL;
+  }
   const char* updating() const { return view.cfg.league?"Updating ESPN":"Updating NHL"; }
   void failure(const char* msg,uint32_t now) {
     view.feed=msg;
     if(failures<5)++failures;
-    if(failures>=3)detailId=0;
+    if(failures>=3){detailId=0;scanned=false;}
     nextPoll=now+(10000UL << (failures-1));
   }
   void poll(uint32_t now) {
@@ -433,7 +443,10 @@ class Sports final : public Usermod {
         view.updated=now;
         view.game=r.game;
         const Phase phase=r.game.phase;
-        detailId=(phase==Live || phase==Pregame)?r.game.id:0;
+        // ESPN follows any known upcoming game by id (one small event).
+        // NHL discovery already reads only the day's or week's schedule.
+        if(!detailId)scanned=true;
+        detailId=(phase==Live || phase==Pregame || (view.cfg.league && phase==Future))?r.game.id:0;
         if(view.armed) {
           engine.observe(r.game,now,view.cfg.delay,view.cfg.colors,leagues[view.cfg.league].kind);
           if(phase==Live && !r.game.inter && !r.game.so && engine.strength()!=Even)
@@ -442,7 +455,7 @@ class Sports final : public Usermod {
         if(r.group)group=r.group;
         view.feed=!r.game.id?(view.cfg.league?"No upcoming game":"No game in the next 7 days"):
           view.cfg.league?"ESPN connected":"NHL connected";
-        nextPoll=now+(phase==Live?10000UL:phase==Pregame?30000UL:phase==Future?60000UL:300000UL);
+        nextPoll=now+(phase==Live?10000UL:phase==Pregame?30000UL:phase==Future?untilStart(r.game):300000UL);
       }
       publish();
     }
@@ -450,7 +463,7 @@ class Sports final : public Usermod {
       once=false;
       char id[12];
       snprintf(id,sizeof(id),"%lu",(unsigned long)view.cfg.espnTeam); // valid() caps it at 7 digits
-      const char* why=network.start(ticket,view.cfg.league?id:view.cfg.team,detailId,view.cfg.league,group);
+      const char* why=network.start(ticket,view.cfg.league?id:view.cfg.team,detailId,view.cfg.league,group,!scanned);
       if(why){view.http=0;failure(why,now);}
       else if(!view.seen || !view.armed)view.feed=updating();
       publish();

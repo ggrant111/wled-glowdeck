@@ -82,16 +82,6 @@ private:
     out[20]=0;
     return true;
   }
-  static uint32_t unixTime(const char* s){
-    auto num=[](const char* p,int n){int v=0;while(n--)v=v*10+(*p++-'0');return v;};
-    int y=num(s,4),m=num(s+5,2),d=num(s+8,2);
-    if(m<1||m>12||d<1||d>31||y<2000)return 0;
-    // days from civil (Howard Hinnant)
-    y-=m<=2;
-    const int era=y/400, yoe=y-era*400, doy=(153*(m+(m>2?-3:9))+2)/5+d-1;
-    const long days=long(era)*146097+long(yoe)*365+yoe/4-yoe/100+doy-719468;
-    return uint32_t(days*86400L+num(s+11,2)*3600L+num(s+14,2)*60L+num(s+17,2));
-  }
   static uint8_t priority(Phase p){
     return p==Live?4:p==Pregame?3:p==Future?2:p==Final?1:0;
   }
