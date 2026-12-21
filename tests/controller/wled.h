@@ -95,6 +95,13 @@ struct Speaker {
   const char* error() const { return ""; }
   int8_t port() const { return on?1:-1; }
   static bool exists(const char* path) { return clipFiles.count(path)>0; }
+  static bool rename(const char* from, const char* to) {
+    auto f=clipFiles.find(from);
+    if(f==clipFiles.end() || clipFiles.count(to))return false;
+    clipFiles[to]=f->second;
+    clipFiles.erase(f);
+    return true;
+  }
   static size_t head(const char* path, uint8_t* out, size_t n) {
     auto f=clipFiles.find(path);
     if(f==clipFiles.end())return 0;

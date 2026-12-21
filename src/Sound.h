@@ -19,6 +19,9 @@ struct SoundConfig {
   // Any event can use any built-in or uploaded sound.
   static constexpr uint8_t clipBase=100, maxClips=16;
   static bool isClip(uint8_t pick) { return pick>=clipBase && pick<clipBase+maxClips; }
+  // v2.2.1-audio stored one clip per event as /gds-<event>.wav, picked with 255. Saved settings
+  // load with it; the first loop moves those clips into the library (Sound::migrate).
+  static constexpr uint8_t legacyClip=255;
   uint8_t on=1, volume=50;
   // I2S bit clock, word select (LRCLK), data out; amp is the optional enable pin
   // (NS4168 CTRL, MAX98357A SD). -1: not connected.
@@ -41,7 +44,7 @@ struct SoundConfig {
     }
     // The three signal pins are all set or all unset.
     if((bclk<0)!=(ws<0) || (bclk<0)!=(dout<0) || (amp>=0 && bclk<0))return false;
-    for(auto s:pick)if(s>=Synth::count && !isClip(s))return false;
+    for(auto s:pick)if(s>=Synth::count && !isClip(s) && s!=legacyClip)return false;
     return true;
   }
   bool store(bool write) {
@@ -238,6 +241,7 @@ public:
   const char* error() const { return fault; }
   int8_t port() const { return unit; }
   static bool exists(const char* path) { return WLED_FS.exists(path); }
+  static bool rename(const char* from, const char* to) { return WLED_FS.rename(from,to); }
   // Reads the first bytes of a file (for the sound's header and name). Returns the count.
   static size_t head(const char* path, uint8_t* out, size_t n) {
     File f=WLED_FS.open(path,"r");
@@ -297,6 +301,29 @@ class Sound {
     speaker.play(j);
   }
 
+  // Moves v2.2.1-audio's per-event clips into the library, keeping each event on its clip.
+  void migrate() {
+    bool moved=false;
+    char from[32], to[24];
+    for(uint8_t i=0;i<None;++i) {
+      snprintf(from,sizeof(from),"/gds-%s.wav",nameOf(Effect(i)));
+      uint8_t id=SoundConfig::maxClips;
+      if(Speaker::exists(from)) {
+        for(uint8_t k=0;k<SoundConfig::maxClips;++k) {
+          clipPath(to,sizeof(to),k);
+          if(!Speaker::exists(to)){id=k;break;}
+        }
+        if(id<SoundConfig::maxClips && !Speaker::rename(from,to))id=SoundConfig::maxClips;
+      }
+      if(cfg.pick[i]==SoundConfig::legacyClip) {
+        cfg.pick[i]=id<SoundConfig::maxClips?uint8_t(SoundConfig::clipBase+id):0;
+        moved=true;
+      }
+    }
+    if(moved)cfg.store(true);
+    rescan=true;
+  }
+
 public:
   static constexpr uint8_t saved=254; // preview: use the saved pick or volume
   void setup() {
@@ -329,7 +356,7 @@ public:
   bool loop() {
     if(!changes || !previews)return false;
     bool changed=false;
-    if(!opened) { opened=changed=true; problem=speaker.open(cfg); } // after every usermod's setup
+    if(!opened) { opened=changed=true; migrate(); problem=speaker.open(cfg); } // after every usermod's setup
     Change m;
     if(xQueueReceive(changes,&m,0)==pdTRUE) {
       changed=true;

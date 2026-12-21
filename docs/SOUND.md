@@ -160,7 +160,7 @@ Your browser converts each sound before uploading it:
 - It picks the best sample rate that fits the controller's free space.
 - It stores the name inside the file. The controller saves the sound as `/gdc-<n>.wav` (n from 0 to 15).
 
-Each sound in the **Your sounds** list shows its length and the events that use it. ▶ plays it, and **Remove** deletes it. Removing a sound sets the events that used it to Off; tap **Save sound** to keep that. If a saved event points to a sound that's gone, its menu shows **Missing sound**. Use only audio you have the rights to.
+Each sound in the **Your sounds** list shows its length and the events that use it. ▶ plays it, and **Remove** deletes it. Removing a sound sets the events that used it to Off; tap **Save sound** to keep that. If a saved event points to a sound that's gone, its menu shows **Missing sound**. Clips uploaded with v2.2.1-audio (one per event) move into the library on the first start after updating, and their events keep playing them. Use only audio you have the rights to.
 
 On 4 MB boards the filesystem also holds the GlowDeck interface, so only a few seconds of clip fit. Keep clips short, or use the built-in sounds.
 
