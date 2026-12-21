@@ -1672,6 +1672,8 @@ body.gdWide #gdQP{padding-top:8px}
  --c-sb:#0002;--c-sbh:#0004;--inset:#f0f0f4
 }
 [hidden],#btns {display:none!important}
+/* Info and Controllers end above the phone tab bar, so their last buttons stay reachable. */
+.modal {bottom:var(--bh);padding-bottom:max(24px,env(safe-area-inset-bottom))}
 button,input,select,textarea {font-family:inherit}
 button:focus-visible,input:focus-visible,select:focus-visible {outline:2px solid var(--accent);outline-offset:2px}
 button {touch-action:manipulation}

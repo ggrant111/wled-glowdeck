@@ -585,6 +585,15 @@ function gdPresetLook(id) {
 	return `<span class="gdPsLook" aria-hidden="true">${bar}${info ? '<small>'+esc(info)+'</small>' : ''}</span>`;
 }
 
+// Menu → Restart controller. Asks first, then stays on the page, which reconnects
+// once the controller is back.
+async function gdRestart() {
+	const name = gId('namelabel').textContent.trim() || 'the controller';
+	if (!confirm('Restart '+name+'? The lights go out for a few seconds.')) return;
+	try { await requestJson({rb:true}); } catch(e) {}
+	showToast('Restarting '+name+'…');
+}
+
 function gdPress(e) {
 	if (e.key==='Enter' || e.key===' ') {
 		e.preventDefault();
