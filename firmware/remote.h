@@ -1,7 +1,7 @@
 // Updates from GitHub releases, started from /gd and run in one background task.
-// Check: read the 64-byte header of this board's .gdu in the latest release and remember the
-// release tag that github.com redirects to. Install: download that same tag's SHA256SUMS.txt,
-// then optionally <board>.ota.bin into the idle OTA slot, then <board>.gdu. The interface is
+// Resolve the latest tag through SHA256SUMS.txt, then check its board-specific GDU header.
+// Re-read the pinned manifest on install, including after a low-memory restart.
+// Write optional firmware into the idle OTA slot before downloading the interface. The interface is
 // verified and installed with the same code as an upload. New firmware becomes the boot image
 // only once both downloads have passed, and the controller then restarts.
 // Only github.com and GitHub's download hosts are contacted, over verified TLS.
@@ -33,6 +33,7 @@ struct State {
   volatile Phase phase=Idle;
   volatile uint32_t done=0,total=0;
   uint32_t size=0;          // interface package size in the latest release
+  bool legacy=false;
   bool tight=false;         // the user agreed to use the presets margin for the interface
   volatile bool ok=false;   // outcome of the last job
   volatile bool usb=false;  // the release firmware is larger than this controller's update slot
@@ -282,26 +283,24 @@ bool header(const uint8_t* p,gdu::Header& h){
   memcpy(&h,p,sizeof(h));
   return !memcmp(h.magic,"GDU2501!",8) && !strncmp(h.board,GD_BOARD,sizeof(h.board));
 }
-const char* check(){
-  Get g;
-  char tag[sizeof(st.tag)]="";
-  if(const char* e=open(g,"latest/download/" GD_BOARD ".gdu","bytes=0-63",tag))return e;
-  uint8_t head[64];
-  gdu::Header h{};
-  if(g.read(head,sizeof(head))!=int(sizeof(head)) || !header(head,h))
-    return "The latest release has no interface for this board";
-  if(!tag[0])return "Unexpected release address";
-  memcpy(st.tag,tag,sizeof(tag));
-  st.size=96+h.mainSize+h.sportsSize;
-  return nullptr;
+// A tag can be 31 bytes and the board profile up to 23. The tag appears twice.
+void assetPath(char (&path)[128],const char* tag,bool legacy,const char* suffix){
+  snprintf(path,sizeof(path),"download/%s/%s%s%s%s",tag,GD_BOARD,legacy?"":"_v",
+           legacy?"":(tag[0]=='v'?tag+1:tag),suffix);
 }
-// Digests of this board's firmware and interface from the release's SHA256SUMS.txt.
-const char* sums(uint8_t fw[32],uint8_t ui[32]){
+// An empty tag requests discovery. Otherwise use exactly the release we checked.
+const char* sums(char* tag,bool& legacy,uint8_t fw[32],uint8_t ui[32]){
   char path[64];
-  snprintf(path,sizeof(path),"download/%s/SHA256SUMS.txt",st.tag);
+  const bool latest=!tag[0];
+  snprintf(path,sizeof(path),"download/%s/SHA256SUMS.txt",tag);
   Get g;
-  if(const char* e=open(g,path))return e;
-  gdsums::Parser parse(GD_BOARD ".ota.bin",GD_BOARD ".gdu");
+  if(const char* e=open(g,latest?"latest/download/SHA256SUMS.txt":path,nullptr,latest?tag:nullptr))return e;
+  if(!tag[0])return "Unexpected release address";
+  char ota[72],gduName[72];
+  const char* version=tag[0]=='v'?tag+1:tag;
+  snprintf(ota,sizeof(ota),GD_BOARD "_v%s.ota.bin",version);
+  snprintf(gduName,sizeof(gduName),GD_BOARD "_v%s.gdu",version);
+  gdsums::Parser current(ota,gduName),old(GD_BOARD ".ota.bin",GD_BOARD ".gdu");
   char buf[256];
   int64_t total=0;
   for(;;){
@@ -310,13 +309,36 @@ const char* sums(uint8_t fw[32],uint8_t ui[32]){
     if(!k)break;
     total+=k;
     if(total>65536)return "The release checksum file is too large";
-    parse.feed(buf,k);
+    current.feed(buf,k);
+    old.feed(buf,k);
   }
-  parse.finish();
+  current.finish();
+  old.finish();
+  // Never combine files from different naming formats.
+  legacy=!current.found[0] && !current.found[1];
+  const auto& parse=legacy?old:current;
   if(!total || (g.length>0 && total!=g.length))return "Could not read the release checksums";
   if(!parse.found[0] || !parse.found[1])return "This board is missing from the release checksums";
   memcpy(fw,parse.digest[0],32);
   memcpy(ui,parse.digest[1],32);
+  return nullptr;
+}
+const char* check(){
+  Get g;
+  char tag[sizeof(st.tag)]="";
+  bool legacy=false;
+  uint8_t fw[32],ui[32];
+  if(const char* e=sums(tag,legacy,fw,ui))return e;
+  char path[128];
+  assetPath(path,tag,legacy,".gdu");
+  if(const char* e=open(g,path,"bytes=0-63"))return e;
+  uint8_t head[64];
+  gdu::Header h{};
+  if(g.read(head,sizeof(head))!=int(sizeof(head)) || !header(head,h))
+    return "The latest release has no interface for this board";
+  st.legacy=legacy;
+  memcpy(st.tag,tag,sizeof(tag));
+  st.size=96+h.mainSize+h.sportsSize;
   return nullptr;
 }
 struct Sha {
@@ -329,8 +351,8 @@ struct Sha {
 const esp_partition_t* staged=nullptr;
 // Write the firmware to the idle OTA slot without selecting it for boot.
 const char* firmware(const uint8_t want[32]){
-  char path[80];
-  snprintf(path,sizeof(path),"download/%s/%s.ota.bin",st.tag,GD_BOARD);
+  char path[128];
+  assetPath(path,st.tag,st.legacy,".ota.bin");
   // Reserve the buffer before the HTTPS connection takes its share of memory.
   std::unique_ptr<uint8_t[]> buf(new (std::nothrow) uint8_t[2048]);
   if(!buf)return lowMemory("for the firmware download");
@@ -384,8 +406,8 @@ const char* firmware(const uint8_t want[32]){
   return nullptr;
 }
 const char* interface(const uint8_t want[32]){
-  char path[80];
-  snprintf(path,sizeof(path),"download/%s/%s.gdu",st.tag,GD_BOARD);
+  char path[128];
+  assetPath(path,st.tag,st.legacy,".gdu");
   Get g;
   if(const char* e=open(g,path))return e;
   if(g.length<96 || g.length>int64_t(gdu::maxSize))return "The interface package has an unexpected size";
@@ -421,7 +443,7 @@ const char* interface(const uint8_t want[32]){
 const char* install(){
   uint8_t fwSum[32],uiSum[32];
   mark(st.job==All?Firmware:Interface);
-  if(const char* e=sums(fwSum,uiSum))return e;
+  if(const char* e=sums(st.tag,st.legacy,fwSum,uiSum))return e;
   if(st.job==All)
     if(const char* e=firmware(fwSum))return e;
   mark(Interface);
@@ -560,7 +582,7 @@ bool viaBrowser(){
 }
 // Appends ,"fw":...,"gh":{...}} at `at`, which holds the closing brace of /gd/status.
 void status(char* at,size_t size){
-  snprintf(at,size,R"(,"fw":"%s","repo":"%s","ota":%s,"gh":{"web":%s,"phase":%u,"done":%u,"total":%u,"tag":"%s","size":%u,"ok":%s,"usb":%s,"msg":"%s"}})",
+  snprintf(at,size,R"(,"fw":"%s","repo":"%s","ota":%s,"gh":{"web":%s,"phase":%u,"done":%u,"total":%u,"tag":"%s","size":%u,"ok":%s,"usb":%s,"legacy":%s,"msg":"%s"}})",
     GD_VERSION,GD_REPO,
 #ifdef WLED_DISABLE_OTA
     "false",
@@ -568,7 +590,7 @@ void status(char* at,size_t size){
     otaLock?"false":"true",
 #endif
     viaBrowser()?"true":"false",
-    unsigned(st.phase),unsigned(st.done),unsigned(st.total),st.tag,unsigned(st.size),st.ok?"true":"false",st.usb?"true":"false",st.msg);
+    unsigned(st.phase),unsigned(st.done),unsigned(st.total),st.tag,unsigned(st.size),st.ok?"true":"false",st.usb?"true":"false",st.legacy?"true":"false",st.msg);
 }
 void routes(){
   resume();
