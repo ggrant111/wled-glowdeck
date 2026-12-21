@@ -1954,16 +1954,25 @@ dialog.sheet {color:var(--c-f);padding-bottom:max(env(safe-area-inset-bottom),16
  #hexw label {gap:4px}
  #hexw label:before {display:none}
 }
-@media(max-width:799px) {
- .gdCompact .device {height:62px;padding:0 14px;display:flex;gap:12px}
- .gdCompact #top #buttonPower {width:40px;height:40px}
- .gdCompact #buttonPower svg {width:20px;height:20px}
- .gdCompact #namelabel {font-size:var(--gd-fs-l)}
- .gdCompact .status {display:none}
- .gdCompact #top #controller {flex:1;max-width:42%;margin:0}
- .gdCompact #briwrap {width:auto;flex:1;margin:0 0 0 auto;gap:8px}
- .gdCompact #briwrap label {display:none}
- .gdCompact #top #gdQP {display:none}
+/* Compact card while the content is scrolled: one row with power, name and brightness. */
+.gdCompact .device {height:62px;padding:0 14px;display:flex;gap:12px}
+.gdCompact #top #buttonPower {width:40px;height:40px}
+.gdCompact #buttonPower svg {width:20px;height:20px}
+.gdCompact #namelabel {font-size:var(--gd-fs-l)}
+.gdCompact .status {display:none}
+.gdCompact #top #controller {flex:1;max-width:42%;margin:0}
+.gdCompact #briwrap {width:auto;flex:1;margin:0 0 0 auto;gap:8px}
+.gdCompact #briwrap label {display:none}
+.gdCompact #top #gdQP {display:none}
+@media(min-width:800px) {
+ .gdCompact .device {height:76px;padding:0 24px;gap:18px}
+ .gdCompact #top #buttonPower {width:48px;height:48px}
+ .gdCompact #buttonPower svg {width:22px;height:22px}
+ .gdCompact #namelabel {font-size:var(--gd-fs-xl)}
+ .gdCompact #top #controller {flex:none;max-width:34%}
+ .gdCompact #briwrap {flex:none;width:36%;display:flex;font-size:var(--gd-fs-m)}
+ .gdCompact #briwrap .sliderwrap {flex:1}
+ .gdCompact #gdBriPct {order:1;text-align:right;min-width:39px}
 }
 @media(max-height:560px) {
  :root {--dbh:52px;--gap:12px}

@@ -3912,23 +3912,26 @@ function size() {
 	updateTablinks(gId('gdPanel').firstChild?4:iSlide);
 }
 
-// Phones: shrink the controller card to one row while the open tab is scrolled
-// down, and restore it at the top. The scroll position is shifted by the height
-// the card gives up, so the content under the finger stays put.
+// Shrink the controller card to one row as soon as the open tab's content starts moving under it,
+// and restore it at the top. The card shrinks from the bottom and the content follows, so nothing
+// is hidden behind the card before it collapses. Only when the tab still scrolls with the smaller
+// card: otherwise the scroll position would drop back to the top and the card flip back and forth.
 function gdCompactOK() {
-	return wW<800 && !simplifiedUI && !pcMode && !gId('gdPanel').firstChild;
+	return !simplifiedUI && !gId('gdPanel').firstChild;
 }
-function gdCompact() {
-	const tab = gEBCN('tabcontent')[iSlide], b = d.body.classList;
+function gdCompact(e) {
+	const t = e && e.target, b = d.body.classList;
+	const tab = t && t.classList && t.classList.contains('tabcontent') ? t : gEBCN('tabcontent')[iSlide];
 	if(!tab) return;
 	const was = b.contains('gdCompact');
-	const on = gdCompactOK() && (was ? tab.scrollTop>4 : tab.scrollTop>200);
+	// Height the card gives up: it shrinks to the compact row (62 px on phones, 76 px wider).
+	const shrink = gId('top').offsetHeight - (wW<800 ? 62 : 76);
+	// Wide layout: the panels scroll separately; stay compact while any of them is scrolled.
+	const down = pcMode ? [...gEBCN('tabcontent')].some(x=>x.scrollTop>0) : tab.scrollTop>0;
+	const on = gdCompactOK() && (was ? down : tab.scrollTop>4 && tab.scrollHeight-tab.clientHeight>shrink+16);
 	if(on===was) return;
-	const h0 = gId('top').offsetHeight;
 	b.toggle('gdCompact',on);
 	size();
-	const shift = h0 - gId('top').offsetHeight;
-	if(on) tab.scrollTop -= shift;
 }
 
 function togglePcMode() {

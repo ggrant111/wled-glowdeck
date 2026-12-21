@@ -45,6 +45,7 @@ With Playwright and Chromium available, use these checks after the UI build. Set
 node tests/gdu.cjs dist/ui/gd_esp32_4m.gdu
 node tests/gdu.cjs dist/ui/gd_c3_4m.gdu
 node tests/segments.cjs
+node tests/compact.cjs
 node tests/controllers.cjs
 node tests/schedules.cjs
 node tests/dashboard.cjs
@@ -175,4 +176,4 @@ For manual builds copy the four files in web/glowdeck/ into wled00/data/ before 
 
 GlowDeck removes the upstream upgrade survey (`version-info.json` prompt) from its interface on every board. This does not change OTA installation.
 
-The filesystem package uses WLED's pinned HTML minifier and Zopfli dependencies for the copy of the Sports page in the disposable checkout. The original page is preserved for manual builds. The verifier regenerates the compact version for comparison. Run `node tests/preview.cjs` to check the 1D browser previews. After a build, run `node tests/segments.cjs .build/WLED` to drive the Segments page against a simulated controller. It uses `iro.js` and `rangetouch.js` from that checkout and checks dragging, Undo, the drawer, Apply, Auto Setup, Identify cleanup, bulk power, warnings, templates and the 2D fallback. Distinct frames test coverage and motion, not exact agreement with firmware timing, live audio or user colors.
+The filesystem package uses WLED's pinned HTML minifier and Zopfli dependencies for the copy of the Sports page in the disposable checkout. The original page is preserved for manual builds. The verifier regenerates the compact version for comparison. Run `node tests/preview.cjs` to check the 1D browser previews. After a build, run `node tests/segments.cjs .build/WLED` to drive the Segments page against a simulated controller. It uses `iro.js` and `rangetouch.js` from that checkout and checks dragging, Undo, the drawer, Apply, Auto Setup, Identify cleanup, bulk power, warnings, templates and the 2D fallback. `node tests/compact.cjs .build/WLED` checks that the controller card shrinks as soon as a tab scrolls, on phones, desktop and the wide layout. Distinct frames test coverage and motion, not exact agreement with firmware timing, live audio or user colors.
