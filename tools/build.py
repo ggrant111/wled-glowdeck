@@ -1,5 +1,5 @@
 """Build GlowDeck in its own pinned WLED checkout. Never uploads to a device."""
-from ui_package import main_page, pack, prepare, recovery
+from ui_package import main_page, pack, prepare, recovery, VERSION
 import argparse, re, shutil, subprocess, sys
 from verify import verify, ROOT, compact_page
 
@@ -64,6 +64,10 @@ def stage_web():
     # WLED's bundler checks input mtimes. Leave unchanged inputs alone.
     pages={name:(ROOT/'web/glowdeck'/name).read_bytes()
            for name in ('index.htm','index.css','index.js','common.js','style.css')}
+    # The settings pages' header shows the same version as the firmware and .gdu.
+    stamp=b"var GD_VER = 'dev';"
+    if pages['common.js'].count(stamp)!=1:sys.exit('Version line missing from common.js')
+    pages['common.js']=pages['common.js'].replace(stamp,("var GD_VER = '"+VERSION+"';").encode())
     pages.update(wled_pages())
     for name,data in pages.items():
         path=checkout/'wled00/data'/name

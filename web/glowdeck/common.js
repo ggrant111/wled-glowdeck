@@ -23,7 +23,9 @@ var loc = false, locip, locproto = "http:";
 		d.head.appendChild(css);
 		var b = cE('div');
 		b.id = 'devBanner';
-		b.innerHTML = '<a href="/">GLOW<span>DECK</span></a><small>GlowDeck Sports 2.10.0 \u00b7 WLED preview</small>';
+		// tools/build.py stamps the release version into this line.
+		var GD_VER = 'dev';
+		b.innerHTML = '<a href="/">GLOW<span>DECK</span></a><small>GlowDeck Sports ' + GD_VER + ' \u00b7 WLED preview</small>';
 		b.firstChild.href = getURL('/');
 		d.body.insertBefore(b, d.body.firstChild);
 	}
