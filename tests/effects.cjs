@@ -1,0 +1,118 @@
+// Effects tab: family rows, category chips, search and the badges that show what an effect uses.
+// Quick presets show the palette when the saved effect draws from one.
+// Usage: node tests/effects.cjs [WLED checkout, default .build/WLED] (supplies iro.js and rangetouch.js)
+const {chromium,devices}=require('playwright');
+const assert=require('node:assert/strict');
+const {makeDevice,attach}=require('./segments.cjs');
+function device(){
+ const dev=makeDevice(45);
+ // WLED effect metadata: sliders;colors;palette;flags;defaults
+ dev.fxdata=dev.fx.map(()=>'');
+ Object.assign(dev.fxdata,{1:'!,Duty cycle;!,!;!;01',9:'!,Size;;!',64:'!,# of balls;!,!;!;1v',66:'Cooling,Spark rate;;!;1;pal=35',68:'!,Bin;!,!;!;1f'});
+ dev.state.AudioReactive={on:false};
+ dev.presets={0:{},
+  1:{n:'Warm',seg:[{col:[[255,170,90]],fx:0,pal:0}]},
+  2:{n:'Party',seg:[{col:[[255,0,0]],fx:9,pal:3}]},
+  3:{n:'Alert',seg:[{col:[[255,0,0]],fx:1,pal:0}]},
+  4:{n:'Rainbow',seg:[{col:[[0,0,255]],fx:9,pal:0}]},
+  5:{n:'Duo',seg:[{col:[[0,0,255],[255,255,0]],fx:1,pal:2}]}};
+ return dev;
+}
+const PALX={m:0,p:{0:[[0,85,0,171],[128,229,0,27],[255,85,0,171]],1:['r','r'],2:['c1','c2'],3:[[0,0,255,0],[255,0,0,255]]}};
+(async()=>{
+ const browser=await chromium.launch({executablePath:process.env.CHROMIUM||undefined});
+ try{
+  for(const [name,opts] of [['phone',{...devices['iPhone 13'],deviceScaleFactor:1}],['desktop',{viewport:{width:1280,height:860}}]]){
+   const ctx=await browser.newContext(opts),page=await ctx.newPage();
+   const errors=[];page.on('pageerror',e=>errors.push(e.message));
+   const dev=device();
+   await attach(page,dev);
+   await page.route('**/json/palx*',r=>r.fulfill({contentType:'application/json',headers:{'Access-Control-Allow-Origin':'*'},body:JSON.stringify(PALX)}));
+   await page.goto('http://wled.local/');
+   await page.waitForTimeout(2500);
+
+   // Quick presets: palette pill when the effect draws a palette, otherwise the main color.
+   const swatch=id=>page.$eval(`#gdQP [data-p="${id}"] .presetDot`,e=>({pal:e.classList.contains('presetPal'),bg:e.style.background}));
+   let s=await swatch(1);
+   assert(!s.pal&&s.bg.includes('rgb(255, 170, 90)'),name+': Solid shows its color');
+   s=await swatch(2);
+   assert(s.pal&&s.bg.includes('linear-gradient')&&s.bg.includes('rgb(0, 255, 0)'),name+': a palette effect shows its palette');
+   s=await swatch(3);
+   assert(!s.pal&&s.bg.includes('rgb(255, 0, 0)'),name+': Default palette with color slots shows the color');
+   s=await swatch(4);
+   assert(s.pal&&s.bg.includes('rgb(85, 0, 171)'),name+': Default palette on a palette-only effect shows the palette');
+   s=await swatch(5);
+   assert(s.pal&&s.bg.includes('rgb(0, 0, 255)')&&s.bg.includes('rgb(255, 255, 0)'),name+': color palettes use the preset colors');
+   // The Presets list bar follows the same rule.
+   assert.match(await page.$eval('#pcont .gdPsBar',e=>e.style.background),/gradient/);
+
+   await page.evaluate(()=>openTab(1));
+   await page.waitForTimeout(600);
+   // Browse: a row per family, every effect exactly once.
+   const secs=await page.$$eval('#gdGrid .gdSec',a=>a.map(s=>({id:s.dataset.sec,n:s.querySelectorAll('.gdTile').length,count:+s.querySelector('small').textContent})));
+   assert(secs.length>=5,name+': several sections');
+   assert(secs.every(x=>x.n===x.count&&x.n>0),name+': section counts match their rows');
+   assert.equal(secs[0].id,'rainbow');
+   const ids=await page.$$eval('#gdGrid .gdTile',a=>a.map(t=>t.dataset.fx));
+   assert.equal(new Set(ids).size,ids.length,name+': no duplicates without favorites');
+   assert(secs.some(x=>x.id==='audio'&&x.n===2),name+': sound-reactive effects grouped by their flags');
+   // Rows scroll sideways.
+   const row=await page.$eval('#gdGrid .gdSec .gdRow',r=>({o:getComputedStyle(r).overflowX,w:r.scrollWidth>r.clientWidth}));
+   assert(row.o==='auto'&&row.w,name+': rows scroll sideways');
+   // Arrows only with a mouse.
+   assert.equal(await page.isVisible('.gdArrow'),name==='desktop',name+': arrows only where there is a mouse');
+   if(name==='desktop'){
+    const r=page.locator('#gdGrid .gdRow').first();
+    await page.locator('.gdArrow[data-d="1"]').first().click();
+    await page.waitForTimeout(700);
+    assert((await r.evaluate(e=>e.scrollLeft))>100,'arrow scrolls the row');
+   }
+   // Badges.
+   const label=id=>page.$eval(`#gdGrid [data-fx="${id}"] button`,b=>b.getAttribute('aria-label'));
+   assert.equal(await label(66),'Fire 2012. Uses a palette');
+   assert.equal(await label(1),'Blink. Uses a palette. Uses 2 colors');
+   assert.equal(await label(68),'Bpm. Reacts to sound (frequency). Uses a palette. Uses 2 colors');
+   assert.equal(await page.$$eval('#gdGrid [data-fx="64"] .gdBa',a=>a.length),1);
+   assert.equal(await page.$$eval('#gdGrid [data-fx="0"] .gdBc i',a=>a.length),1,name+': Solid uses one color, no palette');
+   assert.equal(await page.$$eval('#gdGrid [data-fx="0"] .gdBadges svg',a=>a.length),0);
+   // Audio Reactive off: the section says so and can turn it on.
+   assert(await page.isVisible('.gdSec[data-sec=audio] .gdArOff'));
+   await page.locator('.gdSec[data-sec=audio] [data-ar]').click();
+   await page.waitForTimeout(600);
+   assert.equal(dev.state.AudioReactive.on,true,name+': Turn on enables Audio Reactive');
+   assert(!(await page.isVisible('.gdArOff')),name+': the note goes once it is on');
+
+   // Chips and See all.
+   await page.locator('.gdSec[data-sec=nature] .gdMore').click();
+   await page.waitForTimeout(400);
+   assert.equal(await page.getAttribute('#gdCats [data-c=nature]','aria-pressed'),'true');
+   assert(await page.$eval('#gdGrid',g=>g.classList.contains('gdFlat')),name+': See all shows one grid');
+   const nature=await page.$$eval('#gdGrid .gdTile',a=>a.length);
+   assert.equal(nature,secs.find(x=>x.id==='nature').n);
+   // Search covers every effect, then returns to the chip.
+   await page.fill('#gdSearch','blink');
+   await page.waitForTimeout(300);
+   assert.deepEqual(await page.$$eval('#gdGrid .gdTile',a=>a.map(t=>t.dataset.fx)),['1','26'],name+': search ignores the chip');
+   assert.equal(await page.getAttribute('#gdCats [data-c=""]','aria-pressed'),'true');
+   await page.fill('#gdSearch','zzz');
+   await page.waitForTimeout(300);
+   assert.match(await page.textContent('#gdGrid'),/No effects match “zzz”/);
+   await page.fill('#gdSearch','');
+   await page.waitForTimeout(300);
+   assert.equal(await page.$$eval('#gdGrid .gdTile',a=>a.length),nature,name+': clearing the search returns to the chip');
+   // Favorites and Recent get their own rows.
+   await page.locator('#gdCats [data-c=""]').click();
+   await page.waitForTimeout(300);
+   await page.locator('#gdGrid [data-fx="66"] button+button').click();
+   await page.waitForTimeout(300);
+   await page.locator('#gdGrid [data-fx="9"] button').first().click();
+   await page.waitForTimeout(600);
+   assert.deepEqual(await page.$$eval('#gdGrid .gdSec',a=>a.slice(0,2).map(s=>s.dataset.sec)),['fav','recent']);
+   assert.equal(dev.state.seg[0].fx,9);
+   assert(await page.$eval('#gdGrid .gdSec[data-sec=recent] [data-fx="9"]',t=>t.classList.contains('playing')));
+   assert.deepEqual(errors,[]);
+   await ctx.close();
+  }
+  console.log('Effects tab checks passed');
+ }finally{await browser.close()}
+})().catch(e=>{console.error(e);process.exitCode=1});

@@ -557,26 +557,51 @@ function populateQL()
 
 // Use the saved primary channel for both the shortcut and the preset list.
 // Playlists and command-only presets may have no saved color.
+function gdRGBok(c) { return Array.isArray(c) && c.length>=3 && c.slice(0,3).every(Number.isFinite); }
+// What a saved segment shows: its palette's colors when the effect draws from a palette,
+// otherwise its primary color. WLED's Default palette (0) means the segment colors for
+// effects that use color slots, and its own palette only for palette-only effects.
+function gdSegPal(s) {
+	if(!isObj(s) || !Number.isFinite(s.fx) || !Number.isFinite(s.pal) || !isObj(palettesData)) return '';
+	const caps = gdCaps(s.fx);
+	if(!caps.pal || (s.pal==0 && caps.cols)) return '';
+	const pd = palettesData[s.pal];
+	if(!Array.isArray(pd) || !pd.length) return '';
+	const cols = (s.col||[]).filter(gdRGBok), list = pd.length==1 ? [pd[0],pd[0]] : pd;
+	return list.map((e,j)=>{
+		let c, pos = j/(list.length-1);
+		if(Array.isArray(e)) { c = 'rgb('+e.slice(1,4)+')'; pos = e[0]/255; }
+		else if(e=='r') c = `hsl(${j*67%360} 85% 55%)`; // Random palette: a fixed stand-in
+		else { const k = cols[+e[1]-1] || [0,0,0]; c = 'rgb('+k.slice(0,3)+')'; }
+		return [c,pos];
+	});
+}
+function gdStops(list,from=0,to=100) { return list.map(([c,p])=>`${c} ${(from+(to-from)*p).toFixed(1)}%`).join(','); }
+function gdPresetSegs(p) { return (Array.isArray(p?.seg) ? p.seg : isObj(p?.seg) ? [p.seg] : []).filter(s=>isObj(s) && s.stop!==0); }
+
 function gdPresetSwatch(id) {
-	const seg = pJson[id]?.seg;
-	const rgb = (Array.isArray(seg) ? seg[0] : seg)?.col?.[0];
-	if(!Array.isArray(rgb) || rgb.length<3 || !rgb.every(Number.isFinite)) return '';
+	const s = gdPresetSegs(pJson[id])[0];
+	const pal = gdSegPal(s);
+	if(pal) return `<span class="presetDot presetPal" style="background:linear-gradient(90deg,${gdStops(pal)})" aria-hidden="true"></span>`;
+	const rgb = s?.col?.[0];
+	if(!gdRGBok(rgb)) return '';
 	return '<span class="presetDot" style="background:rgb('+rgb.slice(0,3)+')" aria-hidden="true"></span>';
 }
 
-// A preset row's look: one block per saved segment's primary color, then the
+// A preset row's look: one block per saved segment, its palette or primary color, then the
 // first segment's effect and the segment count. Playlists and command-only presets show none.
 function gdPresetLook(id) {
 	const p = pJson[id];
 	if(!isObj(p) || isPlaylist(id)) return '';
-	const segs = (Array.isArray(p.seg) ? p.seg : isObj(p.seg) ? [p.seg] : []).filter(s=>isObj(s) && s.stop!==0);
-	const cols = segs.map(s=>s.col?.[0]).filter(c=>Array.isArray(c) && c.length>=3 && c.slice(0,3).every(Number.isFinite)).slice(0,8).map(c=>'rgb('+c.slice(0,3)+')');
+	const segs = gdPresetSegs(p);
+	const looks = segs.map(s=>gdSegPal(s) || (gdRGBok(s.col?.[0]) ? 'rgb('+s.col[0].slice(0,3)+')' : '')).filter(Boolean).slice(0,8);
 	const fx = segs.find(s=>Number.isFinite(s.fx));
 	const name = fx && Array.isArray(eJson) ? eJson.find(o=>o.id==fx.fx)?.name : '';
 	const info = [name, segs.length>1 ? segs.length+' segments' : ''].filter(Boolean).join(' · ');
-	if(!cols.length && !info) return '';
-	const stops = cols.map((c,i)=>`${c} ${i/cols.length*100}% ${(i+1)/cols.length*100}%`).join(',');
-	const bar = cols.length ? `<span class="gdPsBar" style="background:linear-gradient(90deg,${stops})"></span>` : '';
+	if(!looks.length && !info) return '';
+	const n = looks.length;
+	const stops = looks.map((l,i)=>typeof l==='string' ? `${l} ${i/n*100}% ${(i+1)/n*100}%` : gdStops(l,i/n*100,(i+1)/n*100)).join(',');
+	const bar = n ? `<span class="gdPsBar" style="background:linear-gradient(90deg,${stops})"></span>` : '';
 	return `<span class="gdPsLook" aria-hidden="true">${bar}${info ? '<small>'+esc(info)+'</small>' : ''}</span>`;
 }
 
@@ -2248,6 +2273,7 @@ function readState(s,command=false)
 	if (!s) return false;
 	if (s.success) return true; // no data to process
 	gsFilter(s); // hide GlowDeck identify overlays
+	if (gdSound !== s.AudioReactive?.on) { gdSound = s.AudioReactive?.on; if (gId('gdGrid')) gdRender(); }
 
 	isOn = s.on;
 	gId('sliderBri').value = s.bri;
@@ -4192,6 +4218,13 @@ function gdInit(){
  gdBackdropClose(sheet);
  d.addEventListener('keydown',e=>{if(e.key==='Escape'&&sheet.open)sheet.close()});
  gId('fx').classList.add('library');
+ gId('gdCats').onclick=e=>{const b=e.target.closest('[data-c]');if(b)gdPick(b.dataset.c)};
+ gId('gdGrid').addEventListener('click',e=>{
+  const more=e.target.closest('.gdMore'),arrow=e.target.closest('.gdArrow');
+  if(more)gdPick(more.dataset.c);
+  if(e.target.closest('[data-ar]'))requestJson({AudioReactive:{on:true}});
+  if(arrow){const row=arrow.closest('.gdSec').querySelector('.gdRow');row.scrollBy({left:arrow.dataset.d*row.clientWidth*.85,behavior:gdMotion.matches?'auto':'smooth'})}
+ });
  gdRender();
 }
 // AI: quick preset row under brightness (quick-load presets, otherwise the first 12)
@@ -4233,9 +4266,9 @@ function gdFxSheet(){
 // From the sheet to the full library, scrolled to the playing effect.
 function gdChangeFx(){
  gId('gdAdjust').close();
- gId('gdSearch').value='';gId('gdGroup').selectedIndex=0;gdRender();
+ gId('gdSearch').value='';gdCat='';gdRender();
  openTab(1);
- requestAnimationFrame(()=>gId('gdGrid').querySelector(`[data-fx="${selectedFx}"]`)?.scrollIntoView({block:'center'}));
+ requestAnimationFrame(()=>gId('gdGrid').querySelector(`[data-fx="${selectedFx}"]`)?.scrollIntoView({block:'center',inline:'center'}));
 }
 // Colors → Segments: which segments the Colors and Effects controls change, and their power.
 // Layout changes stay on the Segments tab.
@@ -4293,45 +4326,124 @@ function gdSimple(){
  gId('Effects').append(gId('sliders'));
  gId('gdAdjust')?.remove();
 }
-let gdKey;
+let gdKey,gdCat='',gdSound;
+// Effect families. An effect goes in the first family that matches its flags or name; sections
+// are shown in GD_SECTIONS order.
+const GD_CATS=[
+ ['audio','Sound reactive',(n,f)=>/[vf]/.test(f)],
+ ['matrix','Matrix',(n,f)=>f.includes('2')&&!f.includes('1')],
+ ['rainbow','Rainbow & palette',n=>/rainbow|colorloop|pride|palette|colorwaves|colorful|bpm|gradient/i.test(n)],
+ ['sparkle','Sparkle',n=>/twinkl|spark|glitter|star|fairy|shimmer|popcorn|firework|ripple|dissolve/i.test(n)],
+ ['nature','Fire & nature',n=>/fire|lake|ocean|aurora|pacifica|meteor|sunrise|rain|lightning|candle|drip|cloud|plasma|flow|noise|perlin|lava/i.test(n)],
+ ['flash','Flash & signal',n=>/blink|strobe|heartbeat|police|traffic|morse|halloween|tv sim/i.test(n)],
+ ['motion','Motion',n=>/chase|scan|wipe|run|sweep|comet|wave|railway|ball|sinelon|juggle|tetrix|loading|percent|dots|stream|lighthouse|android|pacman|icu|spots|hourglass|spray|balance|washing|saw|theater|chunchun|oscillate|phased|sine|shadows|bounc/i.test(n)],
+ ['ambient','Calm',n=>/fade|breathe|solid|blend|slow|smooth|random colors|dynamic/i.test(n)],
+ ['other','More',()=>true]];
+const GD_SECTIONS=['rainbow','nature','sparkle','motion','flash','ambient','audio','matrix','other'];
+const GD_ICON={
+ audio:'<svg viewBox="0 0 24 24"><path d="M4 10v4M8 6v12M12 3v18M16 7v10M20 10v4"/></svg>',
+ pal:'<svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.6-.8 1.6-1.6 0-1-.8-1.3-.8-2.2 0-.9.7-1.6 1.6-1.6H17a4 4 0 0 0 4-4C21 6.8 17 3 12 3Z"/><path d="M7.5 11.5h.01M10 7.5h.01M15 7.5h.01" stroke-width="3"/></svg>',
+ d2:'<svg viewBox="0 0 24 24"><path d="M4 4h16v16H4zM4 12h16M12 4v16"/></svg>',
+ prev:'<svg viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></svg>',
+ next:'<svg viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg>'};
+// What an effect uses, from WLED's effect metadata (sliders;colors;palette;flags;defaults).
+// No metadata means WLED's defaults: two sliders, three colors and the palette.
+function gdCaps(id){
+ if(id==0)return {cols:1,pal:false,audio:'',d2:false};
+ const fd=Array.isArray(fxdata)&&fxdata[id]||'',o=fd?fd.split(';'):[],flags=o[3]||'',pa=(o[2]||'').split(',')[0];
+ return {cols:fd?(o[1]||'').split(',').filter(Boolean).length:3,pal:!fd||(pa!==''&&isNaN(pa)),
+  audio:flags.includes('f')?'frequency':flags.includes('v')?'volume':'',d2:isM&&flags.includes('2')};
+}
+function gdFamily(name,flags){return GD_CATS.find(c=>c[2](name,flags))[0]}
+function gdCaption(c){
+ return [c.audio&&'Reacts to sound ('+c.audio+')',c.pal&&'Uses a palette',c.cols&&'Uses '+c.cols+' color'+(c.cols>1?'s':''),c.d2&&'2D'].filter(Boolean);
+}
+function gdBadges(c){
+ const b=[];
+ if(c.audio)b.push('<span class="gdB gdBa">'+GD_ICON.audio+'</span>');
+ if(c.pal)b.push('<span class="gdB">'+GD_ICON.pal+'</span>');
+ if(c.cols)b.push('<span class="gdB gdBc">'+'<i></i>'.repeat(c.cols)+'</span>');
+ if(c.d2)b.push('<span class="gdB">'+GD_ICON.d2+'</span>');
+ return '<span class="gdBadges" aria-hidden="true">'+b.join('')+'</span>';
+}
+function gdPick(c){gdCat=c;gId('gdSearch').value='';gdRender();gId('gdCats').querySelector('[aria-pressed=true]')?.scrollIntoView({block:'nearest',inline:'center'});gId('Effects').scrollTop=0}
 function gdRender(){
- let grid=gId('gdGrid'),group=gId('gdGroup').selectedIndex,q=gId('gdSearch').value.trim().toLowerCase();
+ let grid=gId('gdGrid'),q=gId('gdSearch').value.trim().toLowerCase();
  let fav=gdList('fav'),recent=gdList('recent');
  let rows=Array.from(gId('fxlist').querySelectorAll('.lstI[data-id]:not(.hide)'));
- let key=JSON.stringify([group,q,fav,recent,rows.map(r=>r.dataset.id)]);
+ let key=JSON.stringify([gdCat,q,fav,recent,gdSound,isM,rows.map(r=>r.dataset.id)]);
  if(key!==gdKey){
  gdKey=key;gdObserver.disconnect();gdVisible.clear();grid.replaceChildren();
- if(group===2)rows.sort((a,b)=>recent.indexOf(+a.dataset.id)-recent.indexOf(+b.dataset.id));
+ // Every listed effect once, with its family and capabilities.
+ let all=[];
  for(let r of rows){
- let id=+r.dataset.id,name=r.querySelector('.lstIname').textContent.replace(/[🎨•⋮▦♪♫]/gu,'').trim();
- let flags=(r.dataset.opt||'').split(';')[3]||'';
- let k=/[vf]/.test(flags)?8:flags.includes('2')&&!flags.includes('1')?9:/rainbow|colorloop|pride/i.test(name)?3:/fire|lake|ocean|aurora|pacifica|meteor|sunrise/i.test(name)?4:/twinkl|spark|glitter|star|fairy/i.test(name)?5:/chase|scan|wipe|run|sweep|comet|wave|railway/i.test(name)?6:/fade|breathe|solid|blend|slow|smooth|dissolve/i.test(name)?7:10;
- let saved=fav.includes(id);
- if(!name||name==='-'||name.includes('RSVD')||!name.toLowerCase().includes(q)||(group===1&&!saved)||(group===2&&!recent.includes(id))||(group>2&&group!==k))continue;
- let tile=d.createElement('div'),play=d.createElement('button'),heart=d.createElement('button');
- tile.dataset.fx=id;
- play.textContent=name;
- if(id==77)play.textContent+=' · Mirrors source';
- let strip=d.createElement('canvas');
- strip.width=200;strip.height=40;strip.fx=id;
- play.prepend(strip);
- strip.look=gdLook(id);gdPaint(strip,.35);if(strip.parentNode)gdObserver.observe(strip);
- play.onclick=()=>{
- let sheet=gId('gdAdjust');
- if(id!==selectedFx)setFX(id);
- gdStore('recent',[id,...recent.filter(x=>x!==id)].slice(0,10));
- gdRender();
- if(id&&(!fxdata[id]||fxdata[id].split(";")[0])){sheet.querySelector('span').textContent=name;if(!sheet.open)sheet.show();gdDock()}else if(sheet.open)sheet.close();
+  let id=+r.dataset.id,name=r.querySelector('.lstIname').textContent.replace(/[🎨•⋮▦♪♫]/gu,'').trim();
+  if(!name||name==='-'||name.includes('RSVD'))continue;
+  let caps=gdCaps(id);
+  all.push({id,name,caps,cat:gdFamily(name,(r.dataset.opt||'').split(';')[3]||'')});
+ }
+ let byId=new Map(all.map(e=>[e.id,e]));
+ let favs=fav.map(i=>byId.get(i)).filter(Boolean),recents=recent.map(i=>byId.get(i)).filter(Boolean);
+ let count=c=>all.filter(e=>e.cat===c).length;
+ // Category chips: All, the lists you made, then every family with effects in it.
+ let chips=[['','All'],['fav','Favorites'],['recent','Recent'],...GD_SECTIONS.filter(count).map(c=>GD_CATS.find(x=>x[0]===c))];
+ if(gdCat&&!chips.some(c=>c[0]===gdCat))gdCat='';
+ gId('gdCats').innerHTML=chips.map(c=>`<button type="button" data-c="${c[0]}" aria-pressed="${c[0]===(q?'':gdCat)}">${c[0]==='fav'?'♥ ':''}${c[1]}</button>`).join('');
+ if(q)gId('gdCats').scrollLeft=0;
+ const tile=e=>{
+  let saved=fav.includes(e.id),t=d.createElement('div'),play=d.createElement('button'),heart=d.createElement('button'),strip=d.createElement('canvas'),label=d.createElement('span');
+  t.className='gdTile';t.dataset.fx=e.id;
+  label.className='gdName';label.textContent=e.name+(e.id==77?' · Mirrors source':'');
+  strip.width=200;strip.height=40;strip.fx=e.id;
+  play.append(strip,label);
+  play.insertAdjacentHTML('beforeend',gdBadges(e.caps));
+  play.setAttribute('aria-label',[e.name,...gdCaption(e.caps)].join('. '));
+  play.title=gdCaption(e.caps).join(' · ');
+  play.onclick=()=>{
+   let sheet=gId('gdAdjust');
+   if(e.id!==selectedFx)setFX(e.id);
+   gdStore('recent',[e.id,...gdList('recent').filter(x=>x!==e.id)].slice(0,10));
+   gdRender();
+   if(e.id&&(!fxdata[e.id]||fxdata[e.id].split(";")[0])){gId('gdAdjustT').textContent=e.name;if(!sheet.open)sheet.show();gdDock()}else if(sheet.open)sheet.close();
+  };
+  heart.textContent=saved?'♥':'♡';
+  heart.setAttribute('aria-label','Favorite '+e.name);
+  heart.setAttribute('aria-pressed',saved);
+  heart.onclick=()=>{gdStore('fav',saved?gdList('fav').filter(x=>x!==e.id):[e.id,...gdList('fav')]);gdRender()};
+  t.append(play,heart);
+  return t;
  };
- heart.textContent=saved?'♥':'♡';
- heart.setAttribute('aria-label','Favorite '+name);
- heart.setAttribute('aria-pressed',saved);
- heart.onclick=()=>{gdStore('fav',saved?fav.filter(x=>x!==id):[id,...fav]);gdRender()};
- tile.append(play,heart);grid.append(tile);
+ const paint=root=>root.querySelectorAll('canvas').forEach(c=>{c.look=gdLook(c.fx);gdPaint(c,.35);gdObserver.observe(c)});
+ grid.classList.toggle('gdFlat',!!(gdCat||q));
+ if(gdCat||q){
+  // One list: search results across everything, or one chip's effects.
+  // A search covers every effect; clearing it returns to the chosen chip.
+  let list=q?all.filter(e=>e.name.toLowerCase().includes(q)):gdCat==='fav'?favs:gdCat==='recent'?recents:all.filter(e=>e.cat===gdCat);
+  if(!q&&gdCat==='audio'&&gdSound===false)grid.insertAdjacentHTML('beforeend','<p class="gdNote gdArOff">Audio Reactive is off, so these effects move to simulated sound.'+'<button type="button" class="gdNoteBtn" data-ar>Turn on</button></p>');
+  for(let e of list)grid.append(tile(e));
+  if(!list.length)grid.insertAdjacentHTML('beforeend','<p class="gdNote">'+(q?'No effects match “'+esc(q)+'”':gdCat==='fav'?'Tap a heart to save an effect.':gdCat==='recent'?'Choose an effect to see it here.':'No available effects')+'</p>');
+ }else{
+  // Browse: a row per family, side-scrolling on phones, with arrows where there is a mouse.
+  const section=(id,title,list,more)=>{
+   if(!list.length)return;
+   let sec=d.createElement('section'),row=d.createElement('div');
+   sec.className='gdSec';sec.dataset.sec=id;
+   sec.setAttribute('aria-labelledby','gdSec-'+id);
+   sec.innerHTML=`<div class="gdSecH"><h2 id="gdSec-${id}"></h2><small>${list.length}</small><span class="gdSecNav"><button type="button" class="gdArrow" data-d="-1" aria-label="Scroll ${esc(title)} back">${GD_ICON.prev}</button><button type="button" class="gdArrow" data-d="1" aria-label="Scroll ${esc(title)} forward">${GD_ICON.next}</button></span>${more?`<button type="button" class="gdMore" data-c="${id}">See all</button>`:''}</div>`;
+   sec.querySelector('h2').textContent=title;
+   if(id==='audio'&&gdSound===false)sec.insertAdjacentHTML('beforeend','<p class="gdNote gdArOff">Audio Reactive is off, so these move to simulated sound.'+'<button type="button" class="gdNoteBtn" data-ar>Turn on</button></p>');
+   row.className='gdRow';
+   for(let e of list)row.append(tile(e));
+   sec.append(row);grid.append(sec);
+  };
+  section('fav','Favorites',favs,true);
+  section('recent','Recent',recents,true);
+  for(let c of GD_SECTIONS)section(c,GD_CATS.find(x=>x[0]===c)[1],all.filter(e=>e.cat===c),true);
+  if(!all.length)grid.textContent='No available effects';
  }
- if(!grid.childElementCount)grid.textContent=q?'No matching effects':group===1?'Tap a heart to save an effect.':group===2?'Choose an effect to see it here.':'No available effects';
+ paint(grid);
  }
- for(let tile of grid.children)tile.classList.toggle('playing',+tile.dataset.fx===selectedFx);
+ for(let t of grid.querySelectorAll('.gdTile'))t.classList.toggle('playing',+t.dataset.fx===selectedFx);
 }
 
 // AI: small strip simulations keyed to the pinned WLED FX IDs. No effect commands.

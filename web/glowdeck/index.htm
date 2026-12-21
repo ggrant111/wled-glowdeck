@@ -205,7 +205,8 @@
 			<div id="modeLabel" class="noslide">
  <h1>Effects</h1>
  <input type="search" id="gdSearch" placeholder="Search effects" aria-label="Search effects" oninput="gdRender()">
- <select id="gdGroup" aria-label="Category" onchange="gdRender()"><option>All</option><option>Favorites</option><option>Recent</option><option>Rainbow</option><option>Nature</option><option>Sparkle</option><option>Motion</option><option>Ambient</option><option>Audio</option><option>Matrix</option><option>Other</option></select>
+ <div id="gdCats" role="group" aria-label="Effect categories"></div>
+ <p id="gdKey" aria-hidden="true"><span><span class="gdB gdBa"><svg viewBox="0 0 24 24"><path d="M4 10v4M8 6v12M12 3v18M16 7v10M20 10v4"/></svg></span>Sound</span><span><span class="gdB"><svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.6-.8 1.6-1.6 0-1-.8-1.3-.8-2.2 0-.9.7-1.6 1.6-1.6H17a4 4 0 0 0 4-4C21 6.8 17 3 12 3Z"/><path d="M7.5 11.5h.01M10 7.5h.01M15 7.5h.01" stroke-width="3"/></svg></span>Palette</span><span><span class="gdB gdBc"><i></i><i></i></span>Colors used</span></p>
  <div id="gdGrid"></div>
 </div>
 			<div class="staytop fnd" id="fxFind" onmousedown="preventBlur(event);">
