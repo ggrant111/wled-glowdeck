@@ -45,6 +45,7 @@ function post(dev,body){
     dev.presets[psave]=o?rest:{n:body.n};
   }
   for(const k of ['on','bri','mainseg','transition','bs','ledmap'])if(k in body)st[k]=body[k];
+  if(body.AudioReactive&&st.AudioReactive)Object.assign(st.AudioReactive,body.AudioReactive);
   if(body.seg){
     if(Array.isArray(body.seg))body.seg.forEach((e,i)=>applySeg(dev,e,i));
     else if(body.seg.id===undefined){for(const s of st.seg.filter(s=>s.sel))applySeg(dev,{...body.seg,id:s.id})}
@@ -69,7 +70,7 @@ function serve(route,dev){
     }
     if(p==='/json/info')return json(dev.info);
     if(p==='/json/effects'||p==='/json/eff')return json(dev.fx);
-    if(p==='/json/fxdata')return json(dev.fx.map(()=>''));
+    if(p==='/json/fxdata')return json(dev.fxdata||dev.fx.map(()=>''));
     if(p==='/json/palettes')return json(['Default','Random Cycle','Rainbow']);
     if(p==='/json/palettes'||p==='/json/pal')return json(['Default','Random Cycle','Rainbow']);
     if(p==='/json/palx')return json({m:0,p:{0:[[0,255,0,0],[255,0,0,255]],1:['r'],2:[[0,255,0,0],[255,255,0,0]]}});
