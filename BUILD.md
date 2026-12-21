@@ -171,7 +171,7 @@ pregame start goal against power kill intermission period overtime shootout win 
 If reporting a problem, record the board marking, profile, WLED version, free heap, team, game ID, game clock and displayed error. Keep private network credentials and complete configuration backups out of public reports.
 For manual builds copy the four files in web/glowdeck/ into wled00/data/ before bundling WLED. These files incorporate the UI theme and palette sheet and replace the former wled-ui-theme.patch step.
 
-`tools/build.py` replaces WLED's welcome and 404 pages with `web/wled/` and renames a few WLED titles and buttons (see `WLED_TEXT`). `tools/ui_package.py` sets the default access point to `GlowDeck-AP` (see `BRAND`). Each change must match the pinned WLED source exactly once, so a WLED update that moves them stops the build. At startup the usermod also renames WLED's untouched defaults for the AP, device name and mDNS name.
+`tools/build.py` replaces WLED's welcome and 404 pages with `web/wled/` and renames a few WLED titles and buttons (see `WLED_TEXT`). `tools/ui_package.py` sets the default access point to `GlowDeck-AP` with the password `glowdeck` (see `BRAND`). Each change must match the pinned WLED source exactly once, so a WLED update that moves them stops the build. At startup the usermod also renames WLED's untouched defaults for the AP name and password, device name and mDNS name.
 
 GlowDeck removes the upstream upgrade survey (`version-info.json` prompt) from its interface on every board. This does not change OTA installation.
 

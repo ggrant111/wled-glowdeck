@@ -511,6 +511,7 @@ public:
   // broadcasts GlowDeck-AP and answers at glowdeck-XXXXXX.local.
   static void brandDefaults() {
     if(!strcmp(apSSID,"WLED-AP"))strlcpy(apSSID,"GlowDeck-AP",sizeof(apSSID));
+    if(!strcmp(apPass,"wled1234"))strlcpy(apPass,"glowdeck",sizeof(apPass));
     if(!strcmp(serverDescription,"WLED"))strlcpy(serverDescription,"GlowDeck",sizeof(serverDescription));
     if(!strcmp(cmDNS,"x")&&escapedMac.length()>=12)
       snprintf(cmDNS,sizeof(cmDNS),"glowdeck-%s",escapedMac.c_str()+6);

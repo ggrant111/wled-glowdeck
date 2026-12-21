@@ -62,6 +62,7 @@ def prepare(wled,board):
 # Each entry must match exactly once (or already be applied) so WLED updates fail loudly.
 BRAND=(
     ('const.h','#define DEFAULT_AP_SSID     WLED_BRAND "-AP"','#define DEFAULT_AP_SSID     "GlowDeck-AP"'),
+    ('const.h','#define DEFAULT_AP_PASS     "wled1234"','#define DEFAULT_AP_PASS     "glowdeck"'),
     ('set.cpp','F("Connect to WLED-AP to setup again")','F("Connect to the GlowDeck-AP WiFi network to set up again")'),
 )
 
