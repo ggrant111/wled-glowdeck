@@ -466,6 +466,23 @@ assert.equal(await p.locator('#a_goal').evaluate(e=>e.parentNode.textContent),'T
 await p.locator('#league').selectOption('nhl');
 await waitValue('#team','UTA');
 assert.equal(writes.at(-1).league,'nhl');
+// Built-in look preview: the firmware's colors, named for the team whose moment it is.
+{
+  const saved={away:g.away,home:g.home,isHome:g.isHome};
+  const looks=Array.from({length:12},()=>[2,0x71B5E8,0x111111,0xFFFFFF]);
+  looks[5]=[12,0xCC0000,0xFFB000,0];
+  Object.assign(g,{looks,away:'CAR',home:'UTA',isHome:true});
+  await refreshUI();
+  await p.evaluate(v=>{const e=document.getElementById('event');e.value=v;e.dispatchEvent(new Event('change'))},'kill');
+  await waitText('#looktext','CAR · pulse with amber in alternating halves');
+  assert.equal(await p.locator('#leds').evaluate(e=>e.className+' '+e.style.getPropertyValue('--a')),'pulse #cc0000');
+  await p.evaluate(v=>{const e=document.getElementById('event');e.value=v;e.dispatchEvent(new Event('change'))},'goal');
+  await waitText('#looktext','UTA · flash, then breathe');
+  delete g.looks;
+  await refreshUI();
+  assert.equal(await p.locator('#look').isHidden(),true);
+  Object.assign(g,saved);
+}
 // Inside the main app: the app can ask Sports to add the selected plain WLED light.
 Object.assign(g,{armed:false,testing:false,active:'',held:'',recovering:false,identifying:'',nodes:[]});
 await p.goto('http://wled.test/frame');

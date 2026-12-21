@@ -118,6 +118,10 @@ struct Status {
   uint8_t receiversActive=0;
   bool recovering=false, temporary=false;
   char identifying[16]={};
+  // Built-in look per event for the dashboard preview: effect, then three
+  // colors. fx 255 marks an event without a look (team colors unknown).
+  uint8_t lookFx[None]={};
+  uint32_t look[None][3]={};
   const char* alertError="";
   uint32_t alertAt=0;
   const char* nodeError="";
@@ -179,6 +183,14 @@ struct Status {
     copyField(o,"clock",game.clock);
     o["period"]=game.period; o["inter"]=game.inter; o["ot"]=game.ot; o["so"]=game.so;
     o["strength"]=strengths[game.strength];
+    if(lookFx[0]!=255) {
+      JsonArray looks=o.createNestedArray("looks");
+      for(int i=0;i<None;++i) {
+        JsonArray one=looks.createNestedArray();
+        one.add(lookFx[i]);
+        for(auto c:look[i])one.add(c);
+      }
+    }
     JsonArray entries=o.createNestedArray("log");
     for(auto& line:log) {
       if(!line.what)break;
@@ -220,8 +232,24 @@ class Sports final : public Usermod {
     view.held=engine.held();
     view.alertError=alerts.error();
     view.alertAt=alerts.sentAt();
+    preview();
     if(published)xQueueOverwrite(published,&view);
     lastPublish=millis();
+  }
+  // The same recipes the strip runs, for the current matchup.
+  void preview() {
+    Lights::Pair mine, them;
+    const Lights::Pair* ours=own(mine);
+    const Lights::Pair* other=opponent(them);
+    for(int i=0;i<None;++i) {
+      Lights::Event e{};
+      if(!ours || !Lights::recipe(e,i,ours,255,other,false,leagues[view.cfg.league].kind)) {
+        view.lookFx[0]=255; return;
+      }
+      view.lookFx[i]=e.fx;
+      for(int k=0;k<3;++k)
+        view.look[i][k]=uint32_t(e.colors[k][0])<<16 | uint32_t(e.colors[k][1])<<8 | e.colors[k][2];
+    }
   }
   void release() {
     waitingForLock=false;
@@ -249,10 +277,11 @@ class Sports final : public Usermod {
     if(fx==None){release();return;}
     if(restoring)return;
     attempted=fx;
-    Lights::Pair away, home, mine;
+    Lights::Pair away, home, mine, them;
     const int a=first();
     const bool ok=fx==Matchup ? lights.matchup(side(a,away),side(1-a,home),view.cfg.limit)
-                               : lights.show(fx,own(mine),view.cfg.presets[fx],view.cfg.limit);
+                               : lights.show(fx,own(mine),view.cfg.presets[fx],view.cfg.limit,
+                                             opponent(them),leagues[view.cfg.league].kind);
     if(ok) {
       if(fx==Matchup && view.active!=None)view.note(view.active,"Restored");
       view.error="";
@@ -320,6 +349,12 @@ class Sports final : public Usermod {
     if(!g.color[i])return nullptr;
     p={g.color[i],g.alt[i]?g.alt[i]:0xFFFFFF};
     return &p;
+  }
+  // The other club in the followed game, or null before a game is known.
+  const Lights::Pair* opponent(Lights::Pair& p) const {
+    const Game& g=view.game;
+    if(!g.away[0] || !g.home[0])return nullptr;
+    return side(g.isHome?0:1,p);
   }
   void clearGame() {
     view.game=Game(); view.seen=false; view.http=0; group=0;
@@ -528,10 +563,11 @@ public:
     const bool playing=(view.armed || view.testing) && view.active<None && !restoring;
     const bool split=view.armed && shown==Matchup && (view.cfg.colors&2) && !restoring;
     const Effect event=identify ? (view.testing?Before:None) : playing?view.active:split?Matchup:None;
-    Lights::Pair mine, away, home;
+    Lights::Pair mine, away, home, them;
     remote.loop(identify?probe:view.cfg.receivers, identify?&probeId:view.cfg.ids,
                 event,own(mine),identify?probeLevel:view.cfg.limit,identify,now,network.busy() || alerts.busy(),
-                event==Matchup?side(first(),away):nullptr,event==Matchup?side(1-first(),home):nullptr);
+                event==Matchup?side(first(),away):nullptr,event==Matchup?side(1-first(),home):nullptr,
+                identify?nullptr:opponent(them),leagues[view.cfg.league].kind);
     if(identify && !view.testing && !remote.pending()) {
       probeLevel=0;
       view.identifying[0]=0;
@@ -607,7 +643,7 @@ public:
     }
     xQueueSend(commands,&c,0); // a pending Stop always wins
   }
-  void handleOverlayDraw() override { lights.drawMatchup(); }
+  void handleOverlayDraw() override { lights.draw(); }
   void addToJsonInfo(JsonObject& root) override {
     Status copy;
     if(published && xQueuePeek(published,&copy,0)==pdTRUE)copy.serialize(root);

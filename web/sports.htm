@@ -65,6 +65,22 @@ select{flex:1;appearance:none;-webkit-appearance:none;padding-right:32px;text-ov
 #strip.on div{filter:drop-shadow(0 0 4px var(--sa)) drop-shadow(0 0 4px var(--sh))}
 #strip.event div:before{animation:glow 1.1s ease-in-out infinite alternate}
 @keyframes glow{to{opacity:.5}}
+#look{margin-top:12px}
+#leds{position:relative;display:flex;height:8px;margin-bottom:6px;background:var(--b);-webkit-mask:radial-gradient(circle,#000 2.5px,#0000 3px) center/10px 8px round;mask:radial-gradient(circle,#000 2.5px,#0000 3px) center/10px 8px round}
+#leds i{flex:1;background:var(--a)}
+#leds.pulse i{animation:swapA 2.34s linear infinite}
+#leds.pulse i+i{animation-name:swapB}
+@keyframes swapA{50%{background:var(--b)}}
+@keyframes swapB{0%,100%{background:var(--b)}50%{background:var(--a)}}
+#leds.breathe i{animation:glow 1.6s ease-in-out infinite alternate}
+#leds.wipe i,#leds.wipe3 i,#leds.chase i{display:none}
+#leds.wipe{background:linear-gradient(90deg,var(--a) 50%,var(--b) 0) 0 0/200% 100%;animation:wipe 2s linear infinite}
+#leds.wipe3{background:linear-gradient(90deg,var(--a) 33%,var(--b) 0 67%,var(--c) 0) 0 0/200% 100%;animation:wipe 2.4s linear infinite}
+@keyframes wipe{from{background-position:100% 0}to{background-position:0 0}}
+#leds.chase{background:repeating-linear-gradient(90deg,var(--a) 0 10px,var(--b) 0 40px);animation:crawl .8s linear infinite}
+@keyframes crawl{to{background-position:40px 0}}
+#leds.flash:after{content:"";position:absolute;inset:0;background:var(--f);opacity:0;animation:flash 5s step-end infinite}
+@keyframes flash{0%,5%,10%,15%,20%,25%{opacity:1}3%,8%,13%,18%,23%,28%{opacity:0}}
 #date,#feed,#action,#hold,.item,#notice,#error,#topic,#device,#offmsg{overflow-wrap:anywhere}
 .meta{min-height:46px;padding:9px 1px}
 #lag,#live{white-space:nowrap}
@@ -198,6 +214,7 @@ footer{text-align:center;padding-top:18px}
 <details id="tests">
 <summary><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2 3 14h8l-1 8 11-12h-8z"/></svg>Test lights</summary>
 <div class="row"><select id="event" aria-label="Test event"></select><button id="test" class="primary" disabled>Test</button></div>
+<div id="look" hidden><div id="leds" aria-hidden="true"><i></i><i></i></div><small id="looktext" role="status"></small></div>
 <small>Runs one effect on your lights for 5 seconds, then restores them.</small>
 </details>
 <details id="settings">
@@ -332,6 +349,30 @@ for(const [id,name] of Object.entries(EVENTS)){
   $('alertset').append(pick);
 }
 $('event').value='goal';
+// Preview of the built-in look the firmware computed for this matchup.
+const MOTION={0:'Steady',2:'Breathe',3:'Wipe',10:'Scan',12:'Pulse in alternating halves',28:'Chase',55:'Wipe'};
+const LOOK={2:'breathe',3:'wipe',10:'chase',12:'pulse',28:'chase',55:'wipe3'};
+const hex=c=>'#'+(c>>>0).toString(16).padStart(6,'0');
+function renderLook(){
+  const k=$('event').value,i=keys.indexOf(k),look=state?.looks?.[i];
+  $('look').hidden=!look;
+  if(!look)return;
+  const [fx,a,b,c]=look,leds=$('leds');
+  const flash=k==='against'?a:k==='goal'||k==='shootout'?b:null;
+  leds.className=[LOOK[fx]||'',flash===null?'':'flash'].join(' ').trim();
+  for(const [name,v] of [['--a',a],['--b',b],['--c',c],['--f',flash??0]])leds.style.setProperty(name,hex(v));
+  const g=state,mine=g.isHome?g.home:g.away,other=g.isHome?g.away:g.home,league=g.league||'nhl';
+  const both=k==='start'||k==='period'||k==='overtime'||(k==='power'&&/nba|ncaab/.test(league))||(k==='shootout'&&league==='nhl');
+  const who=!mine||!other?'':both?mine+' and '+other:['against','kill','loss'].includes(k)?other:mine;
+  const signal=/nfl|ncaaf/.test(league)?'red':league==='mlb'?'white':'amber';
+  let motion=MOTION[fx]||'Effect';
+  if(fx===12&&!both)motion='Pulse with '+signal+' in alternating halves';
+  const preset=state.presets[i];
+  if(flash!==null)motion='Flash, then '+motion.toLowerCase();
+  text('looktext',[who?who+' · '+motion.toLowerCase():motion,
+    preset?'Preset '+preset+' on this controller; other lights show this':''].filter(Boolean).join(' · '));
+}
+$('event').onchange=renderLook;
 const fields=[$('delay'),$('limit'),...keys.map(k=>$('r_'+k))];
 const alertBoxes=keys.map(k=>$('a_'+k));
 let state,online=false,busy=false,dirty=false,timer,reader;
@@ -708,6 +749,7 @@ function render(info){
     }
   }
   renderScore(g);
+  renderLook();
   text('device',info.name||location.hostname);
   $('sync').hidden=!/ntp|clock sync/i.test(g.feed+' '+g.error);
   text('link','Connected');

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "wled.h"
+#include "Leagues.h"
 
 namespace gd {
 
@@ -30,8 +31,10 @@ class Lights {
     Pair t;
     return show(eventIndex, colors(team, t) ? &t : nullptr, preset, limit);
   }
-  bool show(uint8_t eventIndex, const Pair* team, uint8_t preset, uint8_t limit) {
-    return scene(eventIndex, team, preset, limit, nullptr, false);
+  // them: the opponent's colors when known. kind picks the sport's signal color.
+  bool show(uint8_t eventIndex, const Pair* team, uint8_t preset, uint8_t limit,
+            const Pair* them = nullptr, Kind kind = Hockey) {
+    return scene(eventIndex, team, preset, limit, them, false, kind);
   }
 
   bool matchup(const char* away, const char* home, uint8_t limit) {
@@ -51,6 +54,36 @@ class Lights {
     const unsigned n = strip.getLengthTotal();
     for (unsigned i = 0; i < n; ++i)
       strip.setPixelColor(i, i < n/2 ? awayColor_ : homeColor_);
+  }
+
+  // Built-in events add a layer on the primary only (receivers run the plain
+  // native effect): pressure pulses in alternating halves, and a score opens
+  // with a short flash in the scoring team's color.
+  void draw() const {
+    if (awayColor_) { drawMatchup(); return; }
+    if (accent_ == Plain || pending_ || realtimeMode || !bri) return;
+    const unsigned n = strip.getLengthTotal();
+    const uint32_t t = millis() - accentFrom_;
+    if (accent_ == Flash) {
+      if (t >= flashMs) return; // then the event's own effect shows through
+      const uint32_t c = t % 250 < 150 ? accentA_ : 0;
+      for (unsigned i = 0; i < n; ++i) strip.setPixelColor(i, c);
+      return;
+    }
+    // Same rate as the native Fade at speed 150 that receivers run.
+    const uint32_t phase = t % pulseMs;
+    const uint8_t mix = uint8_t((phase < pulseMs/2 ? phase : pulseMs - phase) * 510 / pulseMs);
+    const uint32_t a = blend(accentA_, accentB_, mix), b = blend(accentB_, accentA_, mix);
+    for (unsigned i = 0; i < n; ++i) strip.setPixelColor(i, i < n/2 ? a : b);
+  }
+  static constexpr uint32_t flashMs = 1500, pulseMs = 2340;
+  static uint32_t blend(uint32_t a, uint32_t b, uint8_t mix) {
+    uint32_t out = 0;
+    for (int shift = 0; shift <= 16; shift += 8) {
+      const uint32_t x = a >> shift & 255, y = b >> shift & 255;
+      out |= ((x * (255 - mix) + y * mix) / 255) << shift;
+    }
+    return out;
   }
 
   bool restore() {
@@ -78,8 +111,12 @@ class Lights {
   bool pending_ = false, custom_ = false, busy_ = false;
 
   uint32_t awayColor_ = 0, homeColor_ = 0;
+  enum Accent : uint8_t { Plain, Halves, Flash };
+  Accent accent_ = Plain;
+  uint32_t accentA_ = 0, accentB_ = 0, accentFrom_ = 0;
 
-  bool scene(uint8_t eventIndex, const Pair* team, uint8_t preset, uint8_t limit, const Pair* home, bool split) {
+  bool scene(uint8_t eventIndex, const Pair* team, uint8_t preset, uint8_t limit, const Pair* home, bool split,
+             Kind kind = Hockey) {
     busy_ = false;
     if (eventIndex >= 12 || preset > 250 || !limit) return fail("Invalid light settings");
     JSONBufferGuard guard;
@@ -93,7 +130,8 @@ class Lights {
     // solid base used for the overlay.
     if ((custom_ || (awayColor_ && preset)) && !applyBackup()) return false;
     pDoc->clear();
-    if (!(preset ? loadPreset(preset) : makeEffect(eventIndex, team, limit, home, split))) {
+    accent_ = Plain;
+    if (!(preset ? loadPreset(preset) : makeEffect(eventIndex, team, limit, home, split, kind))) {
       if (first) release();
       return false;
     }
@@ -115,6 +153,7 @@ class Lights {
     p_free(backup_);
     backup_ = nullptr;
     awayColor_ = 0;
+    accent_ = Plain;
     custom_ = pending_ = false;
   }
 
@@ -251,59 +290,113 @@ class Lights {
     uint8_t level, fx, speed, intensity, palette;
     uint8_t colors[3][4];
   };
-  static bool recipe(Event& out, uint8_t eventIndex, const Pair* t, uint8_t limit, const Pair* h, bool matchup=false) {
+  // Colors that would read as one on a strip: weighted RGB distance.
+  static bool alike(uint32_t a, uint32_t b) {
+    const int dr = int(a >> 16 & 255) - int(b >> 16 & 255);
+    const int dg = int(a >> 8 & 255) - int(b >> 8 & 255);
+    const int db = int(a & 255) - int(b & 255);
+    return 2*dr*dr + 4*dg*dg + 3*db*db < 9*80*80;
+  }
+  static bool dark(uint32_t c) { return (c >> 16 & 255) + (c >> 8 & 255) + (c & 255) < 96; }
+  // A team's color that stays distinct from the color it is shown against:
+  // its primary, else its secondary, else white. Near-black is off on an LED
+  // strip, so a visible secondary beats a black primary.
+  static uint32_t against(const Pair& p, uint32_t other) {
+    if (!dark(p.primary) && !alike(p.primary, other)) return p.primary;
+    if (!dark(p.secondary) && !alike(p.secondary, other)) return p.secondary;
+    if (!alike(p.primary, other)) return p.primary;
+    return alike(0xFFFFFF, other) ? 0x808080 : 0xFFFFFF;
+  }
+  // Signal color for pressure: penalty amber, red zone red, runners white.
+  static uint32_t signal(Kind kind) {
+    return kind == Football ? 0xFF0000 : kind == Baseball ? 0xFFFFFF : 0xFFB000;
+  }
+
+  // The color says whose moment it is; the motion says what kind.
+  //  - Ours (pregame, goal, lead, win, break): our colors.
+  //  - Theirs (opponent score, loss): their colors, dim.
+  //  - Both (start, period, overtime, crunch time): our color against theirs.
+  //  - Pressure (power play, red zone, runners in scoring position): the team
+  //    with the chance pulses between its color and the sport's signal color.
+  // team: our colors. other: the opponent, or the home side when matchup is set.
+  static bool recipe(Event& out, uint8_t eventIndex, const Pair* t, uint8_t limit, const Pair* h,
+                     bool matchup=false, Kind kind=Hockey) {
     if (!t || eventIndex >= 12) return false;
-    uint32_t firstColor = t->primary, secondColor = t->secondary;
-    const bool home = matchup;
-    if (home) {
+    if (matchup) {
       if (!h || (h->primary == t->primary && h->secondary == t->secondary)) return false;
-      secondColor = h->primary;
+      uint32_t firstColor = t->primary, secondColor = h->primary;
       // Equal primaries would make both halves look like one team. Favor
       // the away secondary unless it's black, then use the home secondary.
       if (firstColor == secondColor) {
         if (t->secondary && t->secondary != 0x111111) firstColor = t->secondary;
         else secondColor = h->secondary;
       }
+      // A static, zero-transition base avoids running the previous effect
+      // underneath the scoreboard or allocating transition buffers.
+      out.level = limit < 60 ? limit : 60;
+      out.fx = out.speed = out.intensity = 0;
+      set(out, firstColor, secondColor, 0);
+      return true;
     }
-    // Color indices: primary, secondary, white, amber, opponent pair, loss pair, black.
-    const uint32_t rgb[] = {firstColor, secondColor, 0xFFFFFF, 0xC47B18, 0x9B2020,
-                            0x080000, 0x242B34, 0x080B10, 0};
-    struct Recipe { uint8_t fx, speed, intensity, level, colors[3]; };
+    // Before the opponent is known (a test, or no game yet), stand in silver.
+    static const Pair unknown = {0xC0C0C0, 0x404040};
+    const Pair& them = h ? *h : unknown;
+    const uint32_t ours = t->primary, white = 0xFFFFFF, black = 0;
+    // Our color against theirs, kept distinct when both clubs share a color.
+    const uint32_t theirs = against(them, ours);
+    const uint32_t flag = signal(kind);
+    struct Recipe { uint8_t fx, speed, intensity, level; };
     static const Recipe recipes[] = {
-      { 2, 48,110, 75,{0,1,2}},  // pregame
-      { 6,155,155,125,{0,2,1}},  // puck drop
-      {28,190,170,160,{2,0,1}},  // goal
-      { 2, 75, 95, 35,{4,5,8}},  // opponent goal
-      {12,105,170,115,{0,2,1}},  // power play
-      { 6, 90,120, 80,{3,0,1}},  // kill
-      { 2, 28,100, 55,{0,1,2}},  // intermission
-      { 3,165,140,110,{0,1,2}},  // period
-      {55,150,160,135,{0,2,1}},  // overtime
-      {10,115,135,110,{2,0,1}},  // shootout
-      {28,145,180,170,{0,1,2}},  // win
-      {12, 28, 80, 30,{6,7,8}}   // loss
+      { 2, 48,110, 75},  // pregame: our colors breathe
+      { 3,155,155,125},  // start: wipe ours, then theirs
+      {28,190,170,160},  // goal: white chase over our colors
+      { 2, 90, 95, 50},  // opponent score: their color breathes, dim
+      {12,150,  0,120},  // power play / red zone: ours pulses with the signal
+      {12,150,  0,120},  // penalty kill / their red zone: theirs pulses
+      { 2, 28,100, 55},  // intermission: our colors, slow
+      { 3,165,140,110},  // period: wipe ours, then theirs
+      {55,150,160,135},  // overtime: ours, white, theirs
+      {10,115,135,110},  // shootout / field goal / take the lead
+      {28,145,180,170},  // win: our colors
+      { 2, 28, 80, 30}   // loss: their color, slow and dim
     };
-    // A static, zero-transition base avoids running the previous effect
-    // underneath the scoreboard or allocating transition buffers.
-    static const Recipe split = {0,0,0,60,{0,1,8}};
-    const Recipe& r = home ? split : recipes[eventIndex];
+    const Recipe& r = recipes[eventIndex];
     out.level = limit < r.level ? limit : r.level;
     out.fx = r.fx;
     out.speed = r.speed;
     out.intensity = r.intensity;
-    for (unsigned i=0; i<3; ++i) {
-      const uint32_t color = rgb[r.colors[i]];
-      out.colors[i][0] = uint8_t(color >> 16);
-      out.colors[i][1] = uint8_t(color >> 8);
-      out.colors[i][2] = uint8_t(color);
-      out.colors[i][3] = 0;
+    switch (eventIndex) {
+      case 3: case 11: set(out, them.primary, black, black); break;
+      case 1: case 7: set(out, ours, theirs, black); break;
+      case 8: set(out, ours, white, theirs); break;
+      case 2: set(out, white, ours, t->secondary); break;
+      case 4:
+        // Basketball crunch time has no side: our color against theirs.
+        if (kind == Basketball) set(out, ours, theirs, black);
+        else set(out, against(*t, flag), flag, black);
+        break;
+      case 5: set(out, against(them, flag), flag, black); break;
+      case 9:
+        // A hockey shootout is both teams' moment. Elsewhere it is ours.
+        set(out, white, ours, kind == Hockey ? theirs : t->secondary); break;
+      default: set(out, ours, t->secondary, white); break;
     }
     return true;
   }
  private:
-  bool makeEffect(uint8_t eventIndex, const Pair* team, uint8_t limit, const Pair* other, bool home) {
+  static void set(Event& out, uint32_t a, uint32_t b, uint32_t c) {
+    const uint32_t rgb[3] = {a, b, c};
+    for (unsigned i=0; i<3; ++i) {
+      out.colors[i][0] = uint8_t(rgb[i] >> 16);
+      out.colors[i][1] = uint8_t(rgb[i] >> 8);
+      out.colors[i][2] = uint8_t(rgb[i]);
+      out.colors[i][3] = 0;
+    }
+  }
+ private:
+  bool makeEffect(uint8_t eventIndex, const Pair* team, uint8_t limit, const Pair* other, bool home, Kind kind) {
     Event r{};
-    if (!recipe(r,eventIndex,team,limit,other,home))
+    if (!recipe(r,eventIndex,team,limit,other,home,kind))
       return fail(home ? "Invalid team matchup" : "Unknown team colors");
     JsonObject root = pDoc->to<JsonObject>();
     root["on"] = true;
@@ -325,11 +418,20 @@ class Lights {
       for (unsigned i=0; i<3; ++i) row.add(color[i]);
     }
     if (pDoc->overflowed()) return fail("Not enough WLED JSON space");
+    auto rgb=[](const uint8_t* c) { return uint32_t(c[0])<<16 | uint32_t(c[1])<<8 | c[2]; };
     if (home) {
-      auto rgb=[](const uint8_t* c) { return uint32_t(c[0])<<16 | uint32_t(c[1])<<8 | c[2]; };
       awayColor_ = rgb(r.colors[0]);
       homeColor_ = rgb(r.colors[1]);
+    } else if (eventIndex == 4 || eventIndex == 5) {
+      accent_ = Halves;
+      accentA_ = rgb(r.colors[0]);
+      accentB_ = rgb(r.colors[1]);
+    } else if (eventIndex == 2 || eventIndex == 3 || eventIndex == 9) {
+      // Goal, field goal and lead: ours is the second color. Theirs leads.
+      accent_ = Flash;
+      accentA_ = rgb(r.colors[eventIndex == 3 ? 0 : 1]);
     }
+    if (accent_ != Plain) accentFrom_ = millis();
     return true;
   }
 };

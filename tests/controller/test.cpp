@@ -107,6 +107,11 @@ static void settings() {
   assert(workerTask && status(app)["updating"]==true);
   reply(app,scores,schedule("1451")); // A saved team's live game is preview-only.
   assert(status(app)["state"]=="LIVE" && status(app)["armed"]==false);
+  // The dashboard preview carries the strip's recipe for this matchup:
+  // penalty kill is WSH red pulsing (Fade) with amber; power play is DAL green.
+  auto looks=status(app)["looks"];
+  assert(looks.size()==12 && looks[5][0]==12 && looks[5][1]==0xC8102E && looks[5][2]==0xFFB000);
+  assert(looks[4][1]==0x006847 && looks[3][1]==0xC8102E);
   assert(!workerTask && !writes);
 }
 static void previews() {
@@ -248,7 +253,9 @@ static void refreshAndDelay(gd::Sports& app) {
   tick(app,2999);
   assert(writes==prior);
   tick(app,1);
-  assert(writes==prior+1 && current.find("\"fx\":6")!=string::npos);
+  // Penalty kill: the opponent with the power play (WSH red) pulses with penalty amber.
+  assert(writes==prior+1 && current.find("\"fx\":12")!=string::npos);
+  assert(current.find("[200,16,46]")!=string::npos && current.find("[255,176,0]")!=string::npos);
   tick(app,7000);
   reply(app,landing,"",503);
   tick(app,9999);
@@ -353,7 +360,9 @@ static void exchange(gd::Sports& app,int host,int fx,int limit=70,bool restore=f
     assert(data["on"]==true && data["bri"]==limit);
     for(JsonObject seg:data["seg"].as<JsonArray>()) {
       assert(seg["on"]==true && seg["fx"]==fx && seg["pal"]==0);
-      if(fx==12)assert(seg["sx"]==105 && seg["ix"]==170 && seg["col"][0][1]==104);
+      // Power play: DAL green pulses with penalty amber on every receiver.
+      if(fx==12)assert(seg["sx"]==150 && seg["ix"]==0 && seg["col"][0][1]==104 &&
+                       seg["col"][1][0]==255 && seg["col"][1][1]==176 && seg["col"][1][2]==0);
       if(fx==0)assert(seg["col"][0][1]==255 && seg["col"][0][2]==255);
     }
   }
