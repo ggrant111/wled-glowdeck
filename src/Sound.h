@@ -5,6 +5,7 @@
 // speaker takes the second I2S port where the chip has one (ESP32, ESP32-S3).
 #include "Engine.h"
 #include "Synth.h"
+#include "Receivers.h" // copyField
 #include <nvs.h>
 #ifndef GD_HOST_SPEAKER
 #include <driver/i2s_std.h>
@@ -14,18 +15,25 @@
 namespace gd {
 
 struct SoundConfig {
-  static constexpr uint8_t custom=255; // pick: play the uploaded clip for the event
+  // Picks from clipBase on play an uploaded sound from the library: clipBase+n is /gdc-n.wav.
+  // Any event can use any built-in or uploaded sound.
+  static constexpr uint8_t clipBase=100, maxClips=16;
+  static bool isClip(uint8_t pick) { return pick>=clipBase && pick<clipBase+maxClips; }
   uint8_t on=1, volume=50;
   // I2S bit clock, word select (LRCLK), data out; amp is the optional enable pin
   // (NS4168 CTRL, MAX98357A SD). -1: not connected.
   int8_t bclk=-1, ws=-1, dout=-1, amp=-1;
-  // One sound per Effect: 0 none, a Synth::Id, or custom.
+  // One sound per Effect: 0 none, a Synth::Id, or an uploaded sound (isClip).
   uint8_t pick[None]={Synth::Off, Synth::Whistle, Synth::Horn, Synth::Off, Synth::Off, Synth::Off,
                       Synth::Buzzer, Synth::Whistle, Synth::Siren, Synth::Chime, Synth::Fanfare, Synth::Womp};
+  // Added after the first release of sound: the loudest any sound may play (10..100). Loud peaks
+  // can pull a USB-powered board's 5 V low enough to reset it, so new setups start at 70.
+  uint8_t limit=70, spare=0;
+  uint8_t loudness(uint8_t v) const { return v<limit?v:limit; }
 
   bool wired() const { return bclk>=0 && ws>=0 && dout>=0; }
   bool valid() const {
-    if(on>1 || volume>100)return false;
+    if(on>1 || volume>100 || limit<10 || limit>100)return false;
     const int8_t p[4]={bclk,ws,dout,amp};
     for(int i=0;i<4;++i) {
       if(p[i]<-1 || p[i]>48)return false;
@@ -33,23 +41,23 @@ struct SoundConfig {
     }
     // The three signal pins are all set or all unset.
     if((bclk<0)!=(ws<0) || (bclk<0)!=(dout<0) || (amp>=0 && bclk<0))return false;
-    for(auto s:pick)if(s>=Synth::count && s!=custom)return false;
+    for(auto s:pick)if(s>=Synth::count && !isClip(s))return false;
     return true;
   }
   bool store(bool write) {
-    static_assert(sizeof(SoundConfig)==18,"Append fields only to the sound settings");
+    static_assert(sizeof(SoundConfig)==20 && offsetof(SoundConfig,limit)==18,"Append fields only to the sound settings");
     nvs_handle_t h;
     if(nvs_open("glowdeck",write?NVS_READWRITE:NVS_READONLY,&h)!=ESP_OK)return false;
     SoundConfig copy;
     size_t n=sizeof(copy);
     bool ok=write ? nvs_set_blob(h,"sound_v1",this,n)==ESP_OK && nvs_commit(h)==ESP_OK
-                  : nvs_get_blob(h,"sound_v1",&copy,&n)==ESP_OK && n==sizeof(copy) && copy.valid();
+                  : nvs_get_blob(h,"sound_v1",&copy,&n)==ESP_OK && (n==sizeof(copy) || n==offsetof(SoundConfig,limit)) && copy.valid();
     nvs_close(h);
     if(!write && ok)*this=copy;
     return ok;
   }
   void write(JsonObject o) const {
-    o["on"]=bool(on); o["vol"]=volume;
+    o["on"]=bool(on); o["vol"]=volume; o["max"]=limit;
     o["bclk"]=bclk; o["ws"]=ws; o["dout"]=dout; o["amp"]=amp;
     JsonArray a=o.createNestedArray("picks");
     for(auto s:pick)a.add(s);
@@ -60,6 +68,8 @@ struct SoundConfig {
     for(const char* k:{"bclk","ws","dout","amp"})if(!o[k].is<int>())return false;
     on=o["on"].as<bool>();
     volume=o["vol"];
+    // Pages from before the limit send none: keep full range, as they showed it.
+    limit=o["max"].is<uint8_t>()?o["max"].as<uint8_t>():100;
     bclk=int8_t(o["bclk"].as<int>()); ws=int8_t(o["ws"].as<int>());
     dout=int8_t(o["dout"].as<int>()); amp=int8_t(o["amp"].as<int>());
     if(o["bclk"].as<int>()!=bclk || o["ws"].as<int>()!=ws || o["dout"].as<int>()!=dout || o["amp"].as<int>()!=amp)return false;
@@ -77,7 +87,8 @@ struct SoundJob {
   char path[24]={};
 };
 
-inline void clipPath(char* out, size_t n, Effect fx) { snprintf(out,n,"/gds-%s.wav",nameOf(fx)); }
+// The library: up to 16 uploaded sounds. The page names each one in the WAV's INFO chunk.
+inline void clipPath(char* out, size_t n, uint8_t id) { snprintf(out,n,"/gdc-%u.wav",unsigned(id)); }
 
 #ifndef GD_HOST_SPEAKER
 class Speaker {
@@ -227,20 +238,35 @@ public:
   const char* error() const { return fault; }
   int8_t port() const { return unit; }
   static bool exists(const char* path) { return WLED_FS.exists(path); }
+  // Reads the first bytes of a file (for the sound's header and name). Returns the count.
+  static size_t head(const char* path, uint8_t* out, size_t n) {
+    File f=WLED_FS.open(path,"r");
+    return f ? f.read(out,n) : 0;
+  }
+  // The last restart came from low supply voltage (the brownout detector).
+  static bool brownout() { return esp_reset_reason()==ESP_RST_BROWNOUT; }
 };
 #endif
 
 struct SoundStatus {
   SoundConfig cfg;
-  bool ready=false, playing=false;
+  bool ready=false, playing=false, brownout=false;
   int8_t port=-1;
-  uint16_t clips=0; // one bit per Effect with an uploaded clip
+  struct Clip { uint8_t id; uint32_t ms; char name[Wav::nameSize]; };
+  Clip library[SoundConfig::maxClips];
+  uint8_t sounds=0; // entries in library, by id
   const char* error="";
   void serialize(JsonObject root) const {
     JsonObject o=root.createNestedObject("sound");
     cfg.write(o);
     o["ready"]=ready; o["playing"]=playing; o["port"]=port;
-    o["clips"]=clips; o["error"]=error;
+    o["error"]=error; o["brownout"]=brownout;
+    JsonArray l=o.createNestedArray("library");
+    for(uint8_t i=0;i<sounds;++i) {
+      JsonObject c=l.createNestedObject();
+      c["id"]=library[i].id; c["ms"]=library[i].ms;
+      copyField(c,"name",library[i].name); // the status copy is gone before WLED sends the JSON
+    }
   }
 };
 
@@ -251,19 +277,20 @@ class Sound {
   Speaker speaker;
   QueueHandle_t changes=nullptr, previews=nullptr;
   const char* problem="";
-  uint16_t clips=0;
+  SoundStatus::Clip library[SoundConfig::maxClips];
+  uint8_t sounds=0;
   volatile bool rescan=true, hushed=false;
-  bool opened=false;
+  bool opened=false, lowPower=false;
 
   // asked: a preview from the page, which reports a missing speaker. Game events stay quiet.
   void start(uint8_t fx, uint8_t pick, uint8_t volume, bool asked) {
     if(!pick || fx>=None)return;
     if(!speaker.ready()) { if(asked && !*problem)problem="Set the speaker pins first"; return; }
     SoundJob j;
-    j.volume=volume;
-    if(pick==SoundConfig::custom) {
-      clipPath(j.path,sizeof(j.path),Effect(fx));
-      if(!Speaker::exists(j.path)) { problem="Upload a clip for this event first"; return; }
+    j.volume=cfg.loudness(volume);
+    if(SoundConfig::isClip(pick)) {
+      clipPath(j.path,sizeof(j.path),pick-SoundConfig::clipBase);
+      if(!Speaker::exists(j.path)) { problem="That uploaded sound is gone. Choose another for this event."; return; }
     } else if(pick<Synth::count) j.sound=pick;
     else return;
     problem="";
@@ -274,6 +301,7 @@ public:
   static constexpr uint8_t saved=254; // preview: use the saved pick or volume
   void setup() {
     cfg.store(false);
+    lowPower=Speaker::brownout();
     changes=xQueueCreate(1,sizeof(Change));
     previews=xQueueCreate(1,sizeof(Preview));
   }
@@ -312,6 +340,7 @@ public:
                         m.cfg.amp!=cfg.amp || !speaker.ready();
         cfg=m.cfg;
         problem="";
+        lowPower=false; // acknowledged: the settings changed after the warning
         if(pins)problem=speaker.open(cfg);
       }
     }
@@ -322,11 +351,19 @@ public:
     if(rescan) {
       rescan=false;
       changed=true;
-      clips=0;
+      sounds=0;
       char path[24];
-      for(uint8_t i=0;i<None;++i) {
-        clipPath(path,sizeof(path),Effect(i));
-        if(Speaker::exists(path))clips|=1u<<i;
+      uint8_t buf[160];
+      for(uint8_t id=0;id<SoundConfig::maxClips;++id) {
+        clipPath(path,sizeof(path),id);
+        if(!Speaker::exists(path))continue;
+        Wav w;
+        const size_t got=Speaker::head(path,buf,sizeof(buf));
+        SoundStatus::Clip& c=library[sounds++];
+        c.id=id;
+        c.ms=got && w.parse(buf,got) ? w.ms() : 0;
+        if(w.name[0]) memcpy(c.name,w.name,sizeof(c.name));
+        else snprintf(c.name,sizeof(c.name),"Sound %u",unsigned(id+1));
       }
     }
     return changed;
@@ -337,7 +374,9 @@ public:
     s.ready=speaker.ready();
     s.playing=speaker.playing();
     s.port=speaker.port();
-    s.clips=clips;
+    s.sounds=sounds;
+    memcpy(s.library,library,sizeof(library));
+    s.brownout=lowPower && cfg.wired();
     s.error=*problem?problem:speaker.error();
   }
 };

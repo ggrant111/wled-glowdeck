@@ -16,6 +16,8 @@ struct Synth {
   // One step of a sound. f2 adds a second voice (a chord). mod is a vibrato depth in
   // 1/256 of the pitch, or with bit 7 set, a tremolo depth in 1/128 of the level.
   struct Step { uint16_t f0, f1, ms; uint8_t wave, level, shape, f2ratio, rateHz, mod, soft; };
+  // Levels: bright steady tones (whistle, siren, chimes) sit lower than the horns. They sound
+  // as loud, and they draw the most current from a small amplifier.
   // Sound ids are stored in NVS and used by web/sports.htm: append only.
   enum Id : uint8_t { Off, Horn, AirHorn, Whistle, Buzzer, Chime, Fanfare, Womp, Crowd, Siren, Bells, count };
 
@@ -28,12 +30,12 @@ struct Synth {
       {440,440,320,Brass,230,Flat,80,0,0,1},{0,0,110,Rest,0,Flat,0,0,0,0},
       {440,440,950,Brass,240,Flat,80,0,0,1}};
     static const Step whistle[]={
-      {2900,2900,240,Sine,200,Flat,0,28,0x80|90,0},{0,0,90,Rest,0,Flat,0,0,0,0},
-      {2900,2850,900,Sine,210,Flat,0,30,0x80|100,0}};
+      {2900,2900,240,Sine,150,Flat,0,28,0x80|90,0},{0,0,90,Rest,0,Flat,0,0,0,0},
+      {2900,2850,900,Sine,155,Flat,0,30,0x80|100,0}};
     static const Step buzzer[]={
       {118,118,1700,Square,190,Flat,97,0,0,1}};
     static const Step chime[]={
-      {659,659,750,Bell,255,Decay,0,0,0,0},{523,523,1500,Bell,255,Decay,0,0,0,0}};
+      {659,659,750,Bell,200,Decay,0,0,0,0},{523,523,1500,Bell,200,Decay,0,0,0,0}};
     static const Step fanfare[]={
       {523,523,150,Brass,220,Flat,0,0,0,1},{0,0,25,Rest,0,Flat,0,0,0,0},
       {659,659,150,Brass,220,Flat,0,0,0,1},{0,0,25,Rest,0,Flat,0,0,0,0},
@@ -47,11 +49,11 @@ struct Synth {
     static const Step crowd[]={
       {1,1,3200,Noise,230,Swell,0,7,0x80|40,3}};
     static const Step siren[]={
-      {600,1200,450,Sine,220,Flat,128,0,0,0},{1200,600,450,Sine,220,Flat,128,0,0,0},
-      {600,1200,450,Sine,220,Flat,128,0,0,0},{1200,600,450,Sine,220,Flat,128,0,0,0}};
+      {600,1200,450,Sine,165,Flat,128,0,0,0},{1200,600,450,Sine,165,Flat,128,0,0,0},
+      {600,1200,450,Sine,165,Flat,128,0,0,0},{1200,600,450,Sine,165,Flat,128,0,0,0}};
     static const Step bells[]={
-      {880,880,280,Bell,230,Decay,0,0,0,0},{880,880,280,Bell,230,Decay,0,0,0,0},
-      {880,880,900,Bell,240,Decay,0,0,0,0}};
+      {880,880,280,Bell,185,Decay,0,0,0,0},{880,880,280,Bell,185,Decay,0,0,0,0},
+      {880,880,900,Bell,190,Decay,0,0,0,0}};
     #define GD_STEPS(a) n=uint8_t(sizeof(a)/sizeof(a[0])); return a
     switch(id) {
       case Horn: GD_STEPS(horn);
@@ -198,8 +200,11 @@ private:
 
 // A 16-bit PCM WAV clip. The Sports page converts uploads to mono 16-bit.
 struct Wav {
+  static constexpr size_t nameSize=25; // 24 characters and the terminator
   uint32_t rate=0, offset=0, bytes=0;
   uint8_t channels=0;
+  char name[nameSize]={}; // the sound's name from a LIST/INFO INAM chunk, if any
+  uint32_t ms() const { return channels && rate ? uint32_t(uint64_t(bytes)/(2u*channels)*1000/rate) : 0; }
   // Reads the header from the first bytes of the file (the data chunk may follow a few
   // optional chunks such as LIST).
   bool parse(const uint8_t* b, size_t n) {
@@ -207,6 +212,7 @@ struct Wav {
     auto u16=[&](size_t i){return uint16_t(b[i]|b[i+1]<<8);};
     if(n<12 || memcmp(b,"RIFF",4) || memcmp(b+8,"WAVE",4))return false;
     bool fmt=false;
+    name[0]=0;
     size_t i=12;
     while(i+8<=n) {
       const uint32_t size=u32(i+4);
@@ -217,6 +223,17 @@ struct Wav {
         rate=u32(i+12);
         if(channels<1 || channels>2 || rate<8000 || rate>48000)return false;
         fmt=true;
+      } else if(!memcmp(b+i,"LIST",4) && i+12<=n && !memcmp(b+i+8,"INFO",4)) {
+        // Sub-chunks: the page writes INAM with the name the user gave the sound.
+        for(size_t k=i+12; k+8<=i+8+size && k+8<=n; ) {
+          const uint32_t len=u32(k+4);
+          if(!memcmp(b+k,"INAM",4)) {
+            size_t c=0;
+            while(c<len && c<nameSize-1 && k+8+c<n && b[k+8+c]) { name[c]=char(b[k+8+c]); ++c; }
+            name[c]=0;
+          }
+          k+=8+len+(len&1);
+        }
       } else if(!memcmp(b+i,"data",4)) {
         if(!fmt)return false;
         offset=uint32_t(i+8);
