@@ -86,7 +86,10 @@ jobs:
           pattern: firmware-*
           merge-multiple: true
           path: dist
-      - working-directory: dist
+      - name: Add versioned copies and verify all release files
+        working-directory: dist
+        env:
+          TAG: ${{ github.event.release.tag_name || 'v0.0.0-pr.1' }}
         run: |
           set -euo pipefail
           files=(gd_*.factory.bin)
@@ -97,6 +100,15 @@ jobs:
             test -s "${file%.factory.bin}.gdu"
           done
           test "$(find . -type f | wc -l)" -eq 24
+          # Keep the original names for installed controllers. PRs exercise a sample tag.
+          [[ "${TAG#v}" =~ ^[A-Za-z0-9.-]{1,23}$ ]]
+          version="v${TAG#v}"
+          for file in *.bin *.gdu; do
+            copy="${file%%.*}_${version}.${file#*.}"
+            cp -- "$file" "$copy"
+            cmp -- "$file" "$copy"
+          done
+          test "$(find . -type f | wc -l)" -eq 48
           sha256sum *.bin *.gdu > SHA256SUMS.txt
           sha256sum --check --strict SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
@@ -136,6 +148,7 @@ jobs:
       # each release replaces it with a single commit, so it does not grow. latest.json is written in
       # the same commit as the files it points to.
       - name: Publish the update files for in-browser updates
+        if: github.event.release.prerelease == false
         working-directory: dist
         env:
           GH_TOKEN: ${{ github.token }}
@@ -146,7 +159,13 @@ jobs:
           [[ "$TAG" =~ ^[A-Za-z0-9._-]{1,31}$ ]]
           mirror="$RUNNER_TEMP/update-files"
           mkdir -p "$mirror/$TAG"
-          cp -- *.ota.bin *.gdu SHA256SUMS.txt "$mirror/$TAG/"
+          # Derive the mirror from the original profiles only, one entry per board.
+          for file in *.factory.bin; do
+            [[ "$file" == *"_v${TAG#v}.factory.bin" ]] && continue
+            board=${file%.factory.bin}
+            cp -- "$board.ota.bin" "$board.gdu" "$mirror/$TAG/"
+          done
+          (cd "$mirror/$TAG" && sha256sum *.ota.bin *.gdu > SHA256SUMS.txt)
           python3 - "$TAG" "$mirror" <<'PY'
           import json, pathlib, sys
           tag, root = sys.argv[1], pathlib.Path(sys.argv[2])

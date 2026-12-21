@@ -116,6 +116,17 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
   const pick=files=>page.setInputFiles('#file',files);
   Object.assign(state,{ota:true,fw:'2.10.0'});
   await page.reload();
+  for(const suffix of ['_v2.11.0','_v2.11.0-beta.1']){
+   await pick([bin(board+suffix+'.ota.bin')]);
+   await page.getByText('✓ '+board+' matches this controller',{exact:true}).waitFor();
+   assert(await page.isEnabled('#install'));
+   await pick([bin('gd_other_8m'+suffix+'.ota.bin')]);
+   await page.getByText(/This firmware is for another board/).waitFor();
+   assert(await page.isDisabled('#install'));
+   await pick([bin(board+suffix+'.factory.bin')]);
+   await page.getByText(/This is a USB image/).waitFor();
+   assert(await page.isDisabled('#install'));
+  }
   await pick([bin(board+'.factory.bin')]);
   await page.getByText(/This is a USB image/).waitFor();
   assert(await page.isDisabled('#install'));

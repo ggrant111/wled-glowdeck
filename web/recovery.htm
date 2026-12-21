@@ -178,7 +178,7 @@ function pickGdu(f,data){
  pick.gdu=f;
 }
 function pickFw(f){
- const named=(f.name.match(/(gd_[a-z0-9_]+?)\.(ota|factory)\.bin$/i)||[])[1];
+ const named=(f.name.match(/(gd_[a-z0-9_]+?)(?:_v[a-z0-9.-]+)?\.(ota|factory)\.bin$/i)||[])[1];
  $('fwsum').hidden=false;
  row('wn',f.name);
  row('ws',kib(f.size));
