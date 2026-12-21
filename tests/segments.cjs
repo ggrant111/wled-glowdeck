@@ -184,14 +184,120 @@ await p.click('[data-a="b:more"]');await p.locator('#gsAct .gsMi',{hasText:'Turn
 assert.deepEqual(dev.state.seg.map(s=>s.on),[false,true,false,true,false]);
 await p.click('#gsTools [data-a=bulk]');
 
-// Warnings for overlaps and gaps, then a template.
+// Overlaps are layers, not warnings; gaps still are. Then a template.
 await p.click('.gsC >> nth=1 >> [data-a=edit]');await p.fill('#gsEs','6');await p.locator('#gsEs').blur();await p.click('#gsEdit [data-x]');
 const w=(await p.locator('.gsW').allTextContents()).join('\n');
-assert.match(w,/overlap by 3 LEDs/);assert.match(w,/3 LEDs unassigned \(15–17\)/);
-await p.click('.gsW [data-a=fill]');assert.match(await p.textContent('#gsWarn'),/overlap/);
+assert.doesNotMatch(w,/overlap/);assert.match(w,/3 LEDs unassigned \(15–17\)/);
+assert.match(await p.textContent('#gsSum'),/in layers/);
+assert(await p.locator('.gsRes').count()>0,'the layers view shows the Result row');
+await p.click('.gsW [data-a=fill]');assert.doesNotMatch(await p.textContent('#gsWarn'),/unassigned/);
 await p.click('#gsTools [data-a=tools]');await p.locator('#gsAct .gsMi',{hasText:'Layouts'}).click();await p.click('#gsTpl [data-t="6"]');await p.fill('#gsAuto [data-g=tp]','3');
 await p.click('#gsAuto [data-go]');
 assert.deepEqual((await rows()).map(r=>r.split(' · ').slice(0,1)[0]+' '+r.includes('Reverse')),['LED 0–14 false','LED 15–29 true','LED 30–44 false']);
+
+await p.click('[data-a=discard]');
+
+// Layers: a full-strip background with a stripe and a badge stacked on top.
+dev.state.seg=[
+  {...dev.state.seg[0],id:0,start:0,stop:45,n:'Background',on:true,bri:255,fx:9,pal:2,sx:10,bm:0,col:[[1,1,1],[0,0,0],[0,0,0]],sel:false},
+  {...dev.state.seg[0],id:1,start:10,stop:35,n:'Stripe',on:true,bri:255,fx:66,pal:1,sx:20,bm:2,col:[[2,2,2],[0,0,0],[0,0,0]],sel:true},
+  {...dev.state.seg[0],id:2,start:20,stop:25,n:'Badge',on:true,bri:255,fx:92,pal:0,sx:30,bm:0,col:[[3,3,3],[0,0,0],[0,0,0]],sel:false}];
+dev.state.mainseg=1;
+await p.evaluate(()=>requestJson());await p.waitForTimeout(400);
+const names=()=>p.locator('.gsC .gsC1 b').allTextContents();
+assert.deepEqual(await names(),['Badge','Stripe','Background'],'cards follow the stacking order, top first');
+assert.deepEqual(await p.locator('.gsC .gsLy').allTextContents(),['Top layer','Layer 2 of 3','Bottom layer']);
+assert.equal(await p.locator('.gsBm').count(),2,'blend choices for the layers drawn over others');
+assert.equal(await p.inputValue('.gsC[data-k="L1"] .gsBm'),'2');
+assert.equal(await p.locator('.gsW.warn').count(),0,'deliberate layering is not a warning');
+// The Result row: the stripe blends (Add) with the background, the badge covers both.
+const res=await p.evaluate(()=>gsResult().map(r=>[r.a,r.b,r.t&&gsName(r.t),r.mix&&gsName(r.mix)]));
+assert.deepEqual(res,[[0,10,'Background',null],[10,20,'Stripe','Background'],[20,25,'Badge',null],[25,35,'Stripe','Background'],[35,45,'Background',null]]);
+// Blend mode applies at once.
+await p.selectOption('.gsC[data-k="L1"] .gsBm','10');await p.waitForTimeout(200);
+assert.equal(dev.state.seg[1].bm,10);
+// Reorder: send the badge to the bottom. It's hidden there, which is worth a warning.
+await p.click('.gsC[data-k="L2"] [data-a=more]');await p.locator('#gsAct .gsMi',{hasText:'Send to back'}).click();
+assert.deepEqual(await names(),['Stripe','Background','Badge']);
+assert.match(await p.textContent('#gsWarn'),/Badge is completely covered/);
+assert.match(await p.textContent('#gsChg'),/1 change not applied/);
+assert.equal(dev.state.seg[2].n,'Badge','nothing is sent before Apply');
+// Up one layer with the card button; then Apply moves each look to its new id.
+await p.click('.gsC[data-k="L2"] [data-a=up]');
+assert.deepEqual(await names(),['Stripe','Badge','Background']);
+assert.doesNotMatch(await p.textContent('#gsWarn'),/covered/,'the stripe blends, so the badge shows through');
+dev.log.length=0;await p.click('[data-a=apply]');await p.waitForTimeout(400);
+assert.deepEqual(dev.state.seg.map(s=>[s.id,s.n,s.start,s.stop,s.fx,s.pal,s.sx,s.bm,s.col[0][0],s.sel]),
+  [[0,'Background',0,45,9,2,10,0,1,false],[1,'Badge',20,25,92,0,30,0,3,false],[2,'Stripe',10,35,66,1,20,10,2,true]]);
+assert.equal(dev.state.mainseg,2,'the main segment follows its look');
+assert.match(await p.textContent('#gsChg'),/No changes/);
+assert.deepEqual(await names(),['Stripe','Badge','Background']);
+// Undo of a reorder before Apply restores the order.
+await p.click('.gsC[data-k="L2"] [data-a=down]');
+assert.deepEqual(await names(),['Badge','Stripe','Background']);
+await p.click('[data-a=undo]');
+assert.deepEqual(await names(),['Stripe','Badge','Background']);
+assert.match(await p.textContent('#gsChg'),/No changes/);
+
+// Moving: drag the selected segment's middle; it keeps its length and snaps to edges.
+await p.click('.gsC[data-k="L1"]');await p.waitForTimeout(400);
+await p.locator('#gsView').scrollIntoViewIfNeeded();
+const lane=await p.locator('.gsBlk[data-k="L1"]').boundingBox(),trk=await p.locator('#gsTrack').boundingBox();
+await p.mouse.move(lane.x+lane.width/2,lane.y+lane.height/2);await p.mouse.down();
+await p.mouse.move(lane.x+lane.width/2+trk.width*8/45,lane.y+lane.height/2,{steps:6});
+assert.match(await p.textContent('.gsBub'),/LED \d+–\d+/);
+await p.mouse.up();
+let badge=await p.evaluate(()=>{let t=gsItem('L1');return [t.start,t.stop]});
+assert.equal(badge[1]-badge[0],5,'moving keeps the length');
+assert(badge[0]>=27&&badge[0]<=30,'moved about 8 LEDs, snapping near the stripe end: '+badge);
+// Arrow keys nudge the focused segment; Shift moves by 10.
+await p.locator('.gsBlk[data-k="L1"]').focus();
+await p.keyboard.press('ArrowLeft');
+assert.equal(await p.evaluate(()=>gsItem('L1').start),badge[0]-1);
+await p.keyboard.press('Shift+ArrowRight');
+assert.equal(await p.evaluate(()=>gsItem('L1').start),badge[0]+9);
+await p.keyboard.press('Shift+ArrowRight');
+assert.equal(await p.evaluate(()=>gsItem('L1').stop),45,'stops at the strip end');
+// A lane's edge resizes only that segment.
+await p.click('[data-a=discard]');
+await p.locator('.gsE[data-k="L0"][data-f="stop"]').focus();await p.keyboard.press('ArrowLeft');
+assert.deepEqual(await p.evaluate(()=>[gsItem('L0').stop,gsItem('L2').start]),[44,10]);
+await p.click('[data-a=undo]');
+// Move to start / end / center and Make side by side.
+await p.click('.gsC[data-k="L1"] [data-a=more]');await p.locator('#gsAct .gsMi',{hasText:'Move to end'}).click();
+assert.deepEqual(await p.evaluate(()=>[gsItem('L1').start,gsItem('L1').stop]),[40,45]);
+await p.click('.gsC[data-k="L1"] [data-a=more]');await p.locator('#gsAct .gsMi',{hasText:'Center on strip'}).click();
+assert.deepEqual(await p.evaluate(()=>[gsItem('L1').start,gsItem('L1').stop]),[20,25]);
+await p.click('.gsC[data-k="L1"] [data-a=more]');await p.locator('#gsAct .gsMi',{hasText:'Make side by side'}).click();
+assert.deepEqual((await rows()).map(r=>r.split(' ·')[0]).sort(),['LED 0–19','LED 10–19','LED 20–24','LED 25–34','LED 25–44'].sort());
+await p.click('[data-a=discard]');
+// The Edit sheet has First LED, Last LED and LEDs.
+await p.click('.gsC[data-k="L1"] [data-a=edit]');
+assert.deepEqual([await p.inputValue('#gsEs'),await p.inputValue('#gsEe'),await p.inputValue('#gsEl')],['20','24','5']);
+await p.fill('#gsEe','29');await p.locator('#gsEe').blur();
+assert.equal(await p.inputValue('#gsEl'),'10');
+await p.click('#gsEdit [data-x]');await p.click('[data-a=discard]');
+
+// Start over: one segment, as a draft that Undo and Discard can take back.
+await p.click('#gsTools [data-a=tools]');await p.locator('#gsAct .gsMi',{hasText:'Start over'}).click();
+await p.locator('#gsAct .gsMi',{hasText:'One segment for the whole strip'}).click();
+assert.deepEqual(await rows(),[ 'LED 0–44 · 45 LEDs · → Forward']);
+assert.equal(await p.textContent('.gsC .gsC1 b'),'Badge','keeps the main (last selected) segment');
+await p.click('[data-a=undo]');assert.equal(await p.locator('.gsC').count(),3);
+// One per output.
+dev.cfgIns=[{start:0,len:20,pin:[16]},{start:20,len:25,pin:[17]}];
+await p.click('#gsTools [data-a=tools]');await p.locator('#gsAct .gsMi',{hasText:'Start over'}).click();
+await p.locator('#gsAct .gsMi',{hasText:'One segment per LED output'}).click();await p.waitForTimeout(300);
+assert.deepEqual((await rows()).map(r=>r.split(' ·')[0]),['LED 0–19','LED 20–44']);
+await p.click('[data-a=apply]');await p.waitForTimeout(400);
+assert.deepEqual(dev.state.seg.map(s=>[s.id,s.n,s.start,s.stop]),[[0,'Output 1',0,20],[1,'Output 2',20,45]]);
+// Reset looks applies at once after a confirmation.
+dev.state.seg[1].bm=5;dev.state.seg[1].on=false;
+await p.evaluate(()=>requestJson());await p.waitForTimeout(300);
+await p.click('#gsTools [data-a=tools]');await p.locator('#gsAct .gsMi',{hasText:'Start over'}).click();
+await p.locator('#gsAct .gsMi',{hasText:'Keep the layout'}).click();
+await p.locator('#gsAct .gsMi',{hasText:'Reset 2 segments'}).click();await p.waitForTimeout(300);
+assert.deepEqual(dev.state.seg.map(s=>[s.on,s.bm,s.bri,s.fx]),[[true,0,255,dev.state.seg[0].fx],[true,0,255,dev.state.seg[0].fx]]);
 
 // A matrix keeps the classic 2D editor.
 dev.info.leds.matrix={w:5,h:9};await p.evaluate(()=>requestJson());await p.waitForTimeout(300);

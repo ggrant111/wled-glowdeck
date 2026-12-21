@@ -4742,6 +4742,10 @@ const GS_GEO=['start','stop','n','rev','mi','grp','spc','of'];
 const GS_DIR=[['Forward','→',0,0],['Reverse','←',1,0],['Center out','←◆→',1,1],['Outside in','→◆←',0,1]];
 const GS_COL=[[255,0,0],[0,255,0],[0,0,255],[160,0,255],[255,190,0],[255,255,255]];
 const GS_LOOK=['fx','pal','col','sx','ix','c1','c2','c3','o1','o2','o3','bri','si','bm'];
+// WLED blend modes (seg.bm), in firmware order. A layer is drawn over the ones below it with its mode.
+const GS_BM=['Normal','Bottom shows','Add','Subtract','Difference','Average','Multiply','Divide','Lighten','Darken','Screen','Overlay','Hard light','Soft light','Dodge','Burn','Stencil'];
+// Live properties that stay with the strip position when a segment's look moves to another id.
+const GS_SKIP=new Set(['id','start','stop','len','n','rev','mi','grp','spc','of','startY','stopY','i']);
 let gs={live:[],draft:[],base:'[]',hist:[],fut:[],sel:'',bulk:false,pick:new Set(),zoom:1,nk:0,clip:null,applied:false,raw:-1,edit:'',drag:null,hold:0};
 let gsA={mode:'equal',start:0,total:0,count:4,per:20,list:'45, 60, 30, 45',len:12,unit:'in',dens:60,times:0,name:true,prefix:'Segment',alt:false,mi:false,gap:false,gapN:1,tpl:0,tp:''};
 let gsP=null,gsIns=null;
@@ -4751,9 +4755,23 @@ function gsToast(t,e=false){gId('toast').classList.remove('error');showToast(esc
 function gsTmp(g){return String(g.n||'').startsWith('~gd')}
 function gsN(){return Math.max(1,ledCount||1)}
 function gsGeo(g){return {start:g.start,stop:g.stop,n:g.n||'',rev:!!g.rev,mi:!!g.mi,grp:g.grp||1,spc:g.spc||0,of:g.of||0}}
-function gsSort(a=gs.draft){return a.sort((x,y)=>x.start-y.start||x.stop-y.stop||(x.id??999)-(y.id??999))}
-function gsKey(a){return JSON.stringify(a.map(t=>[t.id??null,...GS_GEO.map(k=>t[k])]))}
-function gsLiveL(){return gsSort(gs.live.map(g=>({id:g.id,k:'L'+g.id,...gsGeo(g)})))}
+// Layers: t.z is the stacking order, 0 at the bottom. WLED draws segments in id order, so Apply
+// hands out ids in z order. The draft itself stays sorted by position on the strip.
+function gsRank(a){a.slice().sort((x,y)=>x.z-y.z||(x.id??999)-(y.id??999)).forEach((t,i)=>t.z=i);return a}
+function gsSort(a=gs.draft){gsRank(a);return a.sort((x,y)=>x.start-y.start||x.stop-y.stop||(x.id??999)-(y.id??999))}
+function gsKey(a){return JSON.stringify(a.map(t=>[t.id??null,t.z,...GS_GEO.map(k=>t[k])]))}
+function gsLiveL(){return gsSort(gs.live.map(g=>({id:g.id,k:'L'+g.id,z:g.id,...gsGeo(g)})))}
+function gsStack(){return gs.draft.slice().sort((x,y)=>y.z-x.z)} // top layer first
+function gsLayered(){return gsOverlaps().length>0}
+function gsLayerName(t){let n=gs.draft.length;return t.z===n-1?'Top layer':t.z===0?'Bottom layer':`Layer ${t.z+1} of ${n}`}
+// A layer hides what's below it only when it's on, at full opacity, with Normal blending and no gaps.
+function gsOpaque(t){let g=gsLiveSeg(t);return !t.spc&&(!g||g.on&&(g.bri??255)>=255&&!(g.bm>0))}
+function gsCovered(t){
+	let N=gsN(),up=gs.draft.filter(u=>u.z>t.z&&gsOpaque(u)),e=Math.min(t.stop,N);
+	if(!up.length||e<=t.start)return false;
+	for(let i=t.start;i<e;i++)if(!up.some(u=>u.start<=i&&i<u.stop))return false;
+	return true;
+}
 function gsClone(a){return a.map(t=>({...t}))}
 function gsItem(k){return gs.draft.find(t=>t.k===k)}
 function gsLiveSeg(t){return t&&t.id!=null?gs.live.find(g=>g.id===t.id):null}
@@ -4761,7 +4779,7 @@ function gsName(t){return t.n||(t.id!=null?'Segment '+t.id:'New segment')}
 function gsDirI(t){return GS_DIR.findIndex(x=>!!x[2]===!!t.rev&&!!x[3]===!!t.mi)}
 function gsHue(t){return GS_HUE[gs.draft.indexOf(t)%GS_HUE.length]}
 function gsPad(i,n){return String(i).padStart(Math.max(2,String(n).length),'0')}
-function gsNew(o){return {k:'N'+(++gs.nk),n:'',rev:false,mi:false,grp:1,spc:0,of:0,...o}}
+function gsNew(o){return {k:'N'+(++gs.nk),n:'',rev:false,mi:false,grp:1,spc:0,of:0,z:1e6,...o}} // new segments go on top
 function gsFx(id){
 	let e=gId('fxlist')?.querySelector(`.lstI[data-id="${id}"] .lstIname`);
 	return e?e.textContent.replace(/[🎨•⋮▦♪♫]/gu,'').trim():'Effect '+id;
@@ -4817,7 +4835,9 @@ function gsChanges(){
 		let l=L.find(x=>x.id===t.id);
 		if(!l||GS_GEO.some(k=>l[k]!==t[k]))n++;
 	}
-	return n+L.filter(l=>!ids.has(l.id)).length;
+	// A new stacking order of the kept segments counts as one change.
+	let order=a=>a.filter(t=>t.id!=null&&ids.has(t.id)).sort((x,y)=>x.z-y.z).map(t=>t.id).join();
+	return n+L.filter(l=>!ids.has(l.id)).length+(order(gs.draft)!==order(L)?1:0);
 }
 
 // ---------- analysis ----------
@@ -4836,13 +4856,13 @@ function gsOverlaps(){
 	return o;
 }
 function gsIssues(){
-	let N=gsN(),r=[],gaps=gsGaps(),free=gaps.reduce((s,g)=>s+g[1]-g[0],0),ov=gsOverlaps();
+	let N=gsN(),r=[],gaps=gsGaps(),free=gaps.reduce((s,g)=>s+g[1]-g[0],0);
 	for(let t of gs.draft){
 		if(t.stop>N)r.push(['err',`${esc(gsName(t))} ends at LED ${t.stop-1}, past the last LED (${N-1}).`,'trim:'+t.k,'Trim']);
 		if(t.stop<=t.start)r.push(['err',`${esc(gsName(t))} has no LEDs.`,'del:'+t.k,'Remove']);
 	}
 	if(maxSeg&&gs.draft.length>maxSeg)r.push(['err',`${gs.draft.length} segments: this controller allows ${maxSeg}.`]);
-	for(let o of ov)r.push(['warn',`${esc(gsName(o.a))} and ${esc(gsName(o.b))} overlap by ${o.y-o.x} LED${o.y-o.x>1?'s':''}. Fine if intentional.`,'fixov:'+o.a.k+','+o.b.k,'Separate']);
+	for(let t of gs.draft)if(gsCovered(t))r.push(['warn',`${esc(gsName(t))} is completely covered by the layers above it, so it won't show.`,'top:'+t.k,'Bring to front']);
 	if(free)r.push(['info',`${free} LED${free>1?'s':''} unassigned (${gaps.map(g=>g[1]-g[0]>1?`${g[0]}–${g[1]-1}`:g[0]).join(', ')}).`,'fill','Add segments']);
 	if(!r.length)r.push(['ok',`All ${N} LEDs assigned.`]);
 	return r;
@@ -4856,7 +4876,9 @@ function gsRender(){
 	gId('Segments').classList.toggle('gsOn',gsOn());
 	if(!gsOn())return;
 	let N=gsN(),k=gs.draft.length,free=gsGaps().reduce((s,g)=>s+g[1]-g[0],0);
-	gId('gsSum').textContent=`${N} LEDs • ${k} segment${k==1?'':'s'} • ${free?free+' unassigned':'All assigned'}`;
+	let lay=gsLayered();
+	gId('gsSum').textContent=`${N} LEDs • ${k} segment${k==1?'':'s'}${lay?' in layers':''} • ${free?free+' unassigned':'All assigned'}`;
+	gId('gsHintT').textContent=lay?'Each row is a layer; higher rows show on top. Drag edges to resize. Select a segment, then drag it to move.':'Drag the white boundaries to resize. Select a segment, then drag it to move.';
 	if(!gs.drag)gsTrack();
 	// A single segment gets the setup tools up front instead of behind More.
 	gId('gsStart').hidden=k>1;
@@ -4879,16 +4901,40 @@ function gsArrows(t,px){
 }
 function gsTrack(){
 	let N=gsN(),el=gId('gsTrack'),view=gId('gsView'),W=(view.clientWidth||320)*gs.zoom,h='',pct=x=>(x/N*100)+'%';
+	let lay=gs.drag?gs.drag.lay:gsLayered(),H=74;
 	el.style.width=gs.zoom*100+'%';
-	for(let [a,b] of gsGaps())h+=`<div class="gsGap" style="left:${pct(a)};width:${pct(b-a)}" title="LED ${a}–${b-1} unassigned"></div>`;
-	for(let t of gs.draft){
-		let e=Math.min(t.stop,N),w=Math.max(0,e-t.start),px=w/N*W;
-		h+=`<div class="gsBlk${t.k===gs.sel?' sel':''}${gs.pick.has(t.k)&&gs.bulk?' pk':''}" data-a="pick" data-k="${t.k}" style="left:${pct(t.start)};width:${pct(w)};--c:${gsHue(t)}" title="${esc(gsName(t))}: LED ${t.start}–${e-1}">${px>16?`<span>${gsArrows(t,px)}</span>`:''}</div>`;
-		if(px>34)h+=`<div class="gsNm" style="left:${pct(t.start)};width:${pct(w)}">${esc(gsName(t))}</div>`;
+	let blk=(t,top,ht,inner)=>{
+		let e=Math.min(t.stop,N),w=Math.max(0,e-t.start);
+		return `<div class="gsBlk${t.k===gs.sel?' sel':''}${gs.pick.has(t.k)&&gs.bulk?' pk':''}" data-a="pick" data-k="${t.k}" tabindex="0" role="button" aria-label="${esc(gsName(t))}, LED ${t.start}–${e-1}${lay?', '+gsLayerName(t):''}. Arrow keys move it." style="left:${pct(t.start)};width:${pct(w)};--c:${gsHue(t)}${top!=null?`;top:${top}px;height:${ht}px`:''}" title="${esc(gsName(t))}: LED ${t.start}–${e-1}">${inner(w/N*W)}</div>`;
+	};
+	if(lay){
+		// One lane per segment, top layer first, then the Result row: what the strip shows.
+		let st=gsStack(),n=st.length,LH=n<=6?24:n<=12?18:12,y=20;
+		for(let t of st){
+			h+=blk(t,y,LH,px=>px>40&&LH>=18?`<span class="gsLn">${esc(gsName(t))}</span>`:'');
+			for(let f of ['start','stop']){
+				let p=f==='start'?t.start:Math.min(t.stop,N);
+				h+=`<div class="gsH gsE" data-k="${t.k}" data-f="${f}" data-p="${p}" style="left:${pct(p)};top:${y-4}px;height:${LH+8}px" role="slider" tabindex="0" aria-label="${f==='start'?'Start':'End'} of ${esc(gsName(t))}" aria-valuemin="0" aria-valuemax="${N}" aria-valuenow="${p}"></div>`;
+			}
+			y+=LH+4;
+		}
+		y+=4;
+		h+=`<b class="gsRL" style="top:${y-1}px">Result</b>`;
+		for(let r of gsResult())h+=`<div class="gsRes" style="left:${pct(r.a)};width:${pct(r.b-r.a)};top:${y+14}px;${r.t?`--c:${gsHue(r.t)};--c2:${r.mix?gsHue(r.mix):gsHue(r.t)}`:''}"${r.t?'':' data-gap'} title="${r.t?`LED ${r.a}–${r.b-1}: ${esc(gsName(r.t))}${r.mix?' blended with '+esc(gsName(r.mix)):''}`:`LED ${r.a}–${r.b-1} unassigned`}"></div>`;
+		H=y+14+16+8;
+	} else {
+		for(let [a,b] of gsGaps())h+=`<div class="gsGap" style="left:${pct(a)};width:${pct(b-a)}" title="LED ${a}–${b-1} unassigned"></div>`;
+		for(let t of gs.draft){
+			let e=Math.min(t.stop,N),w=Math.max(0,e-t.start),px=w/N*W;
+			h+=blk(t,null,0,px=>px>16?`<span>${gsArrows(t,px)}</span>`:'');
+			if(px>34)h+=`<div class="gsNm" style="left:${pct(t.start)};width:${pct(w)}">${esc(gsName(t))}</div>`;
+		}
+		// Only while dragging a segment over its neighbour, before the view turns into layers.
+		for(let o of gsOverlaps())h+=`<div class="gsOvl" style="left:${pct(o.x)};width:${pct(o.y-o.x)}" title="Overlap: LED ${o.x}–${o.y-1}"></div>`;
+		let pts=[...new Set(gs.draft.flatMap(t=>[t.start,Math.min(t.stop,N)]))].sort((a,b)=>a-b);
+		for(let p of pts)h+=`<div class="gsH${gs.drag&&gs.drag.cur===p&&!gs.drag.mv?' gsAct':''}" data-p="${p}" style="left:${pct(p)}" role="slider" tabindex="0" aria-label="Boundary at LED ${p}" aria-valuemin="0" aria-valuemax="${N}" aria-valuenow="${p}"></div>`;
 	}
-	for(let o of gsOverlaps())h+=`<div class="gsOvl" style="left:${pct(o.x)};width:${pct(o.y-o.x)}" title="Overlap: LED ${o.x}–${o.y-1}"></div>`;
-	let pts=[...new Set(gs.draft.flatMap(t=>[t.start,Math.min(t.stop,N)]))].sort((a,b)=>a-b);
-	for(let p of pts)h+=`<div class="gsH${gs.drag&&gs.drag.cur===p?' gsAct':''}" data-p="${p}" style="left:${pct(p)}" role="slider" tabindex="0" aria-label="Boundary at LED ${p}" aria-valuemin="0" aria-valuemax="${N}" aria-valuenow="${p}"></div>`;
+	let pts=[...new Set(gs.draft.flatMap(t=>[t.start,Math.min(t.stop,N)]))];
 	let last=-99,ticks=[...new Set([0,...pts,N])].sort((a,b)=>a-b);
 	for(let p of ticks){
 		let x=p/N*W;
@@ -4896,20 +4942,37 @@ function gsTrack(){
 		if(p===N&&x-last<28)h=h.replace(/<b class="gsT"[^>]*>[^<]*<\/b>$/,'');
 		h+=`<b class="gsT" style="left:${pct(p)}">${p}</b>`;last=x;
 	}
-	if(gs.drag)h+=`<div class="gsBub" style="left:${pct(gs.drag.cur)}">LED ${gs.drag.cur}</div>`;
+	if(gs.drag){
+		let g=gs.drag,t=g.mv;
+		h+=t?`<div class="gsBub" style="left:${pct(t.start+(t.stop-t.start)/2)}">LED ${t.start}–${Math.min(t.stop,N)-1}</div>`:`<div class="gsBub" style="left:${pct(g.cur)}">LED ${g.cur}</div>`;
+	}
+	el.style.height=H+'px';
 	el.innerHTML=h;
 	gId('gsZo').disabled=gs.zoom<=1;gId('gsZi').disabled=gs.zoom>=Math.max(1,N/16);
 }
+// Runs of LEDs by the layer that shows there, and the layer it blends with if it isn't Normal.
+function gsResult(){
+	let N=gsN(),st=gsStack().filter(t=>{let g=gsLiveSeg(t);return !g||g.on}),out=[],cur=null;
+	for(let i=0;i<N;i++){
+		let on=st.filter(t=>t.start<=i&&i<t.stop),t=on[0]||null,g=gsLiveSeg(t),mix=t&&on[1]&&!gsOpaque(t)&&!(g&&g.bm===16)?on[1]:null;
+		if(cur&&cur.t===t&&cur.mix===mix){cur.b=i+1;continue}
+		out.push(cur={a:i,b:i+1,t,mix});
+	}
+	return out;
+}
 function gsCards(){
-	let h='';
-	for(let t of gs.draft){
+	let h='',lay=gsLayered(),n=gs.draft.length;
+	for(let t of lay?gsStack():gs.draft){
 		let g=gsLiveSeg(t),N=gsN(),e=Math.min(t.stop,N),len=Math.max(0,e-t.start),d=GS_DIR[Math.max(0,gsDirI(t))];
 		let l=gsLiveL().find(x=>x.id===t.id),ch=t.id==null?'New':l&&GS_GEO.some(k=>l[k]!==t[k])?'Edited':'';
 		h+=`<div class="gsC${t.k===gs.sel?' sel':''}" data-a="pick" data-k="${t.k}" style="--c:${gsHue(t)}">`+
 		`<div class="gsC1">${gs.bulk?`<input type="checkbox" class="gsCk" data-a="pk" data-k="${t.k}" ${gs.pick.has(t.k)?'checked':''} aria-label="Select ${esc(gsName(t))}">`:''}<i class="gsSw"></i><b>${esc(gsName(t))}</b>${ch?`<em>${ch}</em>`:''}`+
+		(lay?`<span class="gsZs"><button class="gsZ" data-a="up" data-k="${t.k}" aria-label="Move ${esc(gsName(t))} up a layer" title="Up a layer"${t.z===n-1?' disabled':''}>↑</button><button class="gsZ" data-a="down" data-k="${t.k}" aria-label="Move ${esc(gsName(t))} down a layer" title="Down a layer"${t.z===0?' disabled':''}>↓</button></span>`:'')+
 		(g?`<button class="gsPw${g.on?' gsOnP':''}" data-a="pwr" data-k="${t.k}" aria-label="Power ${g.on?'off':'on'}" aria-pressed="${!!g.on}"><i class="icons">&#xe08f;</i></button>`:'')+`</div>`+
-		`<div class="gsC2">LED ${t.start}–${e-1} · ${len} LED${len==1?'':'s'} · <span title="${d[0]}">${d[1]} ${d[0]}</span></div>`+
+		`<div class="gsC2">LED ${t.start}–${e-1} · ${len} LED${len==1?'':'s'} · <span title="${d[0]}">${d[1]} ${d[0]}</span>${lay?` · <b class="gsLy">${gsLayerName(t)}</b>`:''}</div>`+
 		(g?`<div class="gsC3"><span>${esc(gsFx(g.fx))}</span><input type="range" class="noslide gsR" min="1" max="255" value="${g.bri}" style="--p:${(g.bri-1)/2.54}%" data-a="bri" data-k="${t.k}" aria-label="Brightness of ${esc(gsName(t))}"></div>`:`<div class="gsC3"><span class="gsMuted">Effect and brightness available after Apply</span></div>`)+
+		// Blending only matters for a layer drawn over another one.
+		(lay&&g&&gs.draft.some(u=>u.z<t.z&&u.start<t.stop&&t.start<u.stop)?`<label class="gsBmL">Blend with layers below<select class="gsBm" data-a="bm" data-k="${t.k}">${GS_BM.map((x,i)=>`<option value="${i}"${(g.bm||0)===i?' selected':''}>${x}</option>`).join('')}</select></label>`:'')+
 		`<div class="gsC4"><button class="btn btn-s" data-a="ident" data-k="${t.k}">${gsP&&gsP.k===t.k?'Stop':'Identify'}</button><button class="btn btn-s" data-a="edit" data-k="${t.k}">Edit</button><button class="btn btn-s" data-a="more" data-k="${t.k}" aria-label="More actions">•••</button></div></div>`;
 	}
 	gId('gsCards').innerHTML=h;
@@ -4949,7 +5012,7 @@ function gsSplit(k){
 	let t=gsItem(k||gs.sel);
 	if(!t)return gsToast('Tap a segment first, then Split');
 	if(t.stop-t.start<2)return gsToast('This segment is too short to split');
-	let m=t.start+((t.stop-t.start)>>1),u=gsNew({...gsGeo(t),start:m,n:t.n?t.n+' 2':''});
+	let m=t.start+((t.stop-t.start)>>1),u=gsNew({...gsGeo(t),z:t.z+.5,start:m,n:t.n?t.n+' 2':''});
 	gsDo(()=>{t.stop=m;gs.draft.push(u)});
 	gs.sel=u.k;gsRender();
 }
@@ -4959,6 +5022,67 @@ function gsDup(k){
 	let u=gsNew({...gsGeo(t),start:s,stop:s+len,n:t.n?t.n+' copy':''});
 	gsDo(()=>{gs.draft.push(u)});gs.sel=u.k;gsRender();
 	gsToast(s===t.start?'Copy overlaps the original: there was no room after it':'Copy placed right after the original');
+}
+// Stacking order: up, down, top or bottom. Part of the draft, so Undo and Apply cover it.
+function gsLayer(k,how){
+	let t=gsItem(k);if(!t)return;
+	let a=gs.draft.slice().sort((x,y)=>x.z-y.z),i=a.indexOf(t),j=how==='top'?a.length-1:how==='bottom'?0:i+(how==='up'?1:-1);
+	if(j<0||j>=a.length||j===i)return;
+	gsDo(()=>{a.splice(i,1);a.splice(j,0,t);a.forEach((x,n)=>x.z=n)});
+	gsToast(`${gsName(t)}: ${gsLayerName(t).toLowerCase()}. Tap Apply to keep.`);
+	gId('gsCards').querySelector(`.gsC[data-k="${k}"] [data-a=${how==='down'||how==='bottom'?'down':'up'}]:not(:disabled)`)?.focus();
+}
+// Move without resizing: to either end or the middle of the strip.
+function gsPlace(k,where){
+	let t=gsItem(k),N=gsN();if(!t)return;
+	let L=Math.min(t.stop,N)-t.start,s=where==='start'?0:where==='end'?N-L:Math.floor((N-L)/2);
+	if(s===t.start)return gsToast(`${gsName(t)} is already there`);
+	gsDo(()=>{t.start=s;t.stop=s+L});
+	gsToast(`${gsName(t)} now covers LED ${s}–${s+L-1}`);
+}
+// Make side by side: this segment keeps its LEDs; segments under or over it are trimmed around it,
+// and one that spans it is split in two.
+function gsSide(k){
+	let t=gsItem(k);if(!t)return;
+	let ov=gs.draft.filter(u=>u!==t&&u.start<t.stop&&t.start<u.stop),inside=ov.filter(u=>u.start>=t.start&&u.stop<=t.stop);
+	if(!ov.length)return gsToast(`${gsName(t)} doesn't overlap another segment`);
+	if(inside.length===ov.length)return gsToast(`${inside.map(gsName).join(', ')} ${inside.length>1?'lie':'lies'} inside ${gsName(t)}. Move or delete ${inside.length>1?'them':'it'} first.`);
+	gsDo(()=>{for(let u of ov){
+		if(inside.includes(u))continue;
+		if(u.start<t.start&&u.stop>t.stop){gs.draft.push(gsNew({...gsGeo(u),z:u.z+.5,start:t.stop,n:u.n?u.n+' 2':''}));u.stop=t.start}
+		else if(u.start<t.start)u.stop=t.start;
+		else u.start=t.stop;
+	}});
+	gsToast(inside.length?`Trimmed around ${gsName(t)}. ${inside.map(gsName).join(', ')} still ${inside.length>1?'lie':'lies'} inside it.`:`Segments around ${gsName(t)} were trimmed to fit beside it`);
+}
+// Start over: a new layout as a draft (Undo, Discard and Apply work as usual), or new looks at once.
+function gsReset(){
+	gsMenu('Start over',[
+		['One segment for the whole strip',()=>gsResetTo('one'),'','Keeps the main segment’s effect and colors'],
+		['One segment per LED output',()=>gsResetTo('out'),'','Like WLED’s Reset segments'],
+		['Keep the layout, reset the looks',()=>gsMenu('Reset every segment’s look?',[
+			[`Reset ${gs.live.length} segment${gs.live.length==1?'':'s'}`,gsResetLooks,'danger','Turns every segment on at full brightness with Normal blending and the main segment’s effect and colors. Applies now and can’t be undone.'],
+			['Cancel',()=>{}]]),'','Every segment gets the main segment’s look']
+	]);
+}
+async function gsResetTo(how){
+	let N=gsN(),old=gs.draft,main=old.find(t=>t.id===gs.main)||old.find(t=>t.id!=null)||old[0];
+	let one=()=>[{...main,start:0,stop:N,rev:false,mi:false,grp:1,spc:0,of:0,z:0}];
+	let rows=one();
+	if(how==='out'){
+		if(!gsIns)await gsLoadIns();
+		let ins=(gsIns||[]).filter(o=>o.start<N).sort((a,b)=>a.start-b.start);
+		if(ins.length>1)rows=gsTake(old,ins.map((o,i)=>gsNew({start:o.start,stop:Math.min(N,o.start+o.len),n:'Output '+(i+1)})));
+	}
+	gsDo(()=>{gs.draft=rows});
+	gs.sel=rows[0].k;gsRender();
+	gsToast(`${rows.length==1?`One segment covers all ${N} LEDs`:`${rows.length} segments, one per output`}. Tap Apply to keep, or Undo.`);
+}
+function gsResetLooks(){
+	let main=gs.live.find(g=>g.id===gs.main)||gs.live[0];if(!main)return;
+	let look={};for(let x of ['fx','pal','col','sx','ix','c1','c2','c3','o1','o2','o3'])if(main[x]!=null)look[x]=main[x];
+	requestJson({seg:gs.live.map(g=>({id:g.id,...look,on:true,bri:255,bm:0,frz:false}))});
+	gsToast('Every segment now has the main segment’s look');
 }
 function gsDel(keys){
 	keys=[].concat(keys);
@@ -4970,7 +5094,8 @@ function gsFix(a){
 	let [c,v]=a.split(':'),N=gsN();
 	if(c==='trim')gsDo(()=>{let t=gsItem(v);t.stop=N;if(t.start>=N)t.start=N-1});
 	if(c==='del')gsDel(v);
-	if(c==='fill')gsDo(()=>{for(let [x,y] of gsGaps())gs.draft.push(gsNew({start:x,stop:y}))});
+	if(c==='fill')gsDo(()=>{for(let [x,y] of gsGaps())gs.draft.push(gsNew({start:x,stop:y,z:-1}))}); // fillers go to the bottom
+	if(c==='top')gsLayer(v,'top');
 	if(c==='fixov'){
 		let [p,q]=v.split(',').map(gsItem),[a2,b2]=p.start<=q.start?[p,q]:[q,p];
 		if(b2.stop<=a2.stop)return gsToast(`${gsName(b2)} lies inside ${gsName(a2)}. Edit one of them instead.`);
@@ -5006,22 +5131,30 @@ function gsDirLive(keys){
 // ---------- device requests ----------
 function gsApply(){
 	if(gsIssues().some(x=>x[0]==='err'))return gsToast('Fix the red warnings before applying',true);
-	let used=new Set(gs.draft.filter(t=>t.id!=null).map(t=>t.id)),seg=[],nid=0;
-	let main=gs.live.find(g=>g.id===gs.main)||gs.live[0]||{};
-	for(let g of gs.live)if(!used.has(g.id))seg.push({id:g.id,stop:0});
-	for(let t of gs.draft){
-		let o={id:t.id,start:t.start,stop:Math.min(t.stop,gsN()),n:t.n,rev:t.rev,mi:t.mi,grp:t.grp,spc:t.spc,of:t.of};
-		if(t.id==null){
-			while(used.has(nid))nid++;
-			used.add(o.id=nid);
+	// The ids in use, lowest first, go to the layers from the bottom up: WLED draws higher ids on top.
+	let N=gsN(),order=gs.draft.slice().sort((a,b)=>a.z-b.z),ids=gs.draft.filter(t=>t.id!=null).map(t=>t.id),nid=0;
+	for(let t of order)if(t.id==null){while(ids.includes(nid))nid++;ids.push(nid)}
+	ids.sort((a,b)=>a-b);
+	let main=gs.live.find(g=>g.id===gs.main)||gs.live[0]||{},seg=[],mainId=null;
+	for(let g of gs.live)if(!ids.includes(g.id))seg.push({id:g.id,stop:0});
+	let out=order.map((t,i)=>{
+		let id=ids[i],src=gsLiveSeg(t),o={id,start:t.start,stop:Math.min(t.stop,N),n:t.n,rev:t.rev,mi:t.mi,grp:t.grp,spc:t.spc,of:t.of};
+		if(!src){
 			for(let k of ['fx','pal','sx','ix','c1','c2','c3'])if(main[k]!=null)o[k]=main[k];
 			if(main.col)o.col=main.col;
-			o.on=true;o.bri=255;o.sel=false;
+			o.on=true;o.bri=255;o.sel=false;o.bm=0;
+		} else if(src.id!==id){
+			// Reordered: this segment's effect, colors and options follow it to its new id.
+			for(let [k,v] of Object.entries(src))if(!GS_SKIP.has(k))o[k]=v;
 		}
-		seg.push(o);
-	}
+		if(src&&src.id===gs.main)mainId=id;
+		return o;
+	});
+	seg.push(...out.sort((a,b)=>a.id-b.id)); // new ids are appended in order
+	let req={seg};
+	if(mainId!=null&&mainId!==gs.main)req.mainseg=mainId;
 	gs.applied=true;
-	requestJson({seg});
+	requestJson(req);
 	gsToast('Segments applied');
 }
 function gsDiscard(){gs.hist.push(gsClone(gs.draft));gs.fut=[];gs.draft=gsLiveL();gsRender();gsEditFill()}
@@ -5124,36 +5257,83 @@ function gsEdges(p){
 	}
 	return {e,lo,hi};
 }
+// A handle on the flat bar moves every edge at that LED; in the layers view it moves one segment's edge.
+function gsGrip(h){
+	if(!h.dataset.k)return gsEdges(+h.dataset.p);
+	let t=gsItem(h.dataset.k),f=h.dataset.f;
+	return {e:[[t,f]],lo:f==='start'?0:t.start+1,hi:f==='start'?t.stop-1:gsN()};
+}
+function gsLed(ev){let r=gId('gsTrack').getBoundingClientRect();return (ev.clientX-r.left)/r.width*gsN()}
 function gsDown(ev){
-	let h=ev.target.closest('.gsH');if(!h)return;
-	ev.preventDefault();
-	let p=+h.dataset.p,{e,lo,hi}=gsEdges(p);
-	if(lo>hi)return;
-	gs.drag={p,cur:p,e,lo,hi,snap:gsClone(gs.draft)};
-	gId('gsView').setPointerCapture(ev.pointerId);
-	gsTrack();
+	let h=ev.target.closest('.gsH');
+	if(h){
+		ev.preventDefault();
+		let p=+h.dataset.p,{e,lo,hi}=gsGrip(h);
+		if(lo>hi)return;
+		gs.drag={p,cur:p,e,lo,hi,snap:gsClone(gs.draft),lay:gsLayered(),k:h.dataset.k,f:h.dataset.f};
+		gId('gsView').setPointerCapture(ev.pointerId);
+		gsTrack();return;
+	}
+	// Dragging a segment moves it. With a mouse any segment; on touch the selected one, so the bar still scrolls.
+	let b=ev.target.closest('.gsBlk');
+	if(b&&!gs.bulk&&(ev.pointerType==='mouse'||b.classList.contains('sel'))){
+		let t=gsItem(b.dataset.k);
+		if(t)gs.press={t,x:ev.clientX,off:gsLed(ev)-t.start};
+	}
+}
+// Snap a moved segment to the strip ends and other segments' edges within about 8 px.
+function gsSnap(t,s,len){
+	let tol=8/(gId('gsTrack').getBoundingClientRect().width/gsN()),best=null,N=gsN();
+	for(let e of [0,N,...gs.draft.filter(u=>u!==t).flatMap(u=>[u.start,Math.min(u.stop,N)])])
+		for(let c of [e,e-len])if(Math.abs(c-s)<=tol&&(best==null||Math.abs(c-s)<Math.abs(best-s)))best=c;
+	return best??s;
 }
 function gsMove(ev){
+	let pr=gs.press;
+	if(pr&&!gs.drag){
+		if(Math.abs(ev.clientX-pr.x)<5)return;
+		let t=pr.t;gs.press=null;
+		gs.drag={mv:t,len:t.stop-t.start,off:pr.off,cur:t.start,p:t.start,snap:gsClone(gs.draft),lay:gsLayered()};
+		gId('gsView').setPointerCapture(ev.pointerId);
+	}
 	let g=gs.drag;if(!g)return;
-	let r=gId('gsTrack').getBoundingClientRect(),q=gsC(Math.round((ev.clientX-r.left)/r.width*gsN()),g.lo,g.hi);
+	if(g.mv){
+		let s=gsC(Math.round(gsSnap(g.mv,Math.round(gsLed(ev)-g.off),g.len)),0,gsN()-g.len);
+		if(s===g.cur)return;
+		g.cur=s;g.mv.start=s;g.mv.stop=s+g.len;
+		gsTrack();return;
+	}
+	let q=gsC(Math.round(gsLed(ev)),g.lo,g.hi);
 	if(q===g.cur)return;
 	g.cur=q;for(let [t,f] of g.e)t[f]=q;
 	gsTrack();
 }
 function gsUp(){
+	gs.press=null;
 	let g=gs.drag;if(!g)return;
 	gs.drag=null;
 	if(g.cur!==g.p){gs.hist.push(g.snap);gs.fut=[];gsSort()}
 	gsRender();
+	if(g.mv)gId('gsTrack').querySelector(`.gsBlk[data-k="${g.mv.k}"]`)?.focus({preventScroll:true});
 }
 function gsKeys(ev){
-	let h=ev.target.closest('.gsH');
-	if(!h||!['ArrowLeft','ArrowRight'].includes(ev.key))return;
+	if(!['ArrowLeft','ArrowRight'].includes(ev.key))return;
+	let h=ev.target.closest('.gsH'),b=ev.target.closest('.gsBlk'),dx=(ev.key==='ArrowLeft'?-1:1)*(ev.shiftKey?10:1);
+	if(b){ // move the whole segment
+		ev.preventDefault();
+		let t=gsItem(b.dataset.k),N=gsN();if(!t)return;
+		let L=Math.min(t.stop,N)-t.start,s=gsC(t.start+dx,0,N-L);
+		if(s===t.start)return;
+		gsDo(()=>{t.start=s;t.stop=s+L});
+		gId('gsTrack').querySelector(`.gsBlk[data-k="${t.k}"]`)?.focus();
+		return;
+	}
+	if(!h)return;
 	ev.preventDefault();
-	let p=+h.dataset.p,{e,lo,hi}=gsEdges(p),q=gsC(p+(ev.key==='ArrowLeft'?-1:1)*(ev.shiftKey?10:1),lo,hi);
+	let p=+h.dataset.p,{e,lo,hi}=gsGrip(h),q=gsC(p+dx,lo,hi),k=h.dataset.k,f=h.dataset.f;
 	if(q===p)return;
 	gsDo(()=>{for(let [t,f] of e)t[f]=q});
-	gId('gsTrack').querySelector(`.gsH[data-p="${q}"]`)?.focus();
+	gId('gsTrack').querySelector(k?`.gsH[data-k="${k}"][data-f="${f}"]`:`.gsH[data-p="${q}"]`)?.focus();
 }
 function gsPick(k,scroll){
 	if(gs.bulk){gs.pick.has(k)?gs.pick.delete(k):gs.pick.add(k);gsRender();return}
@@ -5189,7 +5369,8 @@ function gsClick(ev){
 		case 'split':return gsSplit();
 		case 'auto':return gsAuto();
 		case 'tpl':return gsTplOpen();
-		case 'tools':return gsMenu('Segment tools',[['Split',gsSplit],['Auto setup',gsAuto],['Layouts',gsTplOpen]]);
+		case 'tools':return gsMenu('Segment tools',[['Split',gsSplit],['Auto setup',gsAuto],['Layouts',gsTplOpen],['Start over…',gsReset]]);
+		case 'up':case 'down':return gsLayer(k,a);
 		case 'bulk':
 			gs.bulk=!gs.bulk;
 			if(gs.bulk){gs.pick=new Set(gs.draft.filter(t=>gsLiveSeg(t)?.sel).map(t=>t.k))}
@@ -5214,6 +5395,12 @@ function gsMoreMenu(keys){
 	gsMenu(one?gsName(t):`${keys.length} segments`,[
 		['Turn on',()=>gsSegReq(keys,{on:true})],
 		['Turn off',()=>gsSegReq(keys,{on:false})],
+		one&&gs.draft.length>1&&['Bring to front',()=>gsLayer(keys[0],'top')],
+		one&&gs.draft.length>1&&['Send to back',()=>gsLayer(keys[0],'bottom')],
+		one&&['Move to start',()=>gsPlace(keys[0],'start')],
+		one&&['Center on strip',()=>gsPlace(keys[0],'center')],
+		one&&['Move to end',()=>gsPlace(keys[0],'end')],
+		one&&gs.draft.some(u=>u!==t&&u.start<t.stop&&t.start<u.stop)&&['Make side by side',()=>gsSide(keys[0])],
 		one&&['Duplicate',()=>gsDup(keys[0])],
 		one&&['Split in half',()=>gsSplit(keys[0])],
 		['Copy settings',()=>gsCopy(keys[0])],
@@ -5241,7 +5428,10 @@ function gsMenu(title,items){
 	let s=gsSheet('gsAct','');
 	s.querySelector('.sheeth span').textContent=title;
 	let b=s.querySelector('.gsBody');
-	b.replaceChildren(...items.map(([l,fn,c])=>{let x=d.createElement('button');x.className='btn gsMi '+(c||'');x.textContent=l;x.onclick=()=>{s.close();fn()};return x}));
+	b.replaceChildren(...items.map(([l,fn,c,sub])=>{
+		let x=d.createElement('button');x.className='btn gsMi '+(c||'');x.textContent=l;
+		if(sub){let m=d.createElement('small');m.textContent=sub;x.append(m)}
+		x.onclick=()=>{s.close();fn()};return x}));
 	s.showModal();
 }
 
@@ -5251,8 +5441,8 @@ function gsEdit(k){
 	let s=gsSheet('gsEdit','Edit Segment'),N=gsN();
 	s.querySelector('.gsBody').innerHTML=
 	`<label class="gsF">Name<input id="gsEn" type="text" maxlength="${lastinfo.arch=='esp8266'?32:64}" placeholder="e.g. Garage Left" autocomplete="off"></label>`+
-	`<div class="gsRow"><label class="gsF">Starting LED<input id="gsEs" type="number" inputmode="numeric" min="0" max="${N-1}"></label><label class="gsF">Number of LEDs<input id="gsEl" type="number" inputmode="numeric" min="1" max="${N}"></label></div>`+
-	`<p class="gsHint"><span id="gsElast"></span><button class="btn btn-s" data-e="ident">Identify</button></p>`+
+	`<div class="gsRow"><label class="gsF">First LED<input id="gsEs" type="number" inputmode="numeric" min="0" max="${N-1}"></label><label class="gsF">Last LED<input id="gsEe" type="number" inputmode="numeric" min="0" max="${N-1}"></label><label class="gsF">LEDs<input id="gsEl" type="number" inputmode="numeric" min="1" max="${N}"></label></div>`+
+	`<p class="gsHint"><span>Changing the first LED moves the segment; the others resize it.</span><button class="btn btn-s" data-e="ident">Identify</button></p>`+
 	`<div class="gsLbl">Direction <span id="gsEdirN" class="gsMuted"></span></div><div class="gsDirs">${GS_DIR.map((x,i)=>`<button class="btn" data-e="dir${i}"><b>${x[0]}</b><small>${['● → → → ●','● ← ← ← ●','● ← ◆ → ●','● → ◆ ← ●'][i]}</small></button>`).join('')}</div>`+
 	`<div id="gsElive"><div class="gsLbl">Brightness <span id="gsEbv"></span></div><input id="gsEb" type="range" class="noslide gsR" min="1" max="255">`+
 	`<div class="gsLbl">Effect</div><button class="btn pick" data-e="fx"><span class="pickn" id="gsEfx"></span></button>`+
@@ -5286,8 +5476,7 @@ function gsEditFill(force){
 	let t=gsItem(gs.edit);
 	if(!t){s.close();return}
 	let g=gsLiveSeg(t),N=gsN(),f=s.contains(d.activeElement)&&!force?d.activeElement:null,set=(id,v)=>{let e=gId(id);if(e&&e!==f)e.value=v};
-	set('gsEn',t.n);set('gsEs',t.start);set('gsEl',t.stop-t.start);set('gsEg',t.grp);set('gsEsp',t.spc);set('gsEo',t.of);
-	gId('gsElast').textContent=`Last LED: ${Math.min(t.stop,N)-1}`;
+	set('gsEn',t.n);set('gsEs',t.start);set('gsEe',Math.min(t.stop,N)-1);set('gsEl',t.stop-t.start);set('gsEg',t.grp);set('gsEsp',t.spc);set('gsEo',t.of);
 	let di=gsDirI(t);
 	s.querySelectorAll('.gsDirs button').forEach((b,i)=>b.classList.toggle('gsAct',i===di));
 	gId('gsEdirN').textContent=g?'· applies now':'· preview only, tap Apply to keep';
@@ -5335,7 +5524,6 @@ function gsEditClick(ev){
 function gsEditInput(ev){
 	let id=ev.target.id,t=gsItem(gs.edit);if(!t)return;
 	if(id==='gsEb')gId('gsEbv').textContent=Math.round(ev.target.value/2.55)+'%';
-	if(id==='gsEs'||id==='gsEl')gId('gsElast').textContent=`Last LED: ${gsNum(gId('gsEs').value)+Math.max(1,gsNum(gId('gsEl').value))-1}`;
 	if(id==='gsLocR')gsLocSet(+ev.target.value);
 }
 function gsEditChange(ev){
@@ -5344,6 +5532,7 @@ function gsEditChange(ev){
 		case 'gsEn':return gsDo(()=>{t.n=v.trim()});
 		case 'gsEs':{let s=gsC(gsNum(v),0,N-1),l=t.stop-t.start;return gsDo(()=>{t.start=s;t.stop=Math.min(N,s+l)})}
 		case 'gsEl':return gsDo(()=>{t.stop=Math.min(N,t.start+gsC(gsNum(v),1,N))});
+		case 'gsEe':return gsDo(()=>{t.stop=gsC(gsNum(v)+1,t.start+1,N)});
 		case 'gsEg':return gsDo(()=>{t.grp=gsC(gsNum(v),1,255)});
 		case 'gsEsp':return gsDo(()=>{t.spc=gsC(gsNum(v),0,255)});
 		case 'gsEo':return gsDo(()=>{t.of=gsC(gsNum(v),0,Math.max(0,t.stop-t.start-1))});
@@ -5531,6 +5720,7 @@ function gsInit(){
 		let el=e.target;
 		if(el.dataset.a==='pk')return gsClick(e);
 		if(el.dataset.a==='bri'){gs.hold=0;gsSegReq([el.dataset.k],{bri:+el.value})}
+		if(el.dataset.a==='bm'){gsSegReq([el.dataset.k],{bm:+el.value});gsToast(`${gsName(gsItem(el.dataset.k))}: ${GS_BM[+el.value]} blend`)}
 	});
 	r.addEventListener('pointerdown',e=>{if(e.target.dataset.a==='bri')gs.hold=1});
 	r.addEventListener('pointerup',()=>{if(gs.hold){gs.hold=0;setTimeout(gsRender,400)}});
