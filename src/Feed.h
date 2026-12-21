@@ -23,6 +23,7 @@ class Feed {
     QueueHandle_t replies;
     uint32_t ticket, gameId, group;
     uint8_t league;
+    bool scan; // ESPN: read the full daily scoreboard, not just the team endpoint
     char team[8]; // NHL abbreviation or ESPN team id
   };
   struct Messages { const char *tls,*headers,*http,*large,*timeout,*incomplete,*invalid,*truncated; };
@@ -56,13 +57,13 @@ class Feed {
   static const char* fetch(const Request& q,Reply& reply) {
     if(q.league)return fetchEspn(q,reply);
     char url[96], day[11]="now";
-    bool weekly=false;
-    // At most one dated redirect and one fallback, with only one TLS client
-    // alive at a time. Live game requests go directly to the landing endpoint.
-    for(unsigned step=0;step<3;++step) {
+    // Discovery reads the team's 7-day schedule starting today (about 5 KB),
+    // not the league's daily scoreboard with every goal (60-150 KB). A live
+    // or pregame game is then followed on its landing endpoint (about 15 KB).
+    // At most one dated redirect, with only one TLS client alive at a time.
+    for(unsigned step=0;step<2;++step) {
       if(q.gameId)snprintf(url,sizeof(url),"https://api-web.nhle.com/v1/gamecenter/%lu/landing",(unsigned long)q.gameId);
-      else if(weekly)snprintf(url,sizeof(url),"https://api-web.nhle.com/v1/club-schedule/%s/week/%s",q.team,day);
-      else snprintf(url,sizeof(url),"https://api-web.nhle.com/v1/score/%s",day);
+      else snprintf(url,sizeof(url),"https://api-web.nhle.com/v1/club-schedule/%s/week/%s",q.team,day);
       Redirect to{url,{},false};
       reply.status=0;
       esp_http_client_handle_t h=client(url,&to);
@@ -75,8 +76,7 @@ class Feed {
         memcpy(day,to.day,sizeof(day));
         continue;
       }
-      if(error || q.gameId || reply.game.id || weekly)return error;
-      weekly=true; // Healthy daily scoreboard, but this team is off today.
+      return error;
     }
     return "Unexpected NHL redirect";
   }
@@ -154,17 +154,22 @@ class Feed {
     if(mode==EspnParser::TeamInfo)reply.group=parser.group();
     return nullptr;
   }
-  // Live and pregame polls read one event. Otherwise check today's scoreboard
-  // (college: the team's conference) and fall back to the team's next game.
+  // A known game is followed by id: one event, about 25 KB. The daily
+  // scoreboard is 70-270 KB uncompressed, so it is read only on a scan (after
+  // arming or a reset), when a game may already be in progress: the team
+  // endpoint's nextEvent skips a game once it starts. Otherwise the team
+  // endpoint (6-20 KB) names the next game.
   static const char* fetchEspn(const Request& q,Reply& reply) {
     if(q.gameId)return espn(q,reply,EspnParser::Single,0,reply.game);
     const bool college=leagues[q.league].college;
     Game next;
     bool team=false;
     reply.group=q.group;
-    if(college && !q.group) {
+    if(!q.scan || (college && !q.group)) {
       if(const char* e=espn(q,reply,EspnParser::TeamInfo,0,next))return e;
       team=true;
+      if(!reply.group)reply.group=q.group;
+      if(!q.scan){reply.game=next;return nullptr;}
       if(!reply.group)return "Unknown ESPN conference";
     }
     if(const char* e=espn(q,reply,EspnParser::Board,college?reply.group:0,reply.game))return e;
@@ -192,7 +197,7 @@ public:
     running=false;
     return true;
   }
-  const char* start(uint32_t ticket,const char* team,uint32_t gameId,uint8_t league=0,uint32_t group=0) {
+  const char* start(uint32_t ticket,const char* team,uint32_t gameId,uint8_t league=0,uint32_t group=0,bool scan=true) {
     if(!WLED_CONNECTED)return "Waiting for network";
     // WLED maintains its own UTC clock. Seed the IDF clock for X.509 checks.
     const uint32_t utc=toki.second();
@@ -211,6 +216,7 @@ public:
     job.gameId=gameId;
     job.league=league<leagueCount?league:0;
     job.group=group;
+    job.scan=scan;
     strncpy(job.team,team,sizeof(job.team)-1);
     job.team[sizeof(job.team)-1]=0;
     running=xTaskCreate(worker,"gdFeed",12288,&job,1,nullptr)==pdPASS;

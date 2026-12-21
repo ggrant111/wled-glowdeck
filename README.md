@@ -188,7 +188,7 @@ GlowDeck supports up to 12 active segments per receiver and requires a valid WLE
 
 ## What happens during a game
 
-- The controller reads `/v1/score/now` and accepts the NHL’s dated scoreboard. If the selected team is absent, it checks the team’s next seven days. It follows the selected pregame or live game at `/v1/gamecenter/{id}/landing`. It checks approximately every 10 seconds after a live reply, 30 seconds in pregame, a minute when scheduled and five minutes when idle or final. Network errors trigger backoff. No account, proxy or phone background process is required.
+- The controller reads the team’s seven-day schedule at `/v1/club-schedule/{team}/week/now` (about 5 KB) and accepts the NHL’s dated redirect. It follows the selected pregame or live game at `/v1/gamecenter/{id}/landing`. It checks approximately every 10 seconds after a live reply, 30 seconds in pregame, and five minutes when idle or final. A scheduled game is checked every 15 minutes while it is more than three hours away, every 5 minutes inside three hours and every minute in the last hour. Network errors trigger backoff. No account, proxy or phone background process is required.
 - Power plays and penalty kills latch while the feed reports the advantage. A brief missing or ambiguous reading does not immediately restore the lights. The engine checks the game clock against reported penalty time, distinguishes an omitted situation from explicit even strength and usually waits for two even-strength readings at least 10 seconds apart. A matching goal with even strength or an expired penalty clock with even strength can confirm the end sooner. Feed delays and corrections can still affect timing.
 - A team goal takes over for 12 seconds. If the advantage continues, the lights resume the power play or kill. Intermission has its own scene. The new period's state decides what resumes. Monitoring started midgame does not replay earlier goals.
 - If confirmation of an advantage is missing for roughly two minutes, the effect ends and the normal live scene can resume. If game updates stop entirely for roughly two minutes, the controller schedules a return to the original scene. Both follow the selected TV delay. Stop bypasses the delay. A power cut or reset loses the RAM snapshot.
@@ -207,7 +207,7 @@ Alerts are sent by the controller while it is monitoring, so the page can be clo
 
 ### Other leagues
 
-Leagues other than the NHL use ESPN's public scoreboard. The controller reads the day's scoreboard for the league, then polls only the followed game. College teams are looked up by conference first to keep replies small. ESPN publishes no official API terms or guarantees, so a change on its side can stop updates until a firmware update.
+Leagues other than the NHL use ESPN's public scoreboard. The full daily scoreboard is 70–270 KB, so the controller reads it only once after you start monitoring, change team or press Refresh, to catch a game already in progress. After that it uses the team's page (6–20 KB) to find the next game and polls only that game (about 25 KB), on the same schedule as the NHL. College teams are looked up by conference first to keep replies small. ESPN publishes no official API terms or guarantees, so a change on its side can stop updates until a firmware update.
 
 The 12 event slots keep their order, presets and recipes. Their names and triggers change with the sport:
 

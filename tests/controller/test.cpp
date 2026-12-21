@@ -6,7 +6,7 @@
 
 using std::string;
 static const string api="https://api-web.nhle.com/v1/";
-static const string scores=api+"score/now";
+static const string scores=api+"club-schedule/DAL/week/now";
 static const string landing=api+"gamecenter/2026020001/landing";
 
 static void tick(gd::Sports& app,uint32_t ms=0) {
@@ -112,7 +112,7 @@ static void settings() {
 static void previews() {
   gd::Sports app;
   app.setup();
-  const string day=api+"score/2026-12-17", week=api+"club-schedule/UTA/week/";
+  const string week=api+"club-schedule/UTA/week/", now=week+"now", day=week+"2026-12-17";
   const string empty=R"({"games":[]})";
   const string upcoming=R"({"games":[{"id":2026020558,"gameState":"FUT",)"
     R"("awayTeam":{"abbrev":"CAR"},"homeTeam":{"abbrev":"UTA"},"startTimeUTC":"2026-12-18T02:00:00Z"}]})";
@@ -122,40 +122,39 @@ static void previews() {
   tick(app);
   reply(app,scores,schedule("1451")); // The DAL response cannot overwrite UTA.
   assert(workerTask && status(app)["team"]=="UTA" && status(app)["state"]=="");
-  replies(app,{{scores,"",307,{day}},{day,upcoming,200,{},true}});
+  // Discovery reads only the team's week, never the league scoreboard.
+  replies(app,{{now,"",307,{day}},{day,upcoming,200,{},true}});
   auto info=status(app);
   assert(info["http"]==200 && info["updating"]==false && info["state"]=="FUT");
   assert(info["away"]=="CAR" && info["home"]=="UTA" && info["startUTC"]=="2026-12-18T02:00:00Z");
   assert(info["armed"]==false && !writes);
-
-  // A day off reuses the NHL date for the team's week. A nonempty
-  // scoreboard for other teams is also a valid reason to check the week.
   send(app,"refresh","UTA");
   tick(app);
-  replies(app,{{scores,"",307,{"/v1/score/2026-12-17"}},{day,schedule("1551")},{week+"2026-12-17",upcoming}});
+  replies(app,{{now,"",307,{"/v1/club-schedule/UTA/week/2026-12-17"}},{day,upcoming}});
   assert(status(app)["home"]=="UTA" && status(app)["feed"]=="NHL connected");
   send(app,"refresh","UTA");
   tick(app);
-  replies(app,{{scores,empty},{week+"now","",307,{week+"2026-12-17"}},{week+"2026-12-17",empty}});
+  replies(app,{{now,"",307,{day}},{day,empty}});
   info=status(app);
   assert(info["feed"]=="No game in the next 7 days" && info["state"]=="" && info["startUTC"]=="");
 
   for(const auto& location:std::vector<std::vector<string>>{
-      {}, {day,day}, {"https://other.example/v1/score/2026-12-17"},
-      {"http://api-web.nhle.com/v1/score/2026-12-17"}, {day+"?x=1"}, {week+"2026-12-17"},
-      {"/v1/score/2026-xx-17"}, {"//other.example/v1/score/2026-12-17"}}) {
+      {}, {day,day}, {"https://other.example/v1/club-schedule/UTA/week/2026-12-17"},
+      {"http://api-web.nhle.com/v1/club-schedule/UTA/week/2026-12-17"}, {day+"?x=1"},
+      {api+"score/2026-12-17"}, {api+"club-schedule/DAL/week/2026-12-17"},
+      {"/v1/club-schedule/UTA/week/2026-xx-17"}, {"//other.example/v1/club-schedule/UTA/week/2026-12-17"}}) {
     send(app,"refresh","UTA");
     tick(app);
-    replies(app,{{scores,"",307,location}});
+    replies(app,{{now,"",307,location}});
     assert(status(app)["feed"]=="Unexpected NHL redirect" && status(app)["http"]==307);
   }
   send(app,"refresh","UTA");
   tick(app);
-  replies(app,{{scores,"",307,{day}},{day,"",307,{day}}});
+  replies(app,{{now,"",307,{day}},{day,"",307,{day}}});
   assert(status(app)["feed"]=="Unexpected NHL redirect");
   send(app,"refresh","UTA");
   tick(app);
-  reply(app,scores,"",503);
+  reply(app,now,"",503);
   assert(status(app)["http"]==503 && status(app)["feed"]=="NHL HTTP error");
   tick(app,300000);
   assert(!workerTask && !writes && commits==1);
@@ -695,6 +694,20 @@ static void espnFlow() {
   assert(status(app)["active"]=="goal" && status(app)["as"]==8);
   assert(writes>prior && current.find("[85,37,131]")!=string::npos); // lead change, then the 8-0 run, in dashboard team colors
   assert(urls.back()==single);
+  // After the final, the small team endpoint names the next game: no daily
+  // scoreboard. That game is then followed by id, every 15 minutes while it
+  // is hours away.
+  tick(app,10000);
+  reply(app,single,espnEvent("post",8,0,4));
+  assert(status(app)["state"]=="FINAL");
+  tick(app,300000);
+  reply(app,team,R"({"team":{"id":"13","nextEvent":[)"+espnEvent("pre",0,0)+"]}}");
+  assert(status(app)["state"]=="FUT" && status(app)["feed"]=="ESPN connected");
+  tick(app,300000);
+  assert(!workerTask);
+  tick(app,600000);
+  reply(app,single,espnEvent("pre",0,0));
+  assert(status(app)["state"]=="FUT");
   send(app,"stop");
   tick(app);
   tick(app,30000);
