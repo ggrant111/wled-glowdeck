@@ -64,3 +64,36 @@ struct {
     handler=cb;
   }
 } server;
+
+// The I2S speaker: records what would play. Clips are the names in `clipFiles`.
+#define GD_HOST_SPEAKER
+#include <set>
+#include <string>
+namespace gd { struct SoundConfig; struct SoundJob; }
+std::set<std::string> clipFiles;
+namespace gd {
+struct Speaker {
+  static inline std::vector<std::string> played; // "sound <id> <volume>" or "clip <path> <volume>"
+  static inline int opens=0, stops=0;
+  static inline const char* refuse=""; // the next open fails with this message
+  bool on=false;
+  template<class C> const char* open(const C& c) {
+    on=false; ++opens;
+    if(!c.wired())return "";
+    if(*refuse){const char* why=refuse;refuse="";return why;}
+    on=true;
+    return "";
+  }
+  void close() { on=false; }
+  bool ready() const { return on; }
+  template<class J> void play(const J& j) {
+    played.push_back(j.path[0] ? "clip "+std::string(j.path)+" "+std::to_string(j.volume)
+                               : "sound "+std::to_string(j.sound)+" "+std::to_string(j.volume));
+  }
+  void stop() { ++stops; }
+  bool playing() const { return false; }
+  const char* error() const { return ""; }
+  int8_t port() const { return on?1:-1; }
+  static bool exists(const char* path) { return clipFiles.count(path)>0; }
+};
+}

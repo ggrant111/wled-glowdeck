@@ -113,6 +113,22 @@ label{margin:14px 0 6px;font-size:var(--gd-fs-base);font-weight:500}
 #alertset input{flex:none;width:22px;height:22px;min-height:0;padding:0}
 #ntfy{flex:1}
 #tests .row,#limit{margin-bottom:12px}
+#sndlist{display:grid;gap:4px;margin-top:6px}
+.snd{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,11em) 44px;gap:8px;align-items:center;padding:6px 0}
+.snd>span{font-weight:500;overflow-wrap:anywhere}
+.snd .clip{grid-column:1/-1;display:flex;gap:8px;align-items:center;justify-content:flex-end}
+.snd .clip small{margin-right:auto}
+.snd .clip button{min-height:36px;padding:6px 12px;font-size:var(--gd-fs-m)}
+.play{width:44px;padding:0;display:grid;place-items:center}
+.play svg{width:16px;height:16px;fill:currentColor;stroke:none}
+#sndvol{padding:0;accent-color:var(--ok)}
+#sndvolout{float:right;color:var(--soft);font-weight:600}
+.pins{display:grid;grid-template-columns:1fr 1fr;gap:0 10px}
+.pins label{margin:10px 0 4px}
+#sndwire{display:block;margin-top:8px}
+#sound .actions{margin-top:14px}
+#sndstate{margin-left:auto;font-weight:500}
+#sound>summary:after{margin-left:5px}
 #peers .row{margin-top:8px}
 #order,#segs{border:0;margin:14px 0 0;padding:0;display:grid;gap:8px;min-width:0}
 #segs legend{padding:0;margin-bottom:2px;font-size:var(--gd-fs-base);font-weight:500}
@@ -142,10 +158,10 @@ label{margin:14px 0 6px;font-size:var(--gd-fs-base);font-weight:500}
 #lineup b{display:block;color:var(--ink);font-size:var(--gd-fs-base)}
 #peers .use{margin-top:8px;color:var(--ok)}
 #targets .row input:first-child{flex:1}
-#colors,#share,#segall{appearance:none;-webkit-appearance:none;flex:none;width:48px;min-height:0;height:29px;padding:0;border-radius:var(--gd-r-pill);background:var(--switch);border:0;position:relative;cursor:pointer;transition:background .2s}
-#colors:before,#share:before,#segall:before{content:"";position:absolute;inset:3px auto 3px 3px;width:23px;border-radius:50%;background:white;box-shadow:0 1px 4px #0002;transition:transform .2s}
-#colors:checked,#share:checked,#segall:checked{background:var(--lime)}
-#colors:checked:before,#share:checked:before,#segall:checked:before{transform:translateX(19px);background:#151711}
+#colors,#share,#segall,#sndon{appearance:none;-webkit-appearance:none;flex:none;width:48px;min-height:0;height:29px;padding:0;border-radius:var(--gd-r-pill);background:var(--switch);border:0;position:relative;cursor:pointer;transition:background .2s}
+#colors:before,#share:before,#segall:before,#sndon:before{content:"";position:absolute;inset:3px auto 3px 3px;width:23px;border-radius:50%;background:white;box-shadow:0 1px 4px #0002;transition:transform .2s}
+#colors:checked,#share:checked,#segall:checked,#sndon:checked{background:var(--lime)}
+#colors:checked:before,#share:checked:before,#segall:checked:before,#sndon:checked:before{transform:translateX(19px);background:#151711}
 #mode{font-weight:550}
 #revert{flex-shrink:0}
 #save{flex:1}
@@ -222,6 +238,32 @@ footer{text-align:center;padding-top:18px}
 <div class="row"><select id="event" aria-label="Test event"></select><button id="test" class="primary" disabled>Test</button></div>
 <div id="look" hidden><div id="leds" aria-hidden="true"><i></i><i></i></div><small id="looktext" role="status"></small></div>
 <small>Runs one effect on your lights for 5 seconds, then restores them.</small>
+</details>
+<details id="sound" hidden>
+<summary><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4zM16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/></svg>Sound<small id="sndstate"></small></summary>
+<small>Plays a sound with each game event through an I2S speaker amplifier, in sync with the lights and your TV delay. Sound settings save on their own, even while monitoring.</small>
+<label class="row">Game sounds<input id="sndon" type="checkbox"></label>
+<label for="sndvol">Volume <output id="sndvolout" for="sndvol"></output></label>
+<input id="sndvol" type="range" min="0" max="100" step="5">
+<div id="sndlist"></div>
+<small>Choose <b>Your clip</b> to upload an MP3, WAV or M4A for that event. It's trimmed, converted and stored on this controller. Use sounds you have the rights to.</small>
+<details id="sndpins">
+<summary>Speaker wiring</summary>
+<small id="sndhint"></small>
+<div class="pins">
+<label for="sndbclk">BCLK</label><label for="sndws">LRCLK (WS)</label>
+<input id="sndbclk" type="number" inputmode="numeric" min="-1" max="48" placeholder="GPIO">
+<input id="sndws" type="number" inputmode="numeric" min="-1" max="48" placeholder="GPIO">
+<label for="snddout">DIN (SDATA)</label><label for="sndamp">Enable (optional)</label>
+<input id="snddout" type="number" inputmode="numeric" min="-1" max="48" placeholder="GPIO">
+<input id="sndamp" type="number" inputmode="numeric" min="-1" max="48" placeholder="None">
+</div>
+<div class="row actions"><button id="sndsuggest">Use suggested pins</button><button id="sndclear">Disconnect</button></div>
+<small id="sndwire">Wire the amplifier's VDD to 5V and GND to GND. Tie the NS4168 CTRL pin to 3.3V, or connect it to the Enable GPIO. <a href="https://github.com/ggrant111/wled-glowdeck/blob/main/docs/SOUND.md" target="_blank" rel="noopener">Wiring guide</a></small>
+</details>
+<div class="row actions"><button id="sndsave" class="primary">Save sound</button><button id="sndstop">Stop sound</button></div>
+<small id="sndnote" role="status"></small>
+<input id="sndfile" type="file" accept="audio/*,.mp3,.wav,.m4a,.ogg,.aac" hidden>
 </details>
 <details id="settings">
 <summary><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h3m6 0h9M3 17h9m6 0h3M9 4a3 3 0 1 0 .01 0M15 14a3 3 0 1 0 .01 0"/></svg>Settings</summary>
@@ -342,6 +384,7 @@ function relabel(league){
     label.firstChild.textContent=labels[k];
     label.hidden=!labels[k];
   }
+  for(const k of keys){const row=$('s_'+k).closest('.snd');row.firstChild.textContent=labels[k];row.hidden=!labels[k]}
 }
 const nameOf=k=>k==='matchup'?'Team colors':labels[k]||EVENTS[k]||k;
 const text=(id,value)=>{$(id).textContent=value};
@@ -680,6 +723,7 @@ function controls(){
   $('refresh').disabled=busy;
   $('refresh').title=online?'Refresh game':'Reconnect to WLED';
   $('refresh').setAttribute('aria-label',$('refresh').title);
+  if(snd){sndControls();sndRows()}
 }
 function readSettings(single){
   for(const field of single?[$('limit')]:fields){
@@ -801,6 +845,7 @@ function render(info){
   }
   renderScore(g);
   renderLook();
+  renderSound(g,info);
   text('device',info.name||location.hostname);
   $('sync').hidden=!/ntp|clock sync/i.test(g.feed+' '+g.error);
   text('link','Connected');
@@ -958,6 +1003,186 @@ $('league').onchange=()=>{
   if(state)renderScore(state);
   if($('team').value)command('refresh');
 };
+// Sound: an I2S amplifier on this controller. Saved separately from the Sports settings.
+// Built-in sound ids match src/Synth.h. 255 plays the clip uploaded for the event.
+const SOUNDS=['Off','Goal horn','Air horn','Whistle','Buzzer','Chime','Fanfare','Womp womp','Crowd cheer','Siren','Bells'],CLIP=255;
+const SND_PINS=[['sndbclk','bclk'],['sndws','ws'],['snddout','dout'],['sndamp','amp']];
+// Pins that are free on common boards and clear of flash, PSRAM, USB and strapping pins.
+const SUGGEST={s3:{bclk:12,ws:11,dout:13,name:'ESP32-S3',mic:'SCK 4, WS 5, SD 6'},
+ c3:{bclk:4,ws:5,dout:6,name:'ESP32-C3'},esp32:{bclk:26,ws:25,dout:22,name:'ESP32',mic:'SCK 14, WS 15, SD 32'}};
+let snd=null,sndDirty=false,sndBusy=false,sndChip='esp32',sndFree=0;
+for(const k of keys){
+  const row=document.createElement('div'),sel=document.createElement('select'),play=document.createElement('button'),clip=document.createElement('div');
+  row.className='snd';sel.id='s_'+k;sel.setAttribute('aria-label',EVENTS[k]+' sound');
+  SOUNDS.forEach((n,i)=>sel.add(new Option(n,i)));
+  sel.add(new Option('Your clip…',CLIP));
+  play.className='play';play.title='Play';play.setAttribute('aria-label','Play '+EVENTS[k]+' sound');
+  play.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16l13-8z"/></svg>';
+  clip.className='clip';clip.hidden=true;
+  const note=document.createElement('small'),up=document.createElement('button'),del=document.createElement('button');
+  up.textContent='Upload';del.textContent='Remove';
+  clip.append(note,up,del);
+  row.append(EVENTS[k],sel,play,clip);
+  $('sndlist').append(row);
+  sel.onchange=()=>{sndDirty=true;sndRows();if(+sel.value===CLIP&&!hasClip(k))pickClip(k)};
+  play.onclick=()=>soundCmd({cmd:'play',event:k,pick:+sel.value,vol:$('sndvol').valueAsNumber});
+  up.onclick=()=>pickClip(k);
+  del.onclick=()=>removeClip(k);
+}
+const hasClip=k=>!!((snd?.clips||0)>>keys.indexOf(k)&1);
+function sndRows(){
+  for(const k of keys){
+    const sel=$('s_'+k),row=sel.closest('.snd'),clip=row.querySelector('.clip'),[note,up,del]=clip.children,has=hasClip(k);
+    clip.hidden=+sel.value!==CLIP&&!has;
+    note.textContent=has?'Clip uploaded':'No clip yet';
+    note.className=has||+sel.value!==CLIP?'':'bad';
+    up.textContent=has?'Replace':'Upload';
+    del.hidden=!has;
+    for(const e of [sel,up,del,row.querySelector('.play')])e.disabled=sndBusy||!online;
+    row.querySelector('.play').disabled||=!+sel.value;
+  }
+}
+function sndFill(c){
+  $('sndon').checked=!!c.on;
+  $('sndvol').value=c.vol;
+  keys.forEach((k,i)=>$('s_'+k).value=c.picks[i]);
+  for(const [id,key] of SND_PINS)$(id).value=c[key]>=0?c[key]:'';
+}
+function renderSound(g,info){
+  $('sound').hidden=!g.sound;
+  if(!g.sound)return;
+  snd=g.sound;
+  const chip=String(info.arch||'').toUpperCase();
+  sndChip=/S3/.test(chip)?'s3':/C3/.test(chip)?'c3':'esp32';
+  sndFree=info.fs?Math.max(0,(info.fs.t-info.fs.u)*1000):0;
+  if(!sndDirty)sndFill(snd);
+  const wired=snd.bclk>=0;
+  text('sndstate',!wired?'Not wired':snd.error?'Check wiring':snd.playing?'Playing':!snd.on?'Muted':snd.ready?'Ready':'');
+  $('sndstate').className=snd.error&&wired?'bad':snd.ready&&snd.on?'good':'';
+  const s=SUGGEST[sndChip];
+  text('sndhint','GPIO numbers for the amplifier. Suggested for this '+s.name+': BCLK '+s.bclk+', LRCLK '+s.ws+', DIN '+s.dout+'.'+
+    (s.mic?' An I2S microphone for Audio Reactive can use '+s.mic+'.':' This chip has one I2S port: Audio Reactive\'s I2S microphone can\'t run at the same time.'));
+  if(!sndBusy)text('sndnote',snd.error||'');
+  $('sndnote').className=snd.error?'bad':'';
+  $('sndvolout').value=$('sndvol').value;
+  sndRows();
+  sndControls();
+}
+function sndControls(){
+  const off=sndBusy||!online;
+  for(const id of ['sndon','sndvol','sndsave','sndsuggest','sndclear',...SND_PINS.map(p=>p[0])])$(id).disabled=off;
+  $('sndstop').disabled=off||!snd?.ready;
+}
+function sndRead(){
+  const pin=id=>$(id).value===''?-1:$(id).valueAsNumber,out={on:$('sndon').checked,vol:$('sndvol').valueAsNumber,picks:keys.map(k=>+$('s_'+k).value)};
+  for(const [id,key] of SND_PINS){
+    const e=$(id),v=pin(id);
+    const dup=v>=0&&SND_PINS.some(([o])=>o!==id&&pin(o)===v);
+    e.setCustomValidity(!Number.isInteger(v)||v<-1||v>48?'Enter a GPIO number from 0 to 48, or leave it empty.':dup?'Each signal needs its own GPIO.':'');
+    if(!e.checkValidity()){$('sndpins').open=true;e.reportValidity();return}
+    out[key]=v;
+  }
+  const set=['bclk','ws','dout'].filter(k=>out[k]>=0).length;
+  if(set&&set<3||out.amp>=0&&!set){$('sndpins').open=true;text('sndnote','Enter BCLK, LRCLK and DIN, or leave all of them empty.');$('sndnote').className='bad';return}
+  return out;
+}
+async function soundCmd(data,quiet){
+  if(sndBusy)return false;
+  sndBusy=true;sndControls();sndRows();
+  if(!quiet)text('sndnote',data.cmd==='sound'?'Saving…':'');
+  try{
+    await request(data);
+    await new Promise(done=>setTimeout(done,data.cmd==='sound'?400:250));
+    const info=await request();
+    if(data.cmd==='sound'&&!info.glowdeck?.sound?.error)sndDirty=false;
+    render(info);
+    if(data.cmd==='sound')text('sndnote',info.glowdeck?.sound?.error||'Sound saved.');
+    return true;
+  }catch(e){
+    text('sndnote','The controller didn\'t confirm. Check the connection and try again.');
+    $('sndnote').className='bad';
+    return false;
+  }finally{sndBusy=false;sndControls();sndRows()}
+}
+$('sndsave').onclick=()=>{const c=sndRead();if(c)soundCmd({cmd:'sound',sound:c})};
+$('sndstop').onclick=()=>soundCmd({cmd:'hush'},true);
+$('sndsuggest').onclick=()=>{const s=SUGGEST[sndChip];$('sndbclk').value=s.bclk;$('sndws').value=s.ws;$('snddout').value=s.dout;sndDirty=true};
+$('sndclear').onclick=()=>{for(const [id] of SND_PINS)$(id).value='';sndDirty=true};
+for(const id of ['sndon',...SND_PINS.map(p=>p[0])])$(id).addEventListener('input',()=>{sndDirty=true});
+$('sndvol').oninput=()=>{sndDirty=true;$('sndvolout').value=$('sndvol').value};
+
+// Uploads: decode in the browser, then store a short mono 16-bit WAV the firmware can stream.
+let clipFor='';
+function pickClip(k){clipFor=k;$('sndfile').value='';$('sndfile').click()}
+$('sndfile').onchange=async()=>{
+  const file=$('sndfile').files[0],k=clipFor;
+  if(!file||!k)return;
+  sndBusy=true;sndControls();sndRows();
+  text('sndnote','Converting '+file.name+'…');$('sndnote').className='';
+  try{
+    const wav=await toWav(await file.arrayBuffer(),sndFree);
+    text('sndnote','Uploading '+Math.round(wav.size/1024)+' KB…');
+    const form=new FormData();
+    form.append('data',wav,'gds-'+k+'.wav');
+    const r=await fetch('/upload',{method:'POST',body:form});
+    if(r.status===401)throw Error('Unlock WLED settings first (Config → Security), then upload again.');
+    if(!r.ok)throw Error('The controller refused the upload (HTTP '+r.status+').');
+    $('s_'+k).value=CLIP;sndDirty=true;
+    sndBusy=false;
+    await soundCmd({cmd:'clips'},true);
+    text('sndnote','Clip ready for '+nameOf(k)+'. Tap Save sound to keep your choices.');
+  }catch(e){
+    text('sndnote',e.message||'Could not read that audio file.');$('sndnote').className='bad';
+  }finally{sndBusy=false;sndControls();sndRows()}
+};
+async function removeClip(k){
+  if(!confirm('Remove the uploaded clip for '+nameOf(k)+'?'))return;
+  try{
+    const r=await fetch('/edit?func=delete&path=/gds-'+k+'.wav',{cache:'no-store'});
+    if(r.status===401)throw Error('Unlock WLED settings first, then remove the clip.');
+    if(!r.ok&&r.status!==404)throw Error('Could not remove the clip (HTTP '+r.status+').');
+    if(+$('s_'+k).value===CLIP){$('s_'+k).value=0;sndDirty=true}
+    await soundCmd({cmd:'clips'},true);
+    text('sndnote','Clip removed.'+(sndDirty?' Tap Save sound to keep your choices.':''));
+  }catch(e){text('sndnote',e.message);$('sndnote').className='bad'}
+}
+// Mono, silence trimmed, at most 12 s, peak at -1 dBFS, at the best rate that fits the free space.
+async function toWav(bytes,free){
+  const AC=window.AudioContext||window.webkitAudioContext;
+  if(!AC||!window.OfflineAudioContext)throw Error('This browser can\'t convert audio. Try Chrome, Edge or Safari.');
+  const ctx=new AC();
+  let buf;
+  try{buf=await ctx.decodeAudioData(bytes)}catch(e){throw Error('That file isn\'t audio this browser can read. Try an MP3 or WAV.')}
+  finally{ctx.close?.()}
+  const n=buf.length,mono=new Float32Array(n);
+  for(let c=0;c<buf.numberOfChannels;c++){const d=buf.getChannelData(c);for(let i=0;i<n;i++)mono[i]+=d[i]/buf.numberOfChannels}
+  let a=0,b=n;
+  while(a<n&&Math.abs(mono[a])<0.01)a++;
+  while(b>a&&Math.abs(mono[b-1])<0.01)b--;
+  if(b-a<buf.sampleRate*0.05)throw Error('That clip is silent.');
+  const MAX=12,secs=Math.min(MAX,(b-a)/buf.sampleRate);
+  const room=free-24000; // keep space for presets and settings
+  const rate=[22050,16000,11025].find(r=>secs*r*2+44<=room);
+  if(!rate)throw Error('Not enough storage on the controller ('+Math.max(0,Math.round(free/1000))+' KB free). Use a shorter clip or remove another one.');
+  const len=Math.ceil(secs*rate),src=new AudioBuffer({length:Math.ceil(secs*buf.sampleRate),numberOfChannels:1,sampleRate:buf.sampleRate});
+  src.copyToChannel(mono.subarray(a,a+src.length),0);
+  const off=new OfflineAudioContext(1,len,rate),node=off.createBufferSource();
+  node.buffer=src;node.connect(off.destination);node.start();
+  const out=(await off.startRendering()).getChannelData(0);
+  let peak=0;
+  for(const v of out)peak=Math.max(peak,Math.abs(v));
+  const gain=peak>0?0.89/peak:1,fadeIn=Math.round(rate*0.005),fadeOut=Math.round(rate*(secs<MAX?0.03:0.3));
+  const data=new DataView(new ArrayBuffer(44+len*2));
+  const str=(o,t)=>{for(let i=0;i<4;i++)data.setUint8(o+i,t.charCodeAt(i))};
+  str(0,'RIFF');data.setUint32(4,36+len*2,true);str(8,'WAVE');str(12,'fmt ');
+  data.setUint32(16,16,true);data.setUint16(20,1,true);data.setUint16(22,1,true);data.setUint32(24,rate,true);
+  data.setUint32(28,rate*2,true);data.setUint16(32,2,true);data.setUint16(34,16,true);str(36,'data');data.setUint32(40,len*2,true);
+  for(let i=0;i<len;i++){
+    const env=Math.min(1,i/fadeIn,(len-1-i)/fadeOut);
+    data.setInt16(44+i*2,Math.round(Math.max(-1,Math.min(1,out[i]*gain*env))*32767),true);
+  }
+  return new Blob([data.buffer],{type:'audio/wav'});
+}
 for(const id of ['start','stop','save','test','refresh','revert'])$(id).onclick=()=>command(id);
 $('retry').onclick=()=>command('refresh');
 document.addEventListener('visibilitychange',()=>{clearTimeout(timer);if(!document.hidden)poll()});

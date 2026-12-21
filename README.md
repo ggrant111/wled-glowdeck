@@ -73,6 +73,8 @@ Keep the controller powered and online. Tap **Stop & restore** to return to your
 
 **Lights ahead of the TV?** Increase **TV delay** in Sports settings. If they’re late, reduce it. The default is 20 seconds.
 
+**Want a goal horn?** Wire an I2S amplifier (NS4168 or MAX98357A) and a small speaker, then set it up under **Sports → Sound**. GlowDeck plays a sound with each event, in sync with the lights. You can use the built-in horn, whistle, buzzer and fanfare, or upload your own clips. See the [speaker wiring guide](docs/SOUND.md).
+
 ## Update from GitHub
 
 Open **Updates** or visit **/gd**. Choose the update offered under **Update from GitHub** and leave the page open until GlowDeck returns.
@@ -85,6 +87,6 @@ If an older controller can’t find the release, download the matching **.ota.bi
 
 - **Missing controls?** Open **/gd** directly and reinstall the matching **.gdu**.
 - **Board won’t connect over USB?** Try a data cable. Hold **BOOT**, tap **RESET**, then release **BOOT**.
-- **Want more?** [Add other WLED lights](GUIDE.md#4-include-other-wled-lights) · [Set up phone alerts](GUIDE.md#phone-alerts) · [Explore controls and schedules](GUIDE.md#using-glowdeck)
+- **Want more?** [Add other WLED lights](GUIDE.md#4-include-other-wled-lights) · [Set up phone alerts](GUIDE.md#phone-alerts) · [Add a speaker](docs/SOUND.md) · [Explore controls and schedules](GUIDE.md#using-glowdeck)
 
 [Full guide](GUIDE.md) · [Build and test](BUILD.md) · [License](LICENSE)

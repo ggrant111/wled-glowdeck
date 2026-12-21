@@ -5,6 +5,7 @@
 #include "Lights.h"
 #include "Native.h"
 #include "Alerts.h"
+#include "Sound.h"
 #ifndef GD_FILESYSTEM_UI
 #include "Web.h"
 #endif
@@ -147,6 +148,7 @@ struct Status {
   const char* error="";
   const char* feed="Ready";
   Record log[6];
+  SoundStatus sound;
   void note(Effect k,const char* msg) {
     for(int i=5;i>0;--i)log[i]=log[i-1];
     log[0]={k,msg,millis()};
@@ -207,6 +209,7 @@ struct Status {
         for(auto c:look[i])one.add(c);
       }
     }
+    sound.serialize(o);
     JsonArray entries=o.createNestedArray("log");
     for(auto& line:log) {
       if(!line.what)break;
@@ -233,6 +236,7 @@ class Sports final : public Usermod {
   bool scanned=false; // ESPN daily scoreboard read since arming or a reset
   Effect attempted=None, alerted=None;
   Alerts alerts;
+  Sound sounds;
   bool once=false, restoring=false;
   bool waitingForLock=false;
   uint32_t retryAfter=0;
@@ -248,6 +252,7 @@ class Sports final : public Usermod {
     view.held=engine.held();
     view.alertError=alerts.error();
     view.alertAt=alerts.sentAt();
+    sounds.status(view.sound);
     preview();
     if(published)xQueueOverwrite(published,&view);
     lastPublish=millis();
@@ -289,6 +294,8 @@ class Sports final : public Usermod {
     if(fx!=alerted) {
       alerted=fx;
       if(fx<None && view.armed && !view.testing)alert(fx);
+      // Sound plays with the lights, so it follows the TV delay. Tests play it too.
+      if(fx<None && (view.armed || view.testing))sounds.event(fx);
     }
     if(fx==None){release();return;}
     if(restoring)return;
@@ -385,6 +392,7 @@ class Sports final : public Usermod {
       view.feed="Stopped"; view.error=""; view.http=0;
       engine.reset();
       alerted=None;
+      sounds.stop();
       release();
       return;
     }
@@ -547,6 +555,7 @@ public:
   void setup() override {
     brandDefaults();
     commands=xQueueCreate(1,sizeof(Command));
+    sounds.setup();
     published=xQueueCreate(1,sizeof(Status));
     saved.store(false);
     view.cfg=saved;
@@ -570,6 +579,7 @@ public:
       publish();
     }
     lights.loop();
+    if(sounds.loop())publish();
     if(restoring && !lights.captured()) {
       restoring=false;
       view.error="";
@@ -629,6 +639,26 @@ public:
       xQueueOverwrite(commands,&c);
       return;
     }
+    // Sound settings save on their own, also while monitoring. Pins are hardware settings,
+    // so saving needs the WLED settings PIN like the rest of the Sports settings.
+    if(!strcmp(op,"sound")) {
+      SoundConfig s;
+      JsonObject in=obj["sound"].as<JsonObject>();
+      const bool ok=!in.isNull() && s.read(in);
+      sounds.configure(s,!correctPIN?"Unlock WLED settings before saving":ok?nullptr:"Invalid sound settings");
+      return;
+    }
+    if(!strcmp(op,"play")) {
+      const char* k=obj["event"]|"";
+      for(uint8_t i=0;i<None;i++)if(!strcmp(k,nameOf(Effect(i)))) {
+        sounds.preview(Effect(i),obj["pick"].is<uint8_t>()?obj["pick"].as<uint8_t>():Sound::saved,
+                       obj["vol"].is<uint8_t>()?obj["vol"].as<uint8_t>():Sound::saved);
+        break;
+      }
+      return;
+    }
+    if(!strcmp(op,"hush")){sounds.hush();return;}
+    if(!strcmp(op,"clips")){sounds.refresh();return;}
     if(!strcmp(op,"order")) {
       if(!obj["order"].is<uint8_t>() || obj["order"].as<uint8_t>()>3)return;
       c.type=Order;
