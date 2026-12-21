@@ -1,6 +1,6 @@
 const {chromium}=require('playwright'),fs=require('fs');
 (async()=>{
-const b=await chromium.launch();
+const b=await chromium.launch({channel:'chrome'});
 try{
 const p=await b.newPage({viewport:{width:420,height:870},deviceScaleFactor:1.5});
 let status={board:'gd_c3_4m',fw:'2.10.28',room:200000,keep:180000,ota:true,version:'2.10.28',repo:'ggrant111/wled-glowdeck',gh:{phase:0,ok:true,tag:'v2.10.29',size:112640,done:0,total:0,msg:'Checked GitHub'}};
