@@ -77,6 +77,19 @@ int main() {
   assert(w.parse(h.data(),h.size()) && w.offset==44 && w.bytes==4410 && w.rate==22050 && w.channels==1);
   h=header(1,2,44100,16,4410,true); // stereo, with a LIST chunk first; bytes round to frames
   assert(w.parse(h.data(),h.size()) && w.offset==58 && w.bytes==4408 && w.channels==2);
+  assert(!w.name[0] && w.ms()==24); // 1102 stereo frames at 44.1 kHz
+  {
+    // The page names each uploaded sound in LIST/INFO/INAM; names are cut to 24 characters.
+    std::vector<uint8_t> named={'R','I','F','F',0,0,0,0,'W','A','V','E','f','m','t',' ',16,0,0,0,1,0,1,0,0x22,0x56,0,0,0x44,0xAC,0,0,2,0,16,0};
+    const std::string n="Hockey goal horn from my seats!!";
+    const uint32_t len=uint32_t(n.size()+1);
+    auto u32=[&](uint32_t v){for(int i=0;i<4;++i)named.push_back(uint8_t(v>>(8*i)));};
+    named.insert(named.end(),{'L','I','S','T'}); u32(4+8+len+(len&1));
+    named.insert(named.end(),{'I','N','F','O','I','N','A','M'}); u32(len);
+    named.insert(named.end(),n.begin(),n.end()); named.push_back(0); if(len&1)named.push_back(0);
+    named.insert(named.end(),{'d','a','t','a'}); u32(44100);
+    assert(w.parse(named.data(),named.size()) && std::string(w.name)=="Hockey goal horn from my" && w.ms()==1000);
+  }
   h=header(1,1,22050,8,4410);
   assert(!w.parse(h.data(),h.size()));          // 8-bit
   h=header(3,1,22050,16,4410);

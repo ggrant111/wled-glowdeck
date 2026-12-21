@@ -142,18 +142,25 @@ These suggestions are also shown in the Sports page under **Sound → Speaker wi
 
 Built-in sounds: Goal horn, Air horn, Whistle, Buzzer, Chime, Fanfare, Womp womp, Crowd cheer, Siren and Bells. All of them are synthesized on the controller.
 
-### Your own clips
+### Your own sounds
 
-1. Choose **Your clip…** for an event.
+Uploaded sounds form a library of up to 16 named sounds. Any event can use any of them, so one goal horn can play for both **Team goal** and **Victory**.
+
+1. Tap **Add a sound…** under **Your sounds**, or choose **Add a sound…** in an event's menu.
 2. Pick an MP3, WAV, M4A or OGG file.
+3. Give the sound a name (up to 24 characters) and tap **Upload**.
+4. Choose it by name in any event's menu, then tap **Save sound**.
 
-Your browser converts the clip and uploads it to the controller as `/gds-<event>.wav`:
+When you add a sound from an event's menu, that event uses it straight away.
 
-- It mixes the clip to mono and trims silence from both ends.
-- It cuts the clip to at most 12 seconds and evens out the loudness.
+Your browser converts each sound before uploading it:
+
+- It mixes the sound to mono and trims silence from both ends.
+- It cuts the sound to at most 12 seconds and evens out the loudness.
 - It picks the best sample rate that fits the controller's free space.
+- It stores the name inside the file. The controller saves the sound as `/gdc-<n>.wav` (n from 0 to 15).
 
-Use **Replace** or **Remove** to change it later. Use only audio you have the rights to.
+Each sound in the **Your sounds** list shows its length and the events that use it. ▶ plays it, and **Remove** deletes it. Removing a sound sets the events that used it to Off; tap **Save sound** to keep that. If a saved event points to a sound that's gone, its menu shows **Missing sound**. Use only audio you have the rights to.
 
 On 4 MB boards the filesystem also holds the GlowDeck interface, so only a few seconds of clip fit. Keep clips short, or use the built-in sounds.
 

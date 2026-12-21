@@ -200,8 +200,11 @@ private:
 
 // A 16-bit PCM WAV clip. The Sports page converts uploads to mono 16-bit.
 struct Wav {
+  static constexpr size_t nameSize=25; // 24 characters and the terminator
   uint32_t rate=0, offset=0, bytes=0;
   uint8_t channels=0;
+  char name[nameSize]={}; // the sound's name from a LIST/INFO INAM chunk, if any
+  uint32_t ms() const { return channels && rate ? uint32_t(uint64_t(bytes)/(2u*channels)*1000/rate) : 0; }
   // Reads the header from the first bytes of the file (the data chunk may follow a few
   // optional chunks such as LIST).
   bool parse(const uint8_t* b, size_t n) {
@@ -209,6 +212,7 @@ struct Wav {
     auto u16=[&](size_t i){return uint16_t(b[i]|b[i+1]<<8);};
     if(n<12 || memcmp(b,"RIFF",4) || memcmp(b+8,"WAVE",4))return false;
     bool fmt=false;
+    name[0]=0;
     size_t i=12;
     while(i+8<=n) {
       const uint32_t size=u32(i+4);
@@ -219,6 +223,17 @@ struct Wav {
         rate=u32(i+12);
         if(channels<1 || channels>2 || rate<8000 || rate>48000)return false;
         fmt=true;
+      } else if(!memcmp(b+i,"LIST",4) && i+12<=n && !memcmp(b+i+8,"INFO",4)) {
+        // Sub-chunks: the page writes INAM with the name the user gave the sound.
+        for(size_t k=i+12; k+8<=i+8+size && k+8<=n; ) {
+          const uint32_t len=u32(k+4);
+          if(!memcmp(b+k,"INAM",4)) {
+            size_t c=0;
+            while(c<len && c<nameSize-1 && k+8+c<n && b[k+8+c]) { name[c]=char(b[k+8+c]); ++c; }
+            name[c]=0;
+          }
+          k+=8+len+(len&1);
+        }
       } else if(!memcmp(b+i,"data",4)) {
         if(!fmt)return false;
         offset=uint32_t(i+8);

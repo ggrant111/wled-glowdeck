@@ -243,7 +243,7 @@ Alerts are sent by the controller while it is monitoring, so the page can be clo
 With an I2S amplifier and a speaker on the controller, GlowDeck plays a sound with each event. Sounds start with the lights, so they follow the TV delay. **Test lights** plays them too.
 
 - **Sports → Sound** sets the amplifier pins, the volume and a sound for each event.
-- There are ten built-in sounds, such as a goal horn, whistle, buzzer, fanfare and "womp womp". You can also upload your own clip per event.
+- There are ten built-in sounds, such as a goal horn, whistle, buzzer, fanfare and "womp womp". You can also upload up to 16 named sounds of your own and use each one for as many events as you like, for example one goal horn for goals and the win.
 - Sound settings save separately from the other Sports settings, even while monitoring. Saving them needs the WLED settings PIN when one is set.
 
 On the ESP32-S3 and the original ESP32, the speaker uses the second I2S port, so Audio Reactive can keep an I2S microphone. The ESP32-C3 has one I2S port, so it can't run a speaker and an I2S microphone together. Wiring tables for the ESP32-S3 N16R8 and other boards, with an INMP441 microphone, are in the [speaker wiring guide](docs/SOUND.md).

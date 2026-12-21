@@ -876,6 +876,24 @@ static void soundSend(gd::Sports& app,const char* json) {
 static string lastPlayed() {
   return gd::Speaker::played.empty() ? "" : gd::Speaker::played.back();
 }
+// A mono 16-bit WAV of `samples` zeros, named in a LIST/INFO chunk like the page writes.
+static std::vector<uint8_t> wavFile(const string& name,uint32_t rate,uint32_t samples) {
+  std::vector<uint8_t> b;
+  auto put=[&](const char* t){b.insert(b.end(),t,t+4);};
+  auto u32=[&](uint32_t v){for(int i=0;i<4;++i)b.push_back(uint8_t(v>>(8*i)));};
+  auto u16=[&](uint16_t v){b.push_back(uint8_t(v));b.push_back(uint8_t(v>>8));};
+  put("RIFF"); u32(0); put("WAVE");
+  put("fmt "); u32(16); u16(1); u16(1); u32(rate); u32(rate*2); u16(2); u16(16);
+  if(!name.empty()) {
+    const uint32_t n=uint32_t(name.size()+1), pad=n&1;
+    put("LIST"); u32(4+8+n+pad); put("INFO"); put("INAM"); u32(n);
+    b.insert(b.end(),name.begin(),name.end()); b.push_back(0);
+    if(pad)b.push_back(0);
+  }
+  put("data"); u32(samples*2);
+  b.resize(b.size()+samples*2,0);
+  return b;
+}
 static void sounds() {
   using gd::Speaker;
   soundBlob.clear();
@@ -896,7 +914,7 @@ static void sounds() {
   assert(status(app)["sound"]["error"]=="Set the speaker pins first" && Speaker::played.empty());
 
   const char* wired=R"({"glowdeck":{"cmd":"sound","sound":{"on":true,"vol":70,"bclk":12,"ws":11,"dout":13,"amp":-1,)"
-                    R"("picks":[0,3,255,0,0,0,4,3,9,5,6,7]}}})";
+                    R"("picks":[0,3,100,0,0,0,4,3,9,5,6,7]}}})";
   correctPIN=false;
   soundSend(app,wired);
   assert(!soundCommits && status(app)["sound"]["error"]=="Unlock WLED settings before saving");
@@ -921,7 +939,7 @@ static void sounds() {
   const int opens=Speaker::opens;
   // A volume change keeps the open I2S channel.
   soundSend(app,R"({"glowdeck":{"cmd":"sound","sound":{"on":true,"vol":40,"bclk":12,"ws":11,"dout":13,"amp":-1,)"
-                R"("picks":[0,3,255,0,0,0,4,3,9,5,6,7]}}})");
+                R"("picks":[0,3,100,0,0,0,4,3,9,5,6,7]}}})");
   assert(Speaker::opens==opens && status(app)["sound"]["vol"]==40);
 
   // Previews: the saved pick and volume, or the page's unsaved choice.
@@ -929,16 +947,27 @@ static void sounds() {
   assert(lastPlayed()=="sound 6 40");
   soundSend(app,R"({"glowdeck":{"cmd":"play","event":"win","pick":8,"vol":90}})");
   assert(lastPlayed()=="sound 8 90");
-  // A custom pick needs the uploaded clip.
+  // An uploaded sound must exist to play.
   const size_t before=Speaker::played.size();
   soundSend(app,R"({"glowdeck":{"cmd":"play","event":"goal"}})");
-  assert(Speaker::played.size()==before && status(app)["sound"]["error"]=="Upload a clip for this event first");
-  clipFiles.insert("/gds-goal.wav");
-  assert(status(app)["sound"]["clips"]==0);
+  assert(Speaker::played.size()==before &&
+         status(app)["sound"]["error"]=="That uploaded sound is gone. Choose another for this event.");
+  // The library lists uploaded sounds by name and length, read from their WAV headers.
+  clipFiles["/gdc-0.wav"]=wavFile("Goal horn",22050,2*22050);
+  clipFiles["/gdc-3.wav"]=wavFile("",16000,8000);
+  clipFiles["/gdc-16.wav"]=wavFile("Out of range",16000,8000); // only ids 0-15 count
+  assert(status(app)["sound"]["library"].size()==0);
   soundSend(app,R"({"glowdeck":{"cmd":"clips"}})");
-  assert(status(app)["sound"]["clips"]==int(1<<gd::Goal));
+  JsonArray lib=status(app)["sound"]["library"];
+  assert(lib.size()==2 && lib[0]["id"]==0 && lib[0]["name"]=="Goal horn" && lib[0]["ms"]==2000);
+  assert(lib[1]["id"]==3 && lib[1]["name"]=="Sound 4" && lib[1]["ms"]==500);
   soundSend(app,R"({"glowdeck":{"cmd":"play","event":"goal"}})");
-  assert(lastPlayed()=="clip /gds-goal.wav 40" && status(app)["sound"]["error"]=="");
+  assert(lastPlayed()=="clip /gdc-0.wav 40" && status(app)["sound"]["error"]=="");
+  // One uploaded sound serves several events, and any event can preview any sound.
+  soundSend(app,R"({"glowdeck":{"cmd":"play","event":"win","pick":100}})");
+  assert(lastPlayed()=="clip /gdc-0.wav 40");
+  soundSend(app,R"({"glowdeck":{"cmd":"play","event":"loss","pick":103}})");
+  assert(lastPlayed()=="clip /gdc-3.wav 40");
 
   // Tests play the event's sound with the lights.
   send(app,"test","DAL",70,"period");
@@ -956,12 +985,12 @@ static void sounds() {
   tick(app,10000);
   reply(app,landing,game("1551",1));
   tick(app,200);
-  assert(Speaker::played.size()==quiet+1 && lastPlayed()=="clip /gds-goal.wav 40");
+  assert(Speaker::played.size()==quiet+1 && lastPlayed()=="clip /gdc-0.wav 40");
   tick(app,200);
   assert(Speaker::played.size()==quiet+1);
   // Muted: events stay silent, the lights still run.
   soundSend(app,R"({"glowdeck":{"cmd":"sound","sound":{"on":false,"vol":40,"bclk":12,"ws":11,"dout":13,"amp":-1,)"
-                R"("picks":[0,3,255,0,0,0,4,3,9,5,6,7]}}})");
+                R"("picks":[0,3,100,0,0,0,4,3,9,5,6,7]}}})");
   const int stops=Speaker::stops;
   soundSend(app,R"({"glowdeck":{"cmd":"hush"}})");
   assert(Speaker::stops==stops+1);
@@ -976,11 +1005,11 @@ static void sounds() {
   again.setup();
   tick(again);
   snd=status(again)["sound"];
-  assert(snd["ready"]==true && snd["on"]==false && snd["picks"][2]==255 && snd["clips"]==int(1<<gd::Goal));
+  assert(snd["ready"]==true && snd["on"]==false && snd["picks"][2]==100 && snd["library"].size()==2);
   assert(snd["brownout"]==true && snd["max"]==100); // that page sent no limit: full range
   // The limit caps saved and previewed volumes alike.
   soundSend(again,R"({"glowdeck":{"cmd":"sound","sound":{"on":true,"vol":90,"max":60,"bclk":12,"ws":11,"dout":13,"amp":-1,)"
-                  R"("picks":[0,3,255,0,0,0,4,3,9,5,6,7]}}})");
+                  R"("picks":[0,3,100,0,0,0,4,3,9,5,6,7]}}})");
   snd=status(again)["sound"];
   assert(snd["brownout"]==false && snd["max"]==60 && snd["vol"]==90);
   soundSend(again,R"({"glowdeck":{"cmd":"play","event":"win"}})");
@@ -988,7 +1017,7 @@ static void sounds() {
   soundSend(again,R"({"glowdeck":{"cmd":"play","event":"win","vol":40}})");
   assert(lastPlayed()=="sound 6 40");
   soundSend(again,R"({"glowdeck":{"cmd":"sound","sound":{"on":true,"vol":90,"max":5,"bclk":12,"ws":11,"dout":13,"amp":-1,)"
-                  R"("picks":[0,3,255,0,0,0,4,3,9,5,6,7]}}})");
+                  R"("picks":[0,3,100,0,0,0,4,3,9,5,6,7]}}})");
   assert(status(again)["sound"]["error"]=="Invalid sound settings");
   Speaker::lowPower=false;
   // Settings saved before the limit existed (18 bytes) load with the safe default.

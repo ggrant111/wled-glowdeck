@@ -4,7 +4,7 @@ const fs=require('fs'),assert=require('assert/strict'),path=require('node:path')
 const html=fs.readFileSync(path.join(__dirname,'../web/sports.htm'),'utf8');
 const shots=process.env.GD_SHOTS;
 
-const sound={on:true,vol:50,max:70,brownout:false,bclk:-1,ws:-1,dout:-1,amp:-1,picks:[0,3,1,0,0,0,4,3,9,5,6,7],ready:false,playing:false,port:-1,clips:0,error:''};
+const sound={on:true,vol:50,max:70,brownout:false,bclk:-1,ws:-1,dout:-1,amp:-1,picks:[0,3,1,0,0,0,4,3,9,5,6,7],ready:false,playing:false,port:-1,library:[],error:''};
 const info={name:'Den',ip:'192.168.1.50',arch:'ESP32-S3',fs:{u:600,t:9000},leds:{count:120},glowdeck:{version:'2.11.0',team:'DAL',league:'nhl',teamId:0,share:false,order:0,isHome:true,
   ntfy:'',alerts:3086,alertError:'',alertAge:-1,delay:20,limit:100,presets:Array(12).fill(0),armed:false,testing:false,active:'',held:'',pending:0,
   feed:'No game',error:'',age:5,state:'',away:'',home:'',as:-1,hs:-1,period:0,clock:'',inter:false,strength:'',log:[],
@@ -22,6 +22,19 @@ function testWav(){
   }
   return b;
 }
+// The controller's view of an uploaded WAV: the name from LIST/INFO/INAM and the length.
+function describe(id,wav){
+  let name='',i=12,rate=0,ms=0;
+  while(i+8<=wav.length){
+    const tag=wav.toString('ascii',i,i+4),size=wav.readUInt32LE(i+4);
+    if(tag==='fmt ')rate=wav.readUInt32LE(i+12);
+    if(tag==='LIST'&&wav.toString('ascii',i+8,i+12)==='INFO'&&wav.toString('ascii',i+12,i+16)==='INAM')
+      name=wav.subarray(i+20,i+20+wav.readUInt32LE(i+16)).toString('utf8').replace(/\0.*$/s,'');
+    if(tag==='data'){ms=Math.floor(size/2*1000/rate);break}
+    i+=8+size+(size&1);
+  }
+  return {id,name:name||'Sound '+(id+1),ms};
+}
 function parseUpload(req){
   const body=req.postDataBuffer(),type=req.headers()['content-type'];
   const boundary='--'+type.split('boundary=')[1];
@@ -35,7 +48,7 @@ const browser=await chromium.launch({headless:true});
 try{
 const p=await browser.newPage({viewport:{width:390,height:844},deviceScaleFactor:shots?2:1});
 p.setDefaultTimeout(10000);
-const errors=[],writes=[],uploads=[],deletes=[];
+const errors=[],writes=[],uploads=[],deletes=[],files=new Map();
 let pinLocked=false;
 p.on('pageerror',e=>errors.push(e.message));
 await p.route('**/*',async r=>{
@@ -51,15 +64,16 @@ await p.route('**/*',async r=>{
       if(pinLocked)sound.error='Unlock WLED settings before saving';
       else{Object.assign(sound,cmd.sound,{error:'',ready:cmd.sound.bclk>=0,port:cmd.sound.bclk>=0?1:-1})}
     }
-    if(cmd.cmd==='clips')sound.clips=uploads.length&&!deletes.length?1<<keys.indexOf('goal'):0;
+    if(cmd.cmd==='clips')sound.library=[...files].map(([f,w])=>describe(+f.match(/\d+/)[0],w)).sort((a,b)=>a.id-b.id);
     return r.fulfill({json:{success:true}});
   }
   if(u.pathname==='/upload'){
     if(pinLocked)return r.fulfill({status:401,body:'Unlock'});
-    uploads.push(parseUpload(req));
+    const up=parseUpload(req);
+    uploads.push(up);files.set(up.name,up.wav);
     return r.fulfill({body:'File Uploaded!'});
   }
-  if(u.pathname==='/edit'){deletes.push(u.search);return r.fulfill({body:'File deleted'})}
+  if(u.pathname==='/edit'){deletes.push(u.search);files.delete(u.searchParams.get('path').slice(1));return r.fulfill({body:'File deleted'})}
   return r.abort();
 });
 await p.goto('http://wled.test/sports');
@@ -70,7 +84,9 @@ assert.equal(await p.textContent('#sndstate'),'Not wired');
 // Labels follow the event names; the defaults come from the controller.
 assert.equal(await p.inputValue('#s_goal'),'1');
 assert.equal(await p.inputValue('#s_win'),'6');
+// Off, ten built-in sounds and Add a sound.
 assert.equal(await p.locator('#s_goal option').count(),12);
+assert.equal(await p.locator('#s_goal optgroup').count(),1);
 assert.equal(await p.textContent('#sndvolout'),'50');
 // Suggested wiring for this chip, with the microphone pins beside it.
 await p.click('#sndpins>summary');
@@ -107,67 +123,112 @@ assert(await p.locator('#s_pregame ~ .play').isDisabled(),'Off has nothing to pl
 await p.evaluate(()=>poll());
 assert.equal(await p.inputValue('#s_win'),'8');
 
-// Your clip: choosing it opens the file picker; the upload is a trimmed mono 16-bit WAV.
+// Adding a sound from an event's menu: pick a file, name it, upload. The upload is a
+// trimmed mono 16-bit WAV named in its INFO chunk, and the event now uses it.
 const chooser=p.waitForEvent('filechooser');
-await p.selectOption('#s_goal','255');
-await (await chooser).setFiles({name:'horn.wav',mimeType:'audio/wav',buffer:testWav()});
-await p.waitForFunction(()=>/Clip ready/.test(document.getElementById('sndnote').textContent));
+await p.selectOption('#s_goal','new');
+await (await chooser).setFiles({name:'big_goal-horn.wav',mimeType:'audio/wav',buffer:testWav()});
+assert.equal(await p.inputValue('#sndname'),'big goal horn');
+assert.equal(await p.inputValue('#s_goal'),'1','the menu stays on the old sound until the upload is done');
+await p.fill('#sndname','Stadium horn');
+await p.click('#sndup');
+await p.waitForFunction(()=>/Stadium horn added/.test(document.getElementById('sndnote').textContent));
 assert.equal(uploads.length,1);
 const {name,wav}=uploads[0];
-assert.equal(name,'gds-goal.wav');
+assert.equal(name,'gdc-0.wav');
 assert.equal(wav.toString('ascii',0,4),'RIFF');
 assert.equal(wav.readUInt16LE(20),1);   // PCM
 assert.equal(wav.readUInt16LE(22),1);   // mono
 assert.equal(wav.readUInt32LE(24),22050);
 assert.equal(wav.readUInt16LE(34),16);
-const secs=wav.readUInt32LE(40)/2/22050;
+const head=wav.indexOf('data')+8;
+assert.equal(wav.readUInt32LE(4),wav.length-8,'RIFF size covers the INFO chunk');
+assert.deepEqual(describe(0,wav).name,'Stadium horn');
+const secs=wav.readUInt32LE(head-4)/2/22050;
 assert(secs>1.95&&secs<2.05,'silence trimmed: '+secs);
+assert.equal(wav.length,head+wav.readUInt32LE(head-4));
 let peak=0;
-for(let i=44;i<wav.length;i+=2)peak=Math.max(peak,Math.abs(wav.readInt16LE(i)));
+for(let i=head;i<wav.length;i+=2)peak=Math.max(peak,Math.abs(wav.readInt16LE(i)));
 assert(peak>28000&&peak<=29200,'normalized to -1 dBFS: '+peak);
-assert(Math.abs(wav.readInt16LE(44))<500&&Math.abs(wav.readInt16LE(wav.length-2))<500,'faded ends');
-assert.equal(await p.textContent('#s_goal ~ .clip small'),'Clip uploaded');
-assert.equal(await p.textContent('#s_goal ~ .clip button'),'Replace');
+assert(Math.abs(wav.readInt16LE(head))<500&&Math.abs(wav.readInt16LE(wav.length-2))<500,'faded ends');
+assert.equal(await p.inputValue('#s_goal'),'100');
+assert.equal(await p.locator('#s_goal option:checked').textContent(),'Stadium horn');
+// The same sound can play for another event: every menu lists it by name.
+await p.selectOption('#s_win',{label:'Stadium horn'});
+assert.equal(await p.inputValue('#s_win'),'100');
+await p.waitForFunction(()=>/Team goal, Victory/.test(document.querySelector('#sndclips .clip small').textContent));
+assert.match(await p.textContent('#sndclips .clip small'),/^2\.0 s · /);
+assert.equal(await p.textContent('#sndspace'),'1/16 · 8400 KB free');
+await p.click('#sndclips .play');
+await p.waitForFunction(()=>!document.getElementById('sndsave').disabled);
+assert.deepEqual(writes.at(-1),{cmd:'play',event:'goal',pick:100,vol:70});
+await p.click('#sndsave');
+await p.waitForFunction(()=>document.getElementById('sndnote').textContent==='Sound saved.');
+assert.deepEqual(writes.at(-1).sound.picks,[0,3,100,0,0,0,4,10,9,5,100,7]);
 if(shots)await p.locator('#sound').screenshot({path:path.join(shots,'sound-phone.png')});
 // The layout fits a phone.
 assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
 
-// Little free space: a lower sample rate, then a clear error.
+// Add a sound from the library: it takes the next free id and no event changes.
+// Little free space picks a lower sample rate.
 info.fs={u:8900,t:9000};
 await p.evaluate(()=>poll());
 const again=p.waitForEvent('filechooser');
-await p.click('#s_goal ~ .clip button');
-await (await again).setFiles({name:'horn.wav',mimeType:'audio/wav',buffer:testWav()});
-await p.waitForFunction(()=>/Clip ready/.test(document.getElementById('sndnote').textContent));
+await p.click('#sndnew');
+await (await again).setFiles({name:'Crowd chant.mp3',mimeType:'audio/wav',buffer:testWav()});
+await p.click('#sndup');
+await p.waitForFunction(()=>/Crowd chant added/.test(document.getElementById('sndnote').textContent));
+assert.equal(uploads[1].name,'gdc-1.wav');
 assert.equal(uploads[1].wav.readUInt32LE(24),16000);
+assert.equal(await p.locator('#s_loss optgroup').nth(1).locator('option').count(),2);
+assert.equal(await p.inputValue('#s_loss'),'7');
+// Cancel leaves everything as it was.
+const cancel=p.waitForEvent('filechooser');
+await p.click('#sndnew');
+await (await cancel).setFiles({name:'x.wav',mimeType:'audio/wav',buffer:testWav()});
+await p.click('#sndcancel');
+assert(await p.locator('#sndadd').isHidden());
+assert.equal(uploads.length,2);
+// Out of space: a clear error.
 info.fs={u:8990,t:9000};
 await p.evaluate(()=>poll());
 const full=p.waitForEvent('filechooser');
-await p.click('#s_goal ~ .clip button');
+await p.click('#sndnew');
 await (await full).setFiles({name:'horn.wav',mimeType:'audio/wav',buffer:testWav()});
+await p.click('#sndup');
 await p.waitForFunction(()=>/Not enough storage/.test(document.getElementById('sndnote').textContent));
 assert.equal(uploads.length,2);
 // Not audio at all.
 const junk=p.waitForEvent('filechooser');
-await p.click('#s_goal ~ .clip button');
+await p.click('#sndnew');
 await (await junk).setFiles({name:'notes.mp3',mimeType:'audio/mpeg',buffer:Buffer.from('hello')});
+await p.click('#sndup');
 await p.waitForFunction(()=>/isn.t audio/.test(document.getElementById('sndnote').textContent));
 // Locked settings.
 info.fs={u:600,t:9000};pinLocked=true;
 await p.evaluate(()=>poll());
 const locked=p.waitForEvent('filechooser');
-await p.click('#s_goal ~ .clip button');
+await p.click('#sndnew');
 await (await locked).setFiles({name:'horn.wav',mimeType:'audio/wav',buffer:testWav()});
+await p.click('#sndup');
 await p.waitForFunction(()=>/Unlock WLED settings first/.test(document.getElementById('sndnote').textContent));
 await p.click('#sndsave');
 await p.waitForFunction(()=>/Unlock WLED settings before saving/.test(document.getElementById('sndnote').textContent));
 pinLocked=false;sound.error='';
-// Remove a clip: the event falls back to Off until a sound is chosen.
-p.once('dialog',d=>d.accept());
-await p.click('#s_goal ~ .clip button:nth-of-type(2)');
-await p.waitForFunction(()=>/Clip removed/.test(document.getElementById('sndnote').textContent));
-assert.equal(deletes[0],'?func=delete&path=/gds-goal.wav');
+// Removing a sound turns off the events that used it.
+p.once('dialog',d=>{assert.match(d.message(),/Remove Stadium horn.*Team goal, Victory will be set to Off/);d.accept()});
+await p.click('#sndclips .clip:first-child .del');
+await p.waitForFunction(()=>/Stadium horn removed/.test(document.getElementById('sndnote').textContent));
+assert.equal(deletes[0],'?func=delete&path=/gdc-0.wav');
 assert.equal(await p.inputValue('#s_goal'),'0');
+assert.equal(await p.inputValue('#s_win'),'0');
+assert.equal(await p.locator('#sndclips .clip').count(),1);
+// A saved pick whose sound is gone shows as missing until it's changed.
+await p.click('#sndsave');
+await p.waitForFunction(()=>document.getElementById('sndnote').textContent==='Sound saved.');
+sound.picks[3]=105;
+await p.evaluate(()=>poll());
+assert.equal(await p.locator('#s_against option:checked').textContent(),'Missing sound');
 // Stop sound.
 await p.click('#sndstop');
 await p.waitForFunction(()=>!document.getElementById('sndstop').disabled);

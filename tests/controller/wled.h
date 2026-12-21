@@ -65,12 +65,12 @@ struct {
   }
 } server;
 
-// The I2S speaker: records what would play. Clips are the names in `clipFiles`.
+// The I2S speaker: records what would play. Uploaded sounds are the files in `clipFiles`.
 #define GD_HOST_SPEAKER
-#include <set>
+#include <map>
 #include <string>
 namespace gd { struct SoundConfig; struct SoundJob; }
-std::set<std::string> clipFiles;
+std::map<std::string,std::vector<uint8_t>> clipFiles;
 namespace gd {
 struct Speaker {
   static inline std::vector<std::string> played; // "sound <id> <volume>" or "clip <path> <volume>"
@@ -95,6 +95,13 @@ struct Speaker {
   const char* error() const { return ""; }
   int8_t port() const { return on?1:-1; }
   static bool exists(const char* path) { return clipFiles.count(path)>0; }
+  static size_t head(const char* path, uint8_t* out, size_t n) {
+    auto f=clipFiles.find(path);
+    if(f==clipFiles.end())return 0;
+    n=std::min(n,f->second.size());
+    memcpy(out,f->second.data(),n);
+    return n;
+  }
   static inline bool lowPower=false; // the last restart was a brownout
   static bool brownout() { return lowPower; }
 };
