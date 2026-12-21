@@ -11,6 +11,7 @@
 #include <esp_ota_ops.h>
 #include <esp_attr.h>
 #include <esp_system.h>
+#include <esp_heap_caps.h>
 #include <mbedtls/sha256.h>
 #include <sys/time.h>
 #include <memory>
@@ -35,7 +36,7 @@ struct State {
   volatile bool ok=false;   // outcome of the last job
   volatile bool usb=false;  // the release firmware is larger than this controller's update slot
   char tag[32]="";          // latest release tag from the last successful check
-  char msg[160]="";
+  char msg[200]="";
   Job job=Check;
 } st;
 constexpr size_t urlMax=1536;
@@ -93,10 +94,16 @@ bool tagOk(const char* t,size_t n){
   }
   return true;
 }
-// Reports which allocation failed and the largest free block, to tell memory limits apart.
+// Memory TLS can use: internal and byte-addressable. On the original ESP32, Arduino's free-heap
+// figures also count IRAM that only takes 32-bit accesses, which mbedTLS cannot use.
+constexpr uint32_t tlsCaps=MALLOC_CAP_INTERNAL|MALLOC_CAP_8BIT;
+unsigned tlsFree(){return heap_caps_get_free_size(tlsCaps);}
+unsigned tlsBlock(){return heap_caps_get_largest_free_block(tlsCaps);}
+// Reports which allocation failed and the memory TLS could use, to tell memory limits apart.
 const char* lowMemory(const char* what){
-  static char why[96];
-  snprintf(why,sizeof(why),"Not enough memory %s (largest free block %u bytes). Try again shortly.",what,unsigned(ESP.getMaxAllocHeap()));
+  static char why[192];
+  snprintf(why,sizeof(why),"Not enough memory %s (%u KiB free, largest block %u KiB). Turn off Audio Reactive or use fewer LEDs, then try again.",
+    what,tlsFree()/1024,tlsBlock()/1024);
   return why;
 }
 bool trusted(const char* url){
@@ -107,14 +114,19 @@ bool trusted(const char* url){
 }
 // Names the host, the ESP-IDF error and the memory left, so a failure can be told apart from
 // low memory on boards without PSRAM.
-const char* connectFailed(const char* url,esp_err_t err){
-  static char why[160];
+// With the TLS layer's own error (e.g. a failed allocation, handshake or DNS lookup) and its
+// mbedTLS code where there is one.
+const char* connectFailed(const char* url,esp_err_t err,int tls,int flags){
+  static char why[200];
   const char* host=strstr(url,"://");
   host=host?host+3:url;
   const char* end=strchr(host,'/');
-  snprintf(why,sizeof(why),"Could not connect to %.*s (%s, %u KiB free, largest block %u KiB). Try again.",
-    int(end?end-host:strlen(host)),host,esp_err_to_name(err),
-    unsigned(ESP.getFreeHeap()/1024),unsigned(ESP.getMaxAllocHeap()/1024));
+  const char* name=esp_err_to_name(tls?esp_err_t(tls):err);
+  if(!strncmp(name,"ESP_ERR_",8))name+=8;
+  snprintf(why,sizeof(why),"Could not connect to %.*s (%s",int(end?end-host:strlen(host)),host,name);
+  size_t n=strlen(why);
+  if(flags)n+=snprintf(why+n,sizeof(why)-n," -0x%04X",unsigned(flags<0?-flags:flags));
+  snprintf(why+n,sizeof(why)-n,", %u KiB free, largest block %u KiB). Try again.",tlsFree()/1024,tlsBlock()/1024);
   return why;
 }
 // Sports pauses new requests while an update runs; wait for one already open to finish.
@@ -161,7 +173,8 @@ bool waitForClock(){
 // Wait briefly if the Sports feed is using memory for its own TLS connection.
 bool heapReady(){
   for(int i=0;i<30;i++){
-    if(ESP.getFreeHeap()>=60000 && ESP.getMaxAllocHeap()>=24000)return true;
+    // One connection allocates two ~16.7 KiB TLS buffers plus handshake state.
+    if(tlsFree()>=48000 && tlsBlock()>=20000)return true;
     vTaskDelay(pdMS_TO_TICKS(500));
   }
   return false;
@@ -193,6 +206,7 @@ const char* open(Get& g,const char* path,const char* range=nullptr,char* tag=nul
     Hop info{next.get(),false};
     // A TLS handshake can fail for a moment on a busy controller: try three times.
     esp_err_t err=ESP_FAIL;
+    int tls=0,flags=0;
     for(int attempt=0;attempt<3 && err!=ESP_OK;attempt++){
       if(attempt){g.close();vTaskDelay(pdMS_TO_TICKS(2000));waitForSports();}
       if(!heapReady())return lowMemory("for HTTPS");
@@ -212,8 +226,9 @@ const char* open(Get& g,const char* path,const char* range=nullptr,char* tag=nul
       esp_http_client_set_header(g.h,"Accept-Encoding","identity");
       if(range)esp_http_client_set_header(g.h,"Range",range);
       err=esp_http_client_open(g.h,0);
+      if(err!=ESP_OK)esp_http_client_get_and_clear_last_tls_error(g.h,&tls,&flags);
     }
-    if(err!=ESP_OK)return connectFailed(url.get(),err);
+    if(err!=ESP_OK)return connectFailed(url.get(),err,tls,flags);
     g.length=esp_http_client_fetch_headers(g.h);
     const int code=esp_http_client_get_status_code(g.h);
     if(code==200 || code==206)return nullptr;
@@ -376,6 +391,31 @@ const char* interface(const uint8_t want[32]){
   }
   return gdu::commit()?nullptr:"The interface package failed verification";
 }
+// Download and install. The caller has paused Audio Reactive and the LEDs.
+const char* install(){
+  uint8_t fwSum[32],uiSum[32];
+  mark(st.job==All?Firmware:Interface);
+  if(const char* e=sums(fwSum,uiSum))return e;
+  if(st.job==All)
+    if(const char* e=firmware(fwSum))return e;
+  mark(Interface);
+  st.done=0;st.total=0;
+  const char* e=interface(uiSum);
+  if(st.job!=All)return e?e:(say("Interface installed"),nullptr);
+  if(e){
+    // Keep the running firmware: the downloaded one stays unselected.
+    staged=nullptr;
+    return e;
+  }
+  if(esp_ota_set_boot_partition(staged)!=ESP_OK)
+    return "Could not select the new firmware. The new interface is installed.";
+  backupConfig();
+  bootloopCheckOTA();
+  mark(Restarting);
+  say("Update installed. Restarting\u2026");
+  doReboot=true;
+  return nullptr;
+}
 const char* run(){
   if(!WLED_CONNECTED)return "Connect the controller to the internet first";
   waitForClock();
@@ -386,51 +426,16 @@ const char* run(){
     say("Checked GitHub");
     return nullptr;
   }
-  uint8_t fwSum[32],uiSum[32];
-  mark(st.job==All?Firmware:Interface);
-  if(st.job==All){
-    // Stop the audio task and the LEDs before the first download: memory and CPU go to TLS.
-    UsermodManager::onUpdateBegin(true);
-    strip.suspend();
+  // Stop the audio task and the LEDs for every download: on boards without PSRAM each TLS
+  // connection needs two 16 KiB buffers in internal RAM, and the CPU goes to the handshake.
+  UsermodManager::onUpdateBegin(true);
+  strip.suspend();
+  const char* e=install();
+  if(st.phase!=Restarting){
+    strip.resume();
+    UsermodManager::onUpdateBegin(false);
   }
-  if(const char* e=sums(fwSum,uiSum)){
-    if(st.job==All){strip.resume();UsermodManager::onUpdateBegin(false);}
-    return e;
-  }
-  if(st.job==All){
-    const char* e=firmware(fwSum);
-    if(e){
-      strip.resume();
-      UsermodManager::onUpdateBegin(false);
-      return e;
-    }
-  }
-  mark(Interface);
-  st.done=0;st.total=0;
-  const char* e=interface(uiSum);
-  if(st.job==All){
-    if(e){
-      // Keep the running firmware: the downloaded one stays unselected.
-      staged=nullptr;
-      strip.resume();
-      UsermodManager::onUpdateBegin(false);
-      return e;
-    }
-    if(esp_ota_set_boot_partition(staged)!=ESP_OK){
-      strip.resume();
-      UsermodManager::onUpdateBegin(false);
-      return "Could not select the new firmware. The new interface is installed.";
-    }
-    backupConfig();
-    bootloopCheckOTA();
-    mark(Restarting);
-    say("Update installed. Restarting…");
-    doReboot=true;
-    return nullptr;
-  }
-  if(e)return e;
-  say("Interface installed");
-  return nullptr;
+  return e;
 }
 void worker(void*){
   const char* e=run();
