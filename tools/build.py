@@ -69,11 +69,13 @@ def stage_web():
     if pages['common.js'].count(stamp)!=1:sys.exit('Version line missing from common.js')
     pages['common.js']=pages['common.js'].replace(stamp,("var GD_VER = '"+VERSION+"';").encode())
     pages.update(wled_pages())
+    # GlowDeck stripes replace WLED's /favicon.ico (settings, Sports and /gd use it).
+    pages['favicon.ico']=(ROOT/'web/favicon.ico').read_bytes()
     for name,data in pages.items():
         path=checkout/'wled00/data'/name
         if not path.exists() or path.read_bytes()!=data:
             # Force regeneration even on filesystems with coarse timestamps.
-            (checkout/'wled00/html_ui.h').unlink(missing_ok=True)
+            (checkout/'wled00'/('html_other.h' if name=='favicon.ico' else 'html_ui.h')).unlink(missing_ok=True)
             path.write_bytes(data)
 
 out=ROOT/'dist'
