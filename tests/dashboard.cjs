@@ -2,12 +2,12 @@ const {chromium}=require('playwright');
 const fs=require('fs'),assert=require('assert/strict');
 const path=require('node:path');
 const html=fs.readFileSync(path.join(__dirname,'../web/sports.htm'),'utf8');
-const info={name:'Hockey room',glowdeck:{version:'2.10.0',team:'UTA',league:'nhl',teamId:0,share:false,ntfy:'',alerts:3086,alertError:'',alertAge:-1,delay:20,limit:100,presets:Array(12).fill(0),armed:false,testing:false,active:'',held:'',pending:0,feed:'No game',error:'',age:-1,state:'',away:'',home:'',as:-1,hs:-1,period:0,clock:'',inter:false,strength:'',log:[]}};
+const info={name:'Hockey room',glowdeck:{version:'2.10.0',team:'UTA',league:'nhl',teamId:0,share:false,order:0,isHome:true,ntfy:'',alerts:3086,alertError:'',alertAge:-1,delay:20,limit:100,presets:Array(12).fill(0),armed:false,testing:false,active:'',held:'',pending:0,feed:'No game',error:'',age:-1,state:'',away:'',home:'',as:-1,hs:-1,period:0,clock:'',inter:false,strength:'',log:[]}};
 const g=info.glowdeck;
 info.ip='192.168.1.50';
 info.leds={count:120};
 Object.assign(g,{mask:'255.255.255.0',gw:'192.168.1.1',nodes:[],receiversActive:0,colors:true,temporary:false,identifying:''});
-const config=()=>Object.fromEntries(['team','league','teamId','delay','limit','presets','nodes','colors','share','ntfy','alerts'].map(k=>[k,g[k]]));
+const config=()=>Object.fromEntries(['team','league','teamId','delay','limit','presets','nodes','colors','share','order','ntfy','alerts'].map(k=>[k,g[k]]));
 let stored=config();
 const porch={ip:'192.168.1.23',name:'Porch',mac:'aabbccdd0023',leds:287};
 const matrix={ip:'192.168.1.26',name:'Chromance',mac:'aabbccdd0180',leds:560};
@@ -54,6 +54,7 @@ await p.route('**/*',async r=>{
    external.push(req.url());return r.abort();
  }
  if(u.pathname==='/sports')return r.fulfill({body:html,contentType:'text/html'});
+ if(u.pathname==='/frame')return r.fulfill({body:'<iframe src="/sports" style="width:390px;height:800px"></iframe>',contentType:'text/html'});
  if(fail)return r.abort();
  if(u.pathname==='/json/nodes'){
    scans++;
@@ -71,7 +72,7 @@ await p.route('**/*',async r=>{
      return r.fulfill({json:{success:true}});
    }
    // The controller clears the ESPN id when an NHL team is chosen.
-   Object.assign(g,kind==='revert'?stored:kind==='share'?cfg:{teamId:0,...cfg});
+   Object.assign(g,kind==='revert'?stored:kind==='share'||kind==='order'?cfg:{teamId:0,...cfg});
    delete g.tint;
    if(kind==='save')stored=config();
    g.temporary=JSON.stringify(stored)!==JSON.stringify(config());
@@ -269,6 +270,29 @@ await p.waitForFunction(()=>!document.getElementById('share').disabled);
 assert.deepEqual(writes.pop(),{cmd:'share',share:true});
 assert.equal(g.share,true);
 assert.equal(await p.locator('#share').isChecked(),true);
+// Strip order applies at once while monitoring; previews, the LED row and the status follow it.
+assert.equal(await p.evaluate(()=>document.getElementById('order').hidden),false);
+await p.evaluate(()=>document.getElementById('settings').open=true);
+assert.equal(await p.locator('#order input[value="0"]').isChecked(),true);
+assert.deepEqual(await p.locator('#order label').nth(2).locator('.mini i').allTextContents(),['UTA','CGY']);
+assert.deepEqual(await p.locator('#order label').nth(0).locator('.mini i').allTextContents(),['CGY','UTA']);
+await p.locator('#order label').nth(2).click();
+await p.waitForFunction(()=>!document.querySelector('#order input').disabled);
+assert.deepEqual(writes.pop(),{cmd:'order',order:2});
+assert.equal(g.order,2);
+assert.equal(await p.locator('#order input[value="2"]').isChecked(),true);
+assert.match(await p.locator('#hold').textContent(),/Team colors · UTA \/ CGY/);
+assert.match(await p.locator('#notice').textContent(),/Save after the game/);
+const strip=await p.evaluate(()=>{const s=getComputedStyle(document.getElementById('strip'));return [s.getPropertyValue('--sa'),s.getPropertyValue('--sh')]});
+assert.notEqual(strip[0],strip[1]);
+await shot('order');
+// Firmware without strip order hides the choice.
+delete g.order;
+await refreshUI();
+assert.equal(await p.evaluate(()=>document.getElementById('order').hidden),true);
+g.order=0;
+await refreshUI();
+await p.evaluate(()=>document.getElementById('settings').open=false);
 Object.assign(g,{active:'power',held:'power',strength:'power',receiversActive:1,colors:false,log:[['power','Started',23]]});
 await refreshUI();
 await p.setViewportSize({width:1024,height:768});
@@ -442,6 +466,30 @@ assert.equal(await p.locator('#a_goal').evaluate(e=>e.parentNode.textContent),'T
 await p.locator('#league').selectOption('nhl');
 await waitValue('#team','UTA');
 assert.equal(writes.at(-1).league,'nhl');
+// Inside the main app: the app can ask Sports to add the selected plain WLED light.
+Object.assign(g,{armed:false,testing:false,active:'',held:'',recovering:false,identifying:'',nodes:[]});
+await p.goto('http://wled.test/frame');
+const sf=p.frameLocator('iframe');
+await sf.locator('#lightstatus').filter({hasText:'Stopped'}).waitFor();
+const ask=light=>p.evaluate(l=>document.querySelector('iframe').contentWindow.postMessage({gdAddLight:l},location.origin),light);
+await ask({ip:matrix.ip,name:matrix.name});
+await sf.locator('#targets .item').first().waitFor();
+assert.equal(await sf.locator('#targets .item input').first().inputValue(),matrix.ip);
+assert.equal(await sf.locator('#peers').evaluate(e=>e.open),true);
+await sf.locator('#notice').filter({hasText:'Chromance added. Save to keep it.'}).waitFor();
+await ask({ip:matrix.ip,name:matrix.name});
+await sf.locator('#notice').filter({hasText:'already one of your lights'}).waitFor();
+assert.equal(await sf.locator('#targets .item').count(),1);
+// A running game blocks it.
+await sf.locator('#targets .remove').click();
+g.armed=true;
+await p.frames()[1].evaluate(()=>poll());
+await sf.locator('#lightstatus').filter({hasText:'Monitoring'}).waitFor();
+await ask({ip:porch.ip,name:porch.name});
+await sf.locator('#notice').filter({hasText:'Stop the game first'}).waitFor();
+assert.equal(await sf.locator('#targets .item').count(),0);
+g.armed=false;
+
 assert.deepEqual(errors,[]);
 assert.deepEqual(external,[]);
 console.log('Mocked controller checks passed');

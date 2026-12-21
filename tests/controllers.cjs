@@ -33,7 +33,10 @@ try{
   await p.route('**/*',async route=>{
     const u=new URL(route.request().url()),dev=hosts[u.host];
     if(!dev)return route.abort();
+    if(dev.down)return route.abort();
     if(dev.hold&&u.pathname==='/json/si')await dev.hold;
+    // A stand-in Sports page that records what the app sends it.
+    if(u.pathname==='/sports')return route.fulfill({contentType:'text/html',body:'<script>window.got=[];addEventListener("message",e=>got.push(e.data))</script>Sports on '+dev.info.name});
     if(route.request().method()!=='OPTIONS')dev.hits.push(route.request().method()+' '+u.pathname);
     return serve(route,dev);
   });
@@ -121,6 +124,70 @@ try{
   await p.reload();
   await p.waitForFunction(()=>document.getElementById('namelabel').textContent==='Living room');
   assert.equal(await p.evaluate(()=>sessionStorage.getItem('gdCtrl')),null);
+
+  // The Sports tab follows the chosen controller.
+  home.info.glowdeck={version:'2.10.16',nodes:[{ip:PORCH}],armed:true,active:'matchup'};
+  const frame=()=>p.$eval('#gdPanel iframe',f=>f.src).catch(()=>null);
+  const bar=()=>p.$eval('#gdSportsBar',b=>b.textContent).catch(()=>null);
+  const go=async(h,label)=>{await p.evaluate(h=>gdSwitch(h),h);await p.waitForFunction(n=>document.getElementById('namelabel').textContent===n,label);};
+  await p.evaluate(()=>openTab(4));
+  await p.waitForSelector('#gdPanel iframe');
+  assert.match(await frame(),/^http:\/\/wled\.local\/sports\?theme=/);
+  assert.equal(await bar(),null,'no context bar on Home');
+
+  // A plain WLED light that Home already sends its game to.
+  await go(PORCH,'Porch');
+  await p.waitForFunction(()=>/shows/.test(document.getElementById('gdSportsBar')?.textContent));
+  assert.match(await bar(),/Porch shows Living room’s game/);
+  const shot=n=>process.env.GD_SHOT&&p.screenshot({path:process.env.GD_SHOT+'/sports-'+n+'.png'});
+  await shot('follows');
+  assert.match(await frame(),/^http:\/\/wled\.local\/sports/,'still Home’s Sports');
+  assert.ok(await p.isVisible('#gdSportsBar button[data-a="home"]'));
+
+  // A plain WLED light Home does not know: offer to add it.
+  await p.evaluate(h=>{gdSetManual([h]);},SHED);
+  await go(SHED,'Shed');
+  await p.waitForFunction(()=>/doesn’t run/.test(document.getElementById('gdSportsBar')?.textContent));
+  const sf=p.frames().find(f=>f.url().startsWith('http://wled.local/sports'));
+  await sf.waitForFunction(()=>document.readyState==='complete');
+  await shot('add');
+  await p.click('#gdSportsBar button[data-a="add"]');
+  await sf.waitForFunction(()=>got.some(m=>m.gdAddLight));
+  assert.deepEqual((await sf.evaluate(()=>got.find(m=>m.gdAddLight))).gdAddLight,{ip:SHED,name:'Shed'});
+  const top=await p.$eval('#gdSportsBar',b=>b.getBoundingClientRect().bottom);
+  assert.ok(Math.abs(await p.$eval('#gdPanel iframe',f=>f.getBoundingClientRect().top)-top)<1,'frame starts below the bar');
+
+  // A GlowDeck controller opens its own Sports page; both running is flagged.
+  porch.info.glowdeck={version:'2.10.10',armed:true};
+  await go(PORCH,'Porch');
+  await p.waitForFunction(()=>/Sports on/.test(document.getElementById('gdSportsBar')?.textContent));
+  assert.match(await frame(),/^http:\/\/192\.168\.1\.60\/sports\?theme=/);
+  assert.match(await bar(),/take turns/);
+  await shot('conflict');
+  assert.equal(await p.getAttribute('#gdSportsBar','class'),'bad');
+  // The theme goes to the frame's own origin.
+  const pf=p.frames().find(f=>f.url().startsWith('http://192.168.1.60/sports'));
+  await pf.waitForFunction(()=>document.readyState==='complete');
+  await p.evaluate(()=>cTheme(false));
+  await pf.waitForFunction(()=>got.some(m=>m.gdTheme));
+  porch.info.glowdeck.armed=false;
+  await p.evaluate(()=>gdSports());
+  await p.waitForFunction(()=>/Update/.test(document.getElementById('gdSportsBar')?.textContent));
+  assert.match(await bar(),/GlowDeck 2\.10\.10.*2\.10\.16/);
+
+  // An unreachable controller says so instead of showing a blank page.
+  porch.down=true;
+  await p.evaluate(()=>gdSports());
+  await p.waitForFunction(()=>/Can’t reach/.test(document.getElementById('gdSportsBar')?.textContent),null,{timeout:8000});
+  assert.equal(await frame(),null);
+  await shot('unreachable');
+  porch.down=false;
+  await p.click('#gdSportsBar button[data-a="retry"]');
+  await p.waitForFunction(()=>document.querySelector('#gdPanel iframe'));
+  await p.click('#gdSportsBar button[data-a="home"]');
+  await p.waitForFunction(()=>document.getElementById('namelabel').textContent==='Living room');
+  await p.waitForFunction(()=>!document.getElementById('gdSportsBar'));
+  assert.match(await frame(),/^http:\/\/wled\.local\/sports/);
 
   assert.deepEqual(errors,[]);
   console.log('controller switching: ok');

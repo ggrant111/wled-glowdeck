@@ -113,6 +113,9 @@ int main(int argc,char** argv){
   assert(a.size()>96);
   auto& files=WLED_FS.data;
   files["/presets.json"]=Bytes(4000,42);
+  // The first checks assume room for two interfaces beside presets and the 48 KiB reserve.
+  // Later checks set tighter sizes themselves.
+  WLED_FS.capacity=std::max<size_t>(WLED_FS.capacity,4000+49152+2*a.size()+4096);
   files[staging]=Bytes(90000);
   routes();
   assert(!files.count(staging));

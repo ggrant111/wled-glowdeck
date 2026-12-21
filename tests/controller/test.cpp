@@ -47,6 +47,15 @@ static void shareColors(gd::Sports& app,bool on) {
   app.readFromJsonState(root);
   tick(app);
 }
+static void setOrder(gd::Sports& app,int order) {
+  DynamicJsonDocument request(256);
+  JsonObject root=request.to<JsonObject>();
+  auto obj=root.createNestedObject("glowdeck");
+  obj["cmd"]="order";
+  obj["order"]=order;
+  app.readFromJsonState(root);
+  tick(app);
+}
 static JsonObject status(gd::Sports& app) {
   static DynamicJsonDocument info(8192);
   auto root=info.to<JsonObject>();
@@ -576,6 +585,30 @@ static void phaseTwo() {
     assert(seg["col"][0][0]==0xC8 && seg["col"][0][1]==0x10 && seg["col"][1][1]==0x68 && seg["col"][1][2]==0x47);
   }
   assert(status(app)["receiversActive"]==2 && status(app)["active"]=="matchup");
+  // Strip order applies at once while monitoring, on the primary and on receivers.
+  // DAL is the followed team and plays at home, so "followed team first" puts DAL green first.
+  assert(status(app)["order"]==0 && status(app)["isHome"]==true);
+  setOrder(app,9); // out of range: ignored
+  assert(status(app)["order"]==0);
+  setOrder(app,2);
+  tick(app,250);
+  app.handleOverlayDraw();
+  assert(status(app)["order"]==2 && strip.pixels[0]==0x006847 && strip.pixels[59]==0xC8102E);
+  exchange(app,21,98,60);
+  exchange(app,22,98,60);
+  for(JsonObject seg:lastPost(22)["seg"].as<JsonArray>())
+    assert(seg["col"][0][1]==0x68 && seg["col"][0][2]==0x47 && seg["col"][1][0]==0xC8 && seg["col"][1][1]==0x10);
+  assert(status(app)["receiversActive"]==2);
+  setOrder(app,3); // opponent first: back to CHI red first
+  tick(app,250);
+  app.handleOverlayDraw();
+  assert(strip.pixels[0]==0xC8102E && strip.pixels[59]==0x006847);
+  exchange(app,21,98,60);
+  exchange(app,22,98,60);
+  assert(lastPost(22)["seg"][0]["col"][0][0]==0xC8);
+  setOrder(app,0);
+  exchange(app,21,98,60);
+  exchange(app,22,98,60);
   shareColors(app,false);
   exchange(app,21,0,0,true);
   exchange(app,22,0,0,true);

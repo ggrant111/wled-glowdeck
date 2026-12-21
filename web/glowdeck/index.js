@@ -126,7 +126,8 @@ function cTheme(light) {
 	d.documentElement.classList.toggle('light', light);
 	d.querySelector('meta[name="theme-color"]').content = light ? '#f2f2f7' : '#0c0d10';
 	gId('imgw').style.filter = light ? 'invert(0.8)' : '';
-	gId('gdPanel').firstChild?.contentWindow.postMessage({gdTheme:cfg.theme.base}, location.origin);
+	const f = gId('gdPanel').querySelector('iframe');
+	try {f?.contentWindow.postMessage({gdTheme:cfg.theme.base}, f.dataset.origin);} catch(e) {}
 }
 
 function loadBg() {
@@ -286,15 +287,9 @@ function openTab(tabI) {
 	if (isInfo) toggleInfo();
 	if (isNodes) toggleNodes();
 	if (tabI===4) {
-		if (!panel.firstChild) {
-			const frame = d.createElement('iframe');
-			frame.title = 'GlowDeck Sports';
-			frame.src = gdHomeURL('/sports?theme='+cfg.theme.base);
-			panel.appendChild(frame);
-			_C.inert = true;
-		}
+		if (!panel.firstChild || panel.dataset.host !== gdRemote) gdSports();
 	} else {
-		if(panel.firstChild) panel.replaceChildren();
+		if(panel.firstChild) {panel.replaceChildren(); delete panel.dataset.host;}
 		_C.inert = false;
 		iSlide = simplifiedUI ? 0 : tabI;
 		_C.style.setProperty('--i',pcMode ? 0 : iSlide);
@@ -1766,8 +1761,100 @@ async function gdSwitch(host, row) {
 	try {await loadDevice();}
 	catch(e) {showToast("Could not load the controller: " + e, true);}
 	scAfterLoad();
+	if (gId('gdPanel').firstChild) gdSports();
 	gdDone();
 }
+// ---------- Sports tab ----------
+// Sports opens on the controller you chose when it runs GlowDeck. A plain WLED
+// light has no Sports page, so the tab shows Home's and says how the two relate.
+async function gdSports() {
+	const panel = gId('gdPanel'), host = gdRemote, gen = ++gdSports.n;
+	const home = gdHomeName || 'Home';
+	panel.dataset.host = host;
+	_C.inert = true;
+	if (!host) {gdSportsBar(''); return gdSportsShow(gdHomeURL('/sports?theme='+cfg.theme.base));}
+	gdSportsBar(`Checking ${esc(host)}…`, '', 'wait');
+	let r = null, h = null;
+	try {[r, h] = await Promise.all([gdProbe(host), gdProbe('').catch(()=>null)]);}
+	catch(e) {
+		if (gen !== gdSports.n) return;
+		panel.querySelector('iframe')?.remove();
+		return gdSportsBar(`Can’t reach <b>${esc(host)}</b>, so its Sports page can’t open. Check that it has power and Wi-Fi.`,
+			`<button type="button" data-a="retry">Retry</button><button type="button" data-a="home">Switch to ${esc(home)}</button>`, 'bad');
+	}
+	if (gen !== gdSports.n) return;
+	const name = esc(r.name && !defaultName(r.name) ? r.name : host), ip = r.ip || host;
+	const hg = h && h.glowdeck, rg = r.glowdeck;
+	const feeds = hg && (hg.nodes||[]).some(n => n.ip === ip);
+	if (rg) {
+		let msg = `Sports on <b>${name}</b>`, tone = '';
+		if (feeds && (hg.armed || hg.active) && (rg.armed || rg.active)) {
+			msg += `. ${esc(home)} also sends its game to this light, so the two will take turns. Stop one of them.`;
+			tone = 'bad';
+		} else if (hg && hg.version && rg.version && gdVerCmp(rg.version, hg.version) < 0)
+			msg += ` · GlowDeck ${esc(rg.version)}. <a href="http://${esc(host)}/gd" target="_blank" rel="noopener">Update</a> for ${esc(hg.version)}`;
+		gdSportsBar(msg, `<button type="button" data-a="home">Switch to ${esc(home)}</button>`, tone);
+		return gdSportsShow(`http://${host}/sports?theme=${cfg.theme.base}`);
+	}
+	if (feeds) gdSportsBar(`<b>${name}</b> shows ${esc(home)}’s game. Below is ${esc(home)}’s Sports.`, `<button type="button" data-a="home">Switch to ${esc(home)}</button>`, '');
+	else gdSportsBar(`<b>${name}</b> doesn’t run GlowDeck Sports. Below is ${esc(home)}’s Sports.`,
+		hg ? `<button type="button" data-a="add">Add to ${esc(home)}’s game lights</button>` : '', '');
+	gdSportsShow(gdHomeURL('/sports?theme='+cfg.theme.base));
+	gdSports.light = {ip, name: r.name || ''};
+}
+gdSports.n = 0;
+
+function gdSportsShow(src) {
+	const panel = gId('gdPanel');
+	let f = panel.querySelector('iframe');
+	const url = new URL(src, location.href);
+	if (f && f.src === url.href) return;
+	f?.remove();
+	f = d.createElement('iframe');
+	f.title = 'GlowDeck Sports';
+	f.dataset.origin = url.origin;
+	f.src = url.href;
+	f.addEventListener('load', () => f.dataset.ready = 1, {once: true});
+	panel.appendChild(f);
+}
+
+function gdSportsBar(html, actions, tone) {
+	const panel = gId('gdPanel');
+	let bar = gId('gdSportsBar');
+	if (!html) {bar?.remove(); panel.style.removeProperty('--sb'); return;}
+	if (!bar) {
+		bar = d.createElement('div');
+		bar.id = 'gdSportsBar';
+		bar.setAttribute('role', 'status');
+		bar.addEventListener('click', gdSportsAct);
+		panel.prepend(bar);
+		if (window.ResizeObserver) new ResizeObserver(() => bar.isConnected && panel.style.setProperty('--sb', bar.offsetHeight + 'px')).observe(bar);
+	}
+	bar.className = tone || '';
+	bar.innerHTML = `<p>${html}</p>${actions ? `<div>${actions}</div>` : ''}`;
+	panel.style.setProperty('--sb', bar.offsetHeight + 'px');
+}
+
+function gdSportsAct(e) {
+	const a = e.target.closest('button')?.dataset.a;
+	if (a === 'retry') gdSports();
+	else if (a === 'home') gdSwitch('');
+	else if (a === 'add') {
+		const f = gId('gdPanel').querySelector('iframe');
+		if (!f || !gdSports.light) return;
+		const send = () => f.contentWindow.postMessage({gdAddLight: gdSports.light}, f.dataset.origin);
+		// The page may still be loading; it keeps the request until its first status.
+		if (f.dataset.ready) send(); else f.addEventListener('load', () => {f.dataset.ready = 1; send();}, {once: true});
+	}
+}
+
+function gdVerCmp(a, b) {
+	const p = v => String(v).replace(/^v/,'').split(/[.-]/).map(n => parseInt(n) || 0);
+	const x = p(a), y = p(b);
+	for (let i = 0; i < 3; i++) if ((x[i]||0) !== (y[i]||0)) return (x[i]||0) - (y[i]||0);
+	return 0;
+}
+
 function gdDone() {
 	gdBusy = false;
 	if (gdNext !== null) {const h = gdNext; gdNext = null; gdSwitch(h);}
