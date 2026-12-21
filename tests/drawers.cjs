@@ -13,7 +13,7 @@ const {makeDevice,attach}=require('./segments.cjs');
    await attach(page,dev);
    await page.goto('http://wled.local/');
    await page.waitForTimeout(2500);
-   const fxRow=page.locator('#links .jump').first(), segRow=page.locator('#links .jump').last();
+   const fxRow=page.locator('#links .jump').first(), segRow=page.locator('#links .jump[onclick="gdSegSheet()"]');
    const sheet=()=>page.evaluate(()=>{const d=gId('gdAdjust');return {
     open:d.open,modal:d.matches(':modal'),title:gId('gdAdjustT').textContent,tab:iSlide,
     sliders:[...d.querySelectorAll('.slider:not(.hide)')].length,none:!d.querySelector('.gdNoSet').hidden,

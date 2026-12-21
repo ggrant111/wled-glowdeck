@@ -1935,7 +1935,6 @@ dialog.sheet {color:var(--c-f);padding-bottom:max(env(safe-area-inset-bottom),16
  .gdWide #qcs-w button:before {width:min(1.65vw,30px)}
  .gdWide #channels button {padding:0 11px}
  .gdWide #links .jump {display:none}
- .gdWide #links:not(:has(#paletteRow:not([hidden]))) {display:none}
  .gdWide #gdGrid.gdFlat {gap:8px}
  .gdWide .gsTop small {font-size:var(--gd-fs-xs)}
  .gdWide .gsTop {gap:2px}
@@ -2137,3 +2136,34 @@ dialog.sheet {color:var(--c-f);padding-bottom:max(env(safe-area-inset-bottom),16
 #gdQP .presetPal {width:20px;height:10px;border-radius:5px}
 .gdArOff{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .gdNoteBtn{height:32px;padding:0 14px;border:1px solid var(--accent);border-radius:var(--gd-r-xl);background:var(--gd-accent-tint);color:var(--accent);font:600 var(--gd-fs-s) system-ui,sans-serif;cursor:pointer}
+
+/* Colors → Save as preset */
+#links .gdSaveRow,#links .gdSaveRow svg{color:var(--accent)}
+.gdWide #links .gdSaveRow{display:flex}
+#gdSave{height:fit-content;max-height:min(86vh,680px);text-align:left}
+#gdSaveF{display:flex;flex-direction:column;gap:10px}
+#gdSaveLook:empty{display:none}
+#gdSaveLook .gdPsLook{text-align:left;align-items:stretch;display:flex;flex-direction:column;gap:6px;margin:0}
+#gdSaveLook .gdPsBar{display:block;width:100%;height:12px;border-radius:6px}
+#gdSaveLook small{color:var(--c-b);font-size:var(--gd-fs-s)}
+#gdSaveMode{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:4px;border-radius:var(--gd-r-l);background:var(--c-2);border:1px solid var(--line)}
+#gdSaveMode[hidden]{display:none}
+#gdSaveMode label{position:relative;display:flex;align-items:center;justify-content:center;min-height:40px;padding:0 10px;border-radius:var(--gd-r-m);cursor:pointer;color:var(--c-c);font-weight:600;font-size:var(--gd-fs-s);text-align:center}
+#gdSaveMode label span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#gdSaveMode input{position:absolute;opacity:0;pointer-events:none}
+#gdSaveMode label:has(:checked){background:var(--gd-accent-tint);color:var(--accent)}
+#gdSaveMode label:has(:focus-visible){outline:2px solid var(--accent)}
+.gdSaveLbl{font-size:var(--gd-fs-s);font-weight:600;color:var(--c-b);margin:2px 2px -4px}
+#gdSaveN{text-align:left;height:48px;padding:0 14px;border:1px solid var(--line);border-radius:var(--gd-r-l);background:var(--c-2);color:var(--c-f);font:var(--gd-fs-base) system-ui,sans-serif;box-sizing:border-box;width:100%}
+#gdSaveN:focus{border-color:var(--accent);outline:none}
+#gdSaveWarn{margin:-2px 2px 0;color:#f5b54a;font-size:var(--gd-fs-s)}
+#gdSaveWarn[hidden],#gdSaveQLw[hidden]{display:none}
+.gdSaveOpt{display:flex;align-items:center;gap:12px;min-height:44px;padding:0 2px;cursor:pointer;font-size:var(--gd-fs-base)}
+.gdSaveOpt input{flex:none;width:20px;height:20px;margin:0;accent-color:var(--accent)}
+.gdSaveMore summary{min-height:44px;display:flex;align-items:center;gap:8px;cursor:pointer;color:var(--c-b);font-weight:600;font-size:var(--gd-fs-s);padding:0 2px;list-style:none}
+.gdSaveMore summary::-webkit-details-marker{display:none}
+.gdSaveMore summary:before{content:"";width:7px;height:7px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(-45deg);transition:transform .15s}
+.gdSaveMore[open] summary:before{transform:rotate(45deg)}
+#gdSave .gdSegFoot{margin-top:4px}
+#gdSave .gdSaveGo{background:var(--accent);color:#10140a;border-color:var(--accent);font-weight:700}
+#gdSave .gdSaveGo:disabled{opacity:.45;cursor:not-allowed}

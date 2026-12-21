@@ -38,7 +38,7 @@ const {makeDevice,attach}=require('./segments.cjs');
    await page.close();
   }
   // A tab that would stop scrolling once the card shrinks keeps the full card instead of flickering.
-  const page=await browser.newPage({viewport:{width:1000,height:800}});
+  const page=await browser.newPage({viewport:{width:1000,height:860}});
   await attach(page,makeDevice(45));
   await page.goto('http://wled.local/');
   await page.waitForTimeout(2500);

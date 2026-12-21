@@ -545,7 +545,7 @@ function populateQL()
 {
 	var cn = "";
 	if (pQL.length > 0) {
-		pQL.sort((a,b) => (a[0]>b[0]));
+		pQL.sort((a,b) => a[0]-b[0]);
 		cn += `<p class="labels hd">Quick load</p>`;
 		for (var key of (pQL||[])) {
 			cn += `<button class="btn btn-xs psts" id="p${key[0]}qlb" title="${key[2]?key[2]:''}" onclick="setPreset(${key[0]});">${key[1]}</button>`;
@@ -593,7 +593,9 @@ function gdPresetSwatch(id) {
 function gdPresetLook(id) {
 	const p = pJson[id];
 	if(!isObj(p) || isPlaylist(id)) return '';
-	const segs = gdPresetSegs(p);
+	return gdSegsLook(gdPresetSegs(p));
+}
+function gdSegsLook(segs) {
 	const looks = segs.map(s=>gdSegPal(s) || (gdRGBok(s.col?.[0]) ? 'rgb('+s.col[0].slice(0,3)+')' : '')).filter(Boolean).slice(0,8);
 	const fx = segs.find(s=>Number.isFinite(s.fx));
 	const name = fx && Array.isArray(eJson) ? eJson.find(o=>o.id==fx.fx)?.name : '';
@@ -4288,6 +4290,88 @@ function gdSegSheet(){
  }
  gdSegRender();
  dlg.showModal();
+}
+// Colors → Save as preset: name what is showing now and save it without leaving the tab.
+// With a preset loaded it can also update that preset.
+function gdFreeP(){for(let i=1;i<=250;i++)if(!pJson[i])return i;return 0}
+function gdSaveSheet(){
+ let dlg=gId('gdSave');
+ if(!dlg){
+  dlg=d.createElement('dialog');
+  dlg.id='gdSave';dlg.className='sheet';dlg.setAttribute('aria-labelledby','gdSaveT');
+  dlg.innerHTML='<form id="gdSaveF" novalidate><div class="sheeth"><span id="gdSaveT">Save preset</span><button class="btn btn-xs" type="button" data-x aria-label="Close"><i class="icons rot45">&#xe18a;</i></button></div>'+
+   '<div id="gdSaveLook"></div>'+
+   '<div id="gdSaveMode" role="radiogroup" aria-label="Save as"><label><input type="radio" name="gdSaveMode" value="new" checked><span>New preset</span></label><label><input type="radio" name="gdSaveMode" value="update"><span>Update <b></b></span></label></div>'+
+   '<label class="gdSaveLbl" for="gdSaveN">Name</label><input id="gdSaveN" type="text" maxlength="32" autocomplete="off" enterkeyhint="done">'+
+   '<p id="gdSaveWarn" role="status"></p>'+
+   '<label class="gdSaveOpt" id="gdSaveQLw"><input type="checkbox" id="gdSaveQL"><span>Show in the quick presets row</span></label>'+
+   '<details class="gdSaveMore"><summary>More options</summary>'+
+   '<label class="gdSaveOpt"><input type="checkbox" id="gdSaveBri" checked><span>Include brightness</span></label>'+
+   '<label class="gdSaveOpt"><input type="checkbox" id="gdSaveSb" checked><span>Save segment layout</span></label>'+
+   '<label class="gdSaveOpt"><input type="checkbox" id="gdSaveBoot"><span>Apply when the controller starts</span></label></details>'+
+   '<div class="gdSegFoot"><button class="btn" type="button" data-x>Cancel</button><button class="btn gdSaveGo" type="submit">Save</button></div></form>';
+  d.body.append(dlg);
+  dlg.querySelectorAll('[data-x]').forEach(b=>b.onclick=()=>dlg.close());
+  dlg.querySelectorAll('[name=gdSaveMode]').forEach(r=>r.onchange=()=>gdSaveMode(true));
+  gId('gdSaveN').oninput=gdSaveCheck;
+  gId('gdSaveF').onsubmit=e=>{e.preventDefault();gdSavePreset()};
+  gdBackdropClose(dlg);
+ }
+ const cur=gdSaveCur();
+ gId('gdSaveMode').hidden=!cur;
+ dlg.querySelector('[value=new]').checked=true;
+ if(cur)dlg.querySelector('#gdSaveMode b').textContent=pName(cur);
+ gId('gdSaveLook').innerHTML=gdSegsLook(gdSegLive())||'';
+ gdSaveMode(true);
+ dlg.showModal();
+ const n=gId('gdSaveN');n.focus();n.select();
+}
+// The loaded preset, if it is a plain preset that can be updated.
+function gdSaveCur(){return currentPreset>0&&isObj(pJson[currentPreset])&&!isPlaylist(currentPreset)?currentPreset:0}
+function gdSaveUpd(){return !!gId('gdSave')?.querySelector('[value=update]:checked')&&gdSaveCur()}
+function gdSaveMode(reset){
+ const id=gdSaveUpd(),n=gId('gdSaveN');
+ if(reset){
+  if(id)n.value=pName(id);
+  else{
+   // The effect's name, numbered if a preset already has it.
+   const base=gsFx(selectedFx)||'Preset',names=new Set(Object.values(pJson).map(p=>(p?.n||'').toLowerCase()));
+   let name=base,k=2;
+   while(names.has(name.toLowerCase()))name=base+' '+k++;
+   n.value=name;
+  }
+  // The quick row shows quick-load presets once any are set; otherwise it shows all presets.
+  gId('gdSaveQLw').hidden=!pQL.length;
+  gId('gdSaveQL').checked=id?!!pJson[id].ql:true;
+  gId('gdSaveBoot').checked=!!id&&lastinfo.leds?.bootps==id;
+ }
+ gdSaveCheck();
+}
+function gdSaveCheck(){
+ const id=gdSaveUpd(),name=gId('gdSaveN').value.trim(),w=gId('gdSaveWarn'),go=gId('gdSave').querySelector('.gdSaveGo');
+ const same=!id&&name&&Object.entries(pJson).find(([k,p])=>+k>0&&(p?.n||'').toLowerCase()===name.toLowerCase());
+ let msg='';
+ if(!id&&!gdFreeP())msg='All 250 preset slots are in use. Update a preset or delete one on the Presets tab.';
+ else if(same)msg='You already have a preset named “'+name+'”. This saves another one.';
+ w.textContent=msg;w.hidden=!msg;
+ go.textContent=id?'Update':'Save';
+ go.disabled=!id&&!gdFreeP();
+}
+function gdSavePreset(){
+ const upd=gdSaveUpd(),id=upd||gdFreeP(),n=gId('gdSaveN');
+ if(!id)return;
+ const name=n.value.trim()||'Preset '+id;
+ const obj={psave:id,n:name,ib:gId('gdSaveBri').checked,sb:gId('gdSaveSb').checked};
+ if(!gId('gdSaveQLw').hidden&&gId('gdSaveQL').checked)obj.ql=upd&&pJson[id].ql||Array.from(name).slice(0,2).join('');
+ if(gId('gdSaveBoot').checked)obj.bootps=id;
+ else if(lastinfo.leds?.bootps==id)obj.bootps=0;
+ requestJson(obj);
+ // Show it right away; the reload below replaces this with what the controller saved.
+ pJson[id]={n:name,...(obj.ql?{ql:obj.ql}:{}),on:isOn,bri:gId('sliderBri').value,seg:gdSegLive().map(s=>({...s}))};
+ gId('gdSave').close();
+ showToast((upd?'Updated “':'Saved “')+esc(name)+'”');
+ populatePresets();
+ setTimeout(loadPresets,750);
 }
 function gdSegLive(){return (gs.live||[]).filter(g=>g.stop>g.start)}
 function gdSegPick(ids){
