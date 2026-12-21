@@ -6,8 +6,8 @@ const info={name:'Hockey room',glowdeck:{version:'2.10.0',team:'UTA',league:'nhl
 const g=info.glowdeck;
 info.ip='192.168.1.50';
 info.leds={count:120};
-Object.assign(g,{mask:'255.255.255.0',gw:'192.168.1.1',nodes:[],receiversActive:0,colors:true,temporary:false,identifying:''});
-const config=()=>Object.fromEntries(['team','league','teamId','delay','limit','presets','nodes','colors','share','order','ntfy','alerts'].map(k=>[k,g[k]]));
+Object.assign(g,{mask:'255.255.255.0',gw:'192.168.1.1',nodes:[],receiversActive:0,colors:true,temporary:false,identifying:'',segs:0});
+const config=()=>Object.fromEntries(['team','league','teamId','delay','limit','presets','nodes','colors','share','order','segs','ntfy','alerts'].map(k=>[k,g[k]]));
 let stored=config();
 const porch={ip:'192.168.1.23',name:'Porch',mac:'aabbccdd0023',leds:287};
 const matrix={ip:'192.168.1.26',name:'Chromance',mac:'aabbccdd0180',leds:560};
@@ -62,6 +62,8 @@ await p.route('**/*',async r=>{
    return r.fulfill({json:{nodes:[{name:'Self',ip:info.ip},...nodes]}});
  }
  if(u.pathname==='/json/info'&&req.method()==='GET')return r.fulfill({json:info});
+ // Segment 2 is configured but empty, so the Sports settings don't offer it.
+ if(u.pathname==='/json/state'&&req.method()==='GET')return r.fulfill({json:{seg:[{id:0,n:'Left',start:0,stop:30},{id:1,start:30,stop:60},{id:2,start:0,stop:0},{id:3,n:'Ring',start:60,stop:120}]}});
  if(u.pathname==='/json/state'&&req.method()==='POST'){
    const cmd=req.postDataJSON().glowdeck;
    writes.push(cmd);
@@ -221,6 +223,18 @@ assert.equal(scans,beforeScan+1);
 await p.evaluate(()=>poll());
 assert.equal(await sizes.last().inputValue(),'1440');
 const nodes=[porch,manual];
+// Game effect segments: all by default. Choosing some sends one bit per segment ID.
+assert.equal(await p.locator('#segs').isVisible(),true);
+assert.equal(await p.locator('#segall').isChecked(),true);
+assert.equal(await p.locator('#seglist').isVisible(),false);
+await p.locator('#segall').uncheck();
+assert.deepEqual(await p.locator('#seglist label').allTextContents(),['Left · LEDs 0–29','Segment 1 · LEDs 30–59','Ring · LEDs 60–119']);
+assert.deepEqual(await p.locator('#seglist input').evaluateAll(b=>b.map(x=>x.checked)),[true,true,true]);
+for(const i of [0,1,2])await p.locator('#seglist input').nth(i).uncheck();
+await p.locator('#save').click();
+await waitText('#error','Choose at least one segment');
+assert.equal(writes.length,0);
+for(const i of [0,2])await p.locator('#seglist input').nth(i).check();
 await p.locator('#delay').fill('9');
 await p.locator('#colors').uncheck();
 await p.locator('#overrides summary').click();
@@ -235,6 +249,7 @@ assert.equal(writes[0].presets[4],17);
 assert.equal(writes[0].delay,9);
 assert.equal(writes[0].limit,69);
 assert.equal(writes[0].colors,false);
+assert.equal(writes[0].segs,0b1001);
 assert.deepEqual(writes[0].nodes,nodes);
 assert.match(await p.locator('#mode').textContent(),/Saved/);
 await p.locator('#settings summary').first().click();
@@ -248,6 +263,7 @@ assert.deepEqual(writes.map(x=>x.cmd),['save','start']);
 assert.deepEqual(writes[1].nodes,nodes);
 assert.equal(writes[1].colors,false);
 assert.equal(writes[1].share,false);
+assert.equal(writes[1].segs,0b1001);
 assert.equal(await found.isDisabled(),true);
 assert.equal(await sizes.first().isDisabled(),true);
 assert.match(await p.locator('#sharing').textContent(),/Native effects .*2 of 2/);

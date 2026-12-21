@@ -23,17 +23,22 @@ int applied = -1;  // last preset queued with applyPreset()
 bool applyPreset(uint8_t id, int) { applied = id; return true; }
 
 struct Segment {
-  bool freeze = false, selected = true;
-  bool isActive() const { return true; }
+  bool freeze = false, selected = true, twoD = false;
+  uint16_t start = 0, stop = 60;
+  bool isActive() const { return stop > start; }
   bool isSelected() const { return selected; }
+  bool is2D() const { return twoD; }
 };
 
 struct Strip {
-  Segment segment;
+  // Segment 0 is the only one unless a test configures more.
+  Segment segs[4];
+  Segment& segment = segs[0];
+  uint8_t segCount = 1;
   uint16_t transition = 750;
-  uint8_t getSegmentsNum() const { return 1; }
-  Segment& getSegment(unsigned i) { assert(!i); return segment; }
-  void setMainSegmentId(unsigned i) { assert(!i); }
+  uint8_t getSegmentsNum() const { return segCount; }
+  Segment& getSegment(unsigned i) { assert(i < segCount); return segs[i]; }
+  void setMainSegmentId(unsigned i) { assert(i < segCount); }
   void setTransition(uint16_t ms) { transition = ms; }
   uint16_t getTransition() const { return transition; }
   uint8_t getFirstSelectedSegId() const { return 0; }
