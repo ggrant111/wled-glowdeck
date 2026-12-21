@@ -233,8 +233,8 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
   assert.equal(await page.getAttribute('#ghmsg','class'),'no');
   // A failed update offers this release's files for a manual install.
   assert(await page.isVisible('#dl'));
-  assert.equal(await page.getAttribute('#dfw','href'),'https://github.com/owner/repo/releases/download/v2.11.0/'+board+'.ota.bin');
-  assert.equal(await page.getAttribute('#dui','href'),'https://github.com/owner/repo/releases/download/v2.11.0/'+board+'.gdu');
+  assert.equal(await page.getAttribute('#dfw','href'),'https://github.com/owner/repo/releases/download/v2.11.0/'+board+'_v2.11.0.ota.bin');
+  assert.equal(await page.getAttribute('#dui','href'),'https://github.com/owner/repo/releases/download/v2.11.0/'+board+'_v2.11.0.gdu');
   assert.match(await page.textContent('#dlt'),/Install from files/);
   assert(await page.isVisible('#all'));
   github=usual;
@@ -293,29 +293,30 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
   Object.assign(status.gh,{ok:false,usb:true,msg:"The firmware (1795 KiB) is larger than this controller's update slot (1536 KiB)."});
   await page.reload();
   await page.getByText(/larger than this controller's update slot/).waitFor();
-  assert.equal(await page.getAttribute('#dfw','href'),'https://github.com/owner/repo/releases/download/v2.11.0/'+board+'.factory.bin');
+  assert.equal(await page.getAttribute('#dfw','href'),'https://github.com/owner/repo/releases/download/v2.11.0/'+board+'_v2.11.0.factory.bin');
   assert.match(await page.textContent('#dlt'),/one-time USB install/);
   // A failed check has no release tag: link the latest release.
   Object.assign(status.gh,{tag:'',usb:false,msg:'Could not connect to GitHub'});
   github=(url,route)=>route.fulfill({status:202,body:'Started'});
   await page.reload();
   await page.getByText('Could not connect to GitHub').waitFor();
-  assert.equal(await page.getAttribute('#dfw','href'),'https://github.com/owner/repo/releases/latest/download/'+board+'.ota.bin');
+  assert.equal(await page.getAttribute('#dfw','href'),'https://github.com/owner/repo/releases/latest');
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   // Original ESP32 without PSRAM (gh.web): this page downloads the release files from the
   // update-files branch, checks them and installs them through the same uploads as files.
   const hash=b=>require('node:crypto').createHash('sha256').update(b).digest('hex');
   const rawCalls=[];
-  let offline=true,badGdu=false;
+  let offline=true,badGdu=false,versioned=true;
   raw=(url,route)=>{
    rawCalls.push(url.pathname);
    if(offline)return route.abort();
    const cors={'access-control-allow-origin':'*'},at='/owner/repo/update-files/';
+   const profile=versioned?board+'_v2.11.0':board;
    const files={
-    'latest.json':JSON.stringify({tag:'v2.11.0',gdu:{[board]:data.length,gd_other_8m:5}}),
-    'v2.11.0/SHA256SUMS.txt':hash(fw)+'  '+board+'.ota.bin\n'+hash(data)+'  '+board+'.gdu\n'+hash(fw)+'  '+board+'.factory.bin\n',
-    ['v2.11.0/'+board+'.ota.bin']:fw,
-    ['v2.11.0/'+board+'.gdu']:badGdu?Buffer.concat([data.subarray(0,-1),Buffer.from([data[data.length-1]^1])]):data,
+    'latest.json':JSON.stringify({tag:'v2.11.0',versioned,gdu:{[board]:data.length,gd_other_8m:5}}),
+    'v2.11.0/SHA256SUMS.txt':hash(fw)+'  '+profile+'.ota.bin\n'+hash(data)+'  '+profile+'.gdu\n'+hash(fw)+'  '+profile+'.factory.bin\n',
+    ['v2.11.0/'+profile+'.ota.bin']:fw,
+    ['v2.11.0/'+profile+'.gdu']:badGdu?Buffer.concat([data.subarray(0,-1),Buffer.from([data[data.length-1]^1])]):data,
    };
    const body=url.pathname.startsWith(at)&&files[url.pathname.slice(at.length)];
    return route.fulfill(body?{headers:cors,body}:{status:404,headers:cors,body:'404: Not Found'});
@@ -347,7 +348,9 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
   assert.deepEqual(order.slice(sentBefore),['/update','/gd/install']);
   assert.deepEqual(installs.slice(-1),['']);
   await opened();
-  // Interface only.
+  assert(rawCalls.includes('/owner/repo/update-files/v2.11.0/'+board+'_v2.11.0.ota.bin'));
+  // Interface only from a legacy mirror.
+  versioned=false;
   Object.assign(status,{fw:'2.11.0',version:'2.10.0'});
   await page.reload();
   await page.getByText('Install interface 2.11.0').waitFor();

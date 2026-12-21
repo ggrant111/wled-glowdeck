@@ -86,7 +86,7 @@ jobs:
           pattern: firmware-*
           merge-multiple: true
           path: dist
-      - name: Add versioned copies and verify all release files
+      - name: Version downloads and verify all release files
         working-directory: dist
         env:
           TAG: ${{ github.event.release.tag_name || 'v0.0.0-pr.1' }}
@@ -100,15 +100,13 @@ jobs:
             test -s "${file%.factory.bin}.gdu"
           done
           test "$(find . -type f | wc -l)" -eq 24
-          # Keep the original names for installed controllers. PRs exercise a sample tag.
+          # PRs exercise the same renaming with a sample tag.
           [[ "${TAG#v}" =~ ^[A-Za-z0-9.-]{1,23}$ ]]
           version="v${TAG#v}"
           for file in *.bin *.gdu; do
-            copy="${file%%.*}_${version}.${file#*.}"
-            cp -- "$file" "$copy"
-            cmp -- "$file" "$copy"
+            mv -- "$file" "${file%%.*}_${version}.${file#*.}"
           done
-          test "$(find . -type f | wc -l)" -eq 48
+          test "$(find . -type f | wc -l)" -eq 24
           sha256sum *.bin *.gdu > SHA256SUMS.txt
           sha256sum --check --strict SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
@@ -159,18 +157,17 @@ jobs:
           [[ "$TAG" =~ ^[A-Za-z0-9._-]{1,31}$ ]]
           mirror="$RUNNER_TEMP/update-files"
           mkdir -p "$mirror/$TAG"
-          # Derive the mirror from the original profiles only, one entry per board.
-          for file in *.factory.bin; do
-            [[ "$file" == *"_v${TAG#v}.factory.bin" ]] && continue
-            board=${file%.factory.bin}
-            cp -- "$board.ota.bin" "$board.gdu" "$mirror/$TAG/"
+          # Older browser updaters still use board-only paths on this separate branch.
+          cp -- *.ota.bin *.gdu "$mirror/$TAG/"
+          for file in *.ota.bin *.gdu; do
+            cp -- "$file" "$mirror/$TAG/${file/_v${TAG#v}./.}"
           done
           (cd "$mirror/$TAG" && sha256sum *.ota.bin *.gdu > SHA256SUMS.txt)
           python3 - "$TAG" "$mirror" <<'PY'
           import json, pathlib, sys
           tag, root = sys.argv[1], pathlib.Path(sys.argv[2])
-          gdu = {p.name[:-4]: p.stat().st_size for p in sorted((root / tag).glob('*.gdu'))}
-          (root / 'latest.json').write_text(json.dumps({'tag': tag, 'gdu': gdu}, indent=1) + '\n')
+          gdu = {p.name.split('_v', 1)[0]: p.stat().st_size for p in sorted((root / tag).glob('*_v*.gdu'))}
+          (root / 'latest.json').write_text(json.dumps({'tag': tag, 'versioned': True, 'gdu': gdu}, indent=1) + '\n')
           PY
           cd "$mirror"
           git init -q -b update-files
