@@ -615,7 +615,10 @@ peers.ontoggle=()=>{if(peers.open)discover()};
 $('scan').onclick=discover;
 function controls(){
   const running=!!locked(),disabled=running||busy||!online;
-  for(const e of [...fields,...alertBoxes,$('ntfy'),$('newtopic'),$('colors'),$('league'),$('team'),$('save'),$('test'),$('event'),$('start')])e.disabled=disabled;
+  for(const e of [...fields,...alertBoxes,$('ntfy'),$('newtopic'),$('colors'),$('league'),$('team'),$('save'),$('event'),$('start')])e.disabled=disabled;
+  // Test also works while monitoring, unless a game effect is playing.
+  const quiet=state?.armed&&!state.testing&&!state.recovering&&(!state.active||state.active==='matchup');
+  $('test').disabled=$('event').disabled=busy||!online||(running&&!quiet);
   $('testalert').disabled=busy||!online||!$('ntfy').value||!$('ntfy').checkValidity();
   lineup();
   $('scan').disabled=scanning||busy||!online;

@@ -21,6 +21,8 @@
 #ifndef GD_VERSION
 #define GD_VERSION ""
 #endif
+// Set by the GlowDeck usermod while Sports, alerts or receivers have a request open.
+extern volatile bool gdNetworkBusy;
 namespace remote {
 using Request=AsyncWebServerRequest;
 enum Phase:uint8_t{Idle,Checking,Firmware,Interface,Restarting};
@@ -103,6 +105,22 @@ bool trusted(const char* url){
     if(!strncmp(url,host,strlen(host)))return true;
   return false;
 }
+// Names the host, the ESP-IDF error and the memory left, so a failure can be told apart from
+// low memory on boards without PSRAM.
+const char* connectFailed(const char* url,esp_err_t err){
+  static char why[160];
+  const char* host=strstr(url,"://");
+  host=host?host+3:url;
+  const char* end=strchr(host,'/');
+  snprintf(why,sizeof(why),"Could not connect to %.*s (%s, %u KiB free, largest block %u KiB). Try again.",
+    int(end?end-host:strlen(host)),host,esp_err_to_name(err),
+    unsigned(ESP.getFreeHeap()/1024),unsigned(ESP.getMaxAllocHeap()/1024));
+  return why;
+}
+// Sports pauses new requests while an update runs; wait for one already open to finish.
+void waitForSports(){
+  for(int i=0;i<40 && gdNetworkBusy;i++)vTaskDelay(pdMS_TO_TICKS(500));
+}
 struct Hop { char* location; bool seen; };
 esp_err_t onHeader(esp_http_client_event_t* e){
   if(e->event_id!=HTTP_EVENT_ON_HEADER || !e->header_key || !e->header_value ||
@@ -172,23 +190,30 @@ const char* open(Get& g,const char* path,const char* range=nullptr,char* tag=nul
   if(!url || !next)return lowMemory("for the download address");
   snprintf(url.get(),urlMax,"%s%s",site,path);
   for(int hop=0;hop<5;hop++){
-    if(!heapReady())return lowMemory("for HTTPS");
     Hop info{next.get(),false};
-    esp_http_client_config_t cfg={};
-    cfg.url=url.get();
-    cfg.buffer_size=2048;
-    cfg.buffer_size_tx=urlMax+512;
-    cfg.timeout_ms=15000;
-    cfg.disable_auto_redirect=true;
-    cfg.event_handler=onHeader;
-    cfg.user_data=&info;
-    cfg.crt_bundle_attach=esp_crt_bundle_attach;
-    cfg.user_agent="GlowDeck/2 WLED";
-    g.h=esp_http_client_init(&cfg);
-    if(!g.h)return lowMemory("for HTTPS");
-    esp_http_client_set_header(g.h,"Accept-Encoding","identity");
-    if(range)esp_http_client_set_header(g.h,"Range",range);
-    if(esp_http_client_open(g.h,0)!=ESP_OK)return "Could not connect to GitHub";
+    // A TLS handshake can fail for a moment on a busy controller: try three times.
+    esp_err_t err=ESP_FAIL;
+    for(int attempt=0;attempt<3 && err!=ESP_OK;attempt++){
+      if(attempt){g.close();vTaskDelay(pdMS_TO_TICKS(2000));waitForSports();}
+      if(!heapReady())return lowMemory("for HTTPS");
+      info.seen=false;
+      esp_http_client_config_t cfg={};
+      cfg.url=url.get();
+      cfg.buffer_size=2048;
+      cfg.buffer_size_tx=urlMax+512;
+      cfg.timeout_ms=15000;
+      cfg.disable_auto_redirect=true;
+      cfg.event_handler=onHeader;
+      cfg.user_data=&info;
+      cfg.crt_bundle_attach=esp_crt_bundle_attach;
+      cfg.user_agent="GlowDeck/2 WLED";
+      g.h=esp_http_client_init(&cfg);
+      if(!g.h)return lowMemory("for HTTPS");
+      esp_http_client_set_header(g.h,"Accept-Encoding","identity");
+      if(range)esp_http_client_set_header(g.h,"Range",range);
+      err=esp_http_client_open(g.h,0);
+    }
+    if(err!=ESP_OK)return connectFailed(url.get(),err);
     g.length=esp_http_client_fetch_headers(g.h);
     const int code=esp_http_client_get_status_code(g.h);
     if(code==200 || code==206)return nullptr;
@@ -354,6 +379,7 @@ const char* interface(const uint8_t want[32]){
 const char* run(){
   if(!WLED_CONNECTED)return "Connect the controller to the internet first";
   waitForClock();
+  waitForSports();
   if(st.job==Check){
     st.phase=Checking;
     if(const char* e=check())return e;
@@ -362,10 +388,16 @@ const char* run(){
   }
   uint8_t fwSum[32],uiSum[32];
   mark(st.job==All?Firmware:Interface);
-  if(const char* e=sums(fwSum,uiSum))return e;
   if(st.job==All){
+    // Stop the audio task and the LEDs before the first download: memory and CPU go to TLS.
     UsermodManager::onUpdateBegin(true);
     strip.suspend();
+  }
+  if(const char* e=sums(fwSum,uiSum)){
+    if(st.job==All){strip.resume();UsermodManager::onUpdateBegin(false);}
+    return e;
+  }
+  if(st.job==All){
     const char* e=firmware(fwSum);
     if(e){
       strip.resume();

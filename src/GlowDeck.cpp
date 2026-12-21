@@ -16,6 +16,16 @@
 #ifndef GD_VERSION
 #define GD_VERSION "dev"
 #endif
+#ifdef GD_FILESYSTEM_UI
+// Shared with the GitHub updater (gd_remote.h). Two HTTPS connections at once don't fit in the
+// RAM of boards without PSRAM, so Sports pauses its downloads while an update runs, and the
+// updater waits for a Sports download that is already in progress.
+namespace gdu { extern volatile bool fetching; }
+volatile bool gdNetworkBusy=false;
+static bool gdUpdateRunning(){ return gdu::fetching; }
+#else
+static bool gdUpdateRunning(){ return false; }
+#endif
 
 namespace gd {
 
@@ -408,6 +418,16 @@ class Sports final : public Usermod {
       view.feed=updating(); view.http=0;
       return;
     }
+    if(c.type==Test && view.armed && !view.testing && !restoring) {
+      // Monitoring keeps running: the saved settings stay, the test plays for 5 s and the
+      // game picks up again afterwards. A real event in progress is not interrupted.
+      if(view.active<None){view.error="A game effect is playing. Test after it ends.";return;}
+      view.error="";
+      view.testing=true;
+      show(c.effect);
+      testEnd=now+5000;
+      return;
+    }
     if(view.armed || view.testing || restoring) { view.error="Stop and restore first"; return; }
     if(c.type==Locked){view.error="Unlock WLED settings before saving";return;}
     if(c.type==BadNodes){view.error="Check node IPs, local subnet and LED counts";return;}
@@ -494,7 +514,8 @@ class Sports final : public Usermod {
       }
       publish();
     }
-    if(!view.testing && (view.armed || once) && !network.busy() && !remote.busy() && !alerts.busy() && due(now,nextPoll)) {
+    if(!view.testing && (view.armed || once) && !network.busy() && !remote.busy() && !alerts.busy() &&
+       !gdUpdateRunning() && due(now,nextPoll)) {
       once=false;
       char id[12];
       snprintf(id,sizeof(id),"%lu",(unsigned long)view.cfg.espnTeam); // valid() caps it at 7 digits
@@ -548,7 +569,7 @@ public:
       if(view.active!=Matchup)view.note(view.active,"Restored");
       view.active=None;
     }
-    alerts.loop(network.busy() || remote.busy(),now,ESP.getFreeHeap());
+    alerts.loop(network.busy() || remote.busy() || gdUpdateRunning(),now,ESP.getFreeHeap());
     poll(now);
     if(view.testing && due(now,testEnd)) {
       view.testing=false;
@@ -558,7 +579,9 @@ public:
     if(view.armed) {
       engine.tick(now,view.cfg.delay);
       shown=engine.visible();
-      show(shown==Matchup && !(view.cfg.colors&1) ? None : shown);
+      // A real game event ends a test early.
+      if(view.testing && shown<None)view.testing=false;
+      if(!view.testing)show(shown==Matchup && !(view.cfg.colors&1) ? None : shown);
     }
     const bool identify=probeLevel!=0;
     const bool playing=(view.armed || view.testing) && view.active<None && !restoring;
@@ -577,6 +600,9 @@ public:
     if(view.receiversActive!=remote.active() || view.nodeError!=remote.error() ||
        view.recovering!=(!view.armed && !view.testing && remote.pending()))publish();
     if(now-lastPublish>=200)publish();
+#ifdef GD_FILESYSTEM_UI
+    gdNetworkBusy=network.busy() || alerts.busy() || remote.busy();
+#endif
   }
   void readFromJsonState(JsonObject& root) override {
     JsonObject obj=root["glowdeck"].as<JsonObject>();

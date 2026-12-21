@@ -505,6 +505,13 @@ await sf.locator('#lightstatus').filter({hasText:'Monitoring'}).waitFor();
 await ask({ip:porch.ip,name:porch.name});
 await sf.locator('#notice').filter({hasText:'Stop the game first'}).waitFor();
 assert.equal(await sf.locator('#targets .item').count(),0);
+// Test stays available while monitoring, but not while a game effect plays.
+assert(!await sf.locator('#test').isDisabled() && !await sf.locator('#event').isDisabled());
+assert(await sf.locator('#save').isDisabled());
+g.active='goal';
+await p.frames()[1].evaluate(()=>poll());
+await p.waitForFunction(()=>document.querySelector('iframe').contentDocument.querySelector('#test').disabled);
+g.active='';
 g.armed=false;
 
 assert.deepEqual(errors,[]);

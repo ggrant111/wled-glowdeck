@@ -92,8 +92,16 @@ class Lights {
     tried_ = millis();
     JSONBufferGuard guard;
     if (!guard) return fail("WLED JSON busy; retrying restore");
+    // Someone started a playlist during the effect: it replaces the scene we saved.
+    if (currentPlaylist >= 0) {
+      release();
+      playlist_ = -1;
+      error_ = "";
+      return true;
+    }
     if (!ready() || !applyBackup()) return false;
     release();
+    resumePlaylist();
     strip.trigger();
     error_ = "";
     return true;
@@ -109,6 +117,14 @@ class Lights {
   uint32_t tried_ = 0;
   uint8_t savedPreset_ = 0, savedCycle_ = 0, savedBri_ = 0;
   bool pending_ = false, custom_ = false, busy_ = false;
+  int16_t playlist_ = -1;  // WLED playlist paused for this effect, started again on restore
+
+  // Playlists can't be snapshotted, so an effect pauses the running one and starts it again
+  // (from its first entry) afterwards. applyPreset() only queues the load for WLED's loop.
+  void resumePlaylist() {
+    if (playlist_ > 0) applyPreset(uint8_t(playlist_), CALL_MODE_NO_NOTIFY);
+    playlist_ = -1;
+  }
 
   uint32_t awayColor_ = 0, homeColor_ = 0;
   enum Accent : uint8_t { Plain, Halves, Flash };
@@ -123,7 +139,12 @@ class Lights {
     if (!guard) { busy_=true; return fail("WLED JSON busy"); }
     if (!ready()) return false;
     const bool first = !captured();
-    if (first && !capture()) return false;
+    if (!first && currentPlaylist >= 0) return fail("WLED playlist active");
+    if (first && currentPlaylist >= 0) {
+      playlist_ = currentPlaylist;
+      unloadPlaylist();
+    }
+    if (first && !capture()) { resumePlaylist(); return false; }
     // A saved scene may change the selected segments and their bounds. Start
     // the next effect from the captured geometry in the same WLED loop pass.
     // A partial preset should also start from the original scene, not the
@@ -132,7 +153,7 @@ class Lights {
     pDoc->clear();
     accent_ = Plain;
     if (!(preset ? loadPreset(preset) : makeEffect(eventIndex, team, limit, home, split, kind))) {
-      if (first) release();
+      if (first) { release(); resumePlaylist(); }
       return false;
     }
     if (!split) awayColor_ = 0;
@@ -159,7 +180,6 @@ class Lights {
 
   bool ready() {
     if (realtimeMode) return fail("WLED realtime active");
-    if (currentPlaylist >= 0) return fail("WLED playlist active");
     if (nightlightActive) return fail("WLED nightlight active");
     if (presetNeedsSaving()) return fail("WLED saving preset");
     return true;

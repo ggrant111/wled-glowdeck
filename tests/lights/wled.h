@@ -18,6 +18,9 @@ uint32_t millis() { return now; }
 void* p_malloc(size_t n) { return noHeap ? nullptr : malloc(n); }
 void p_free(void* p) { free(p); }
 bool presetNeedsSaving() { return saving; }
+void unloadPlaylist() { currentPlaylist = -1; }
+int applied = -1;  // last preset queued with applyPreset()
+bool applyPreset(uint8_t id, int) { applied = id; return true; }
 
 struct Segment {
   bool freeze = false, selected = true;

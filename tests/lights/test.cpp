@@ -176,9 +176,6 @@ int main() {
     assert(!lights.show(4, "UTA", id, 50));
     assert(!lights.captured() && lights.error()[0]);
   }
-  currentPlaylist = 1;
-  assert(!lights.show(4, "UTA", 1, 50));
-  currentPlaylist = -1;
   for (bool* flag : {&busy, &saving, &nightlightActive, &realtimeMode, &strip.segment.freeze, &noHeap}) {
     *flag = true;
     assert(!lights.show(4, "UTA", 1, 50));
@@ -188,6 +185,26 @@ int main() {
   assert(!lights.show(4, "XYZ", 0, 50));
   assert(!lights.show(12, "UTA", 0, 50));
   assert(!lights.captured() && writes == before);
+
+  // A running playlist is paused for the effect and started again on restore.
+  currentPlaylist = 7;
+  assert(lights.show(4, "UTA", 0, 50) && lights.captured() && currentPlaylist == -1);
+  assert(applied == -1);
+  assert(lights.restore() && !lights.captured() && applied == 7);
+  // An effect that can't be applied starts the playlist again straight away.
+  applied = -1;
+  currentPlaylist = 7;
+  assert(!lights.show(4, "XYZ", 0, 50) && !lights.captured() && applied == 7);
+  // A playlist started during the effect takes over: nothing is restored over it.
+  applied = -1;
+  currentPlaylist = -1;
+  assert(lights.show(4, "UTA", 0, 50));
+  currentPlaylist = 3;
+  const unsigned during = writes;
+  assert(lights.restore() && !lights.captured() && applied == -1 && writes == during);
+  currentPlaylist = -1;
+  bri = briLast = 33;
+  const unsigned settled = writes;
 
   // Start powered off. If Stop hits contention, try again after 1s, even
   // when the millisecond counter wraps. Then stop issuing commands entirely.
@@ -207,6 +224,6 @@ int main() {
   assert(!lights.captured() && !bri && briLast == 33);
   now += 5000;
   lights.loop();
-  assert(lights.restore() && writes == before + 2);
+  assert(lights.restore() && writes == settled + 2);
   std::cout << "GlowDeck lighting tests passed\n";
 }
