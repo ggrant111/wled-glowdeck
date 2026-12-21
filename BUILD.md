@@ -37,6 +37,15 @@ python3 tools/check.py .build/WLED
 
 This generates all eight board-specific packages under `dist/ui/` using Git, Python, Node and npm. PlatformIO is unnecessary. The helper builds the main page and compresses Sports once for every board. Each board still gets its own header and digest. This option does not publish a release or update firmware images. Use a full build for changes to shared `common.js`, `style.css`, recovery, firmware, or the UI contract. The manual workflow runs the common host tests. Only a full build checks the matching firmware and storage harness.
 
+### Check the package on a controller
+
+Open **/gd → Install from files** and select the **.gdu** for your board. Check the **Board** and **Size** rows before installing. These screenshots use simulated controller data and release filenames. Local builds use shorter names such as `gd_c3_4m.gdu`.
+
+| Correct package | Wrong package |
+| --- | --- |
+| <img src="docs/images/interface.png" width="310" alt="A C3 interface package passes the board and space checks. Install is enabled."> | <img src="docs/images/mismatch.png" width="310" alt="The S3 interface package does not match this C3. Install is disabled."> |
+| The C3 package fits and **Install** is enabled. | The S3 package fits in storage, but the board differs. Choose the C3 build. |
+
 ### Browser checks
 
 With Playwright and Chromium available, use these checks after the UI build. Set `CHROMIUM` to the installed browser path if needed.
@@ -163,6 +172,10 @@ pregame start goal against power kill intermission period overtime shootout win 
 ```
 
 ## First hardware test
+
+<img src="docs/images/sports-desktop.png" width="640" alt="Sports dashboard monitoring Utah versus Calgary with game events and two connected WLED lights">
+
+*Example from the browser tests with simulated game data. On hardware, check for **Monitoring** under **Game lights** and confirm that the physical strip responds to **Test lights**.*
 
 1. Confirm USB recovery is available. Back up, install and set the correct pins, LED type, current limit and NTP. Verify that WLED responds and shows a sensible time.
    Check `uptime` in `/json/info` before and after enabling NTP with a hostname and pressing Save. Verify uptime keeps increasing, the box stays checked on reload and the controller still synchronizes after a manual restart.

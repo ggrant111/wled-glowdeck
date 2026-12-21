@@ -4,12 +4,9 @@ Control your LED strips from your phone and light up the room when your team sco
 
 [**Download the latest release**](https://github.com/ggrant111/wled-glowdeck/releases/latest) · [Update GlowDeck](#update-from-github) · [Set up game lights](#3-start-game-lights) · [Troubleshooting](GUIDE.md#troubleshooting-and-testing)
 
-<details>
-<summary>Phone dashboard preview with simulated game data</summary>
+<img src="docs/images/sports-desktop.png" width="640" alt="Sports dashboard monitoring Utah versus Calgary with game events and two connected WLED lights">
 
-<img src="WLED-ui-example.png" width="320" alt="GlowDeck color controls"> <img src="Dashboard-example.png" width="320" alt="GlowDeck Sports showing both team colors during a power play">
-
-</details>
+*Sports on desktop with a simulated game. Setup examples below use a C3 controller. Your board and version may differ.*
 
 **New here?** Start with a supported ESP32, a computer and a USB data cable. GlowDeck is preview firmware based on [WLED](https://github.com/wled/WLED/tree/c9fca5cb4be5200188babacb08d675ba0ff18340). Try it on a spare controller first.
 
@@ -52,11 +49,17 @@ Open [Releases](https://github.com/ggrant111/wled-glowdeck/releases/latest) and 
 2. Choose **WiFi settings**, save your home network and reconnect your phone or computer to it.
 3. Find the controller’s IP address in your router’s connected devices list. If the board kept its previous Wi-Fi settings, you can go straight to that address.
 
+<img src="docs/images/wifi.png" width="300" alt="GlowDeck setup screen with the WiFi settings button">
+
 ### Install the interface after flashing
 
 Open the controller’s address with **/gd** at the end. For example, if its IP is `192.168.1.50`, open `http://192.168.1.50/gd`.
 
-Under **Install from files**, choose your **.gdu**, tap **Install interface**, then open GlowDeck. In **LED Preferences**, verify your strip type, data pin, LED count and current limit. Try a solid color under **Colors**. Once the strip responds, pick an effect and tap **Save as preset** on the Colors tab.
+Under **Install from files**, choose your **.gdu**. Check that the board matches, tap **Install**, then open GlowDeck.
+
+<img src="docs/images/interface.png" width="300" alt="A C3 interface package passes the board and space checks. Install is enabled.">
+
+In **LED Preferences**, verify your strip type, data pin, LED count and current limit. Try a solid color under **Colors**. Once the strip responds, pick an effect and tap **Save as preset** on the Colors tab.
 
 ## 3. Start game lights
 
@@ -73,6 +76,8 @@ Keep the controller powered and online. Tap **Stop & restore** to return to your
 ## Update from GitHub
 
 Open **Updates** or visit **/gd**. Choose the update offered under **Update from GitHub** and leave the page open until GlowDeck returns.
+
+<img src="docs/images/updates.png" width="300" alt="Update from GitHub offers a combined firmware and interface update">
 
 If an older controller can’t find the release, download the matching **.ota.bin** and **.gdu**. Select both under **Install from files** and keep the page open through the restart. **Never upload a factory image as a Wi-Fi update.**
 

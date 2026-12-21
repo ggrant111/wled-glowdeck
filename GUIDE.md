@@ -83,7 +83,7 @@ Only if the chip, memory configuration, bootloader and installed partition layou
 Back up configuration, presets, LED maps and other custom files first. Follow the firmware instructions above for **one** matching image. The existing partition layout stays the same for OTA.
 
 1. After reboot, connect to the controller's local network. Open `http://<controller-IP>/gd` in a browser and unlock WLED settings if needed.
-2. Choose the **.gdu** for the displayed board, for example `gd_c3_4m_v2.11.0.gdu`. Tap **Install interface**, then **Open GlowDeck**. Check Effects and Sports. Use only trusted builds. The SHA-256 check detects damage and does not authenticate the publisher.
+2. Choose the **.gdu** for the displayed board, for example `gd_c3_4m_v2.11.0.gdu`. Tap **Install**, then **Open GlowDeck**. Check Effects and Sports. Use only trusted builds. The SHA-256 check detects damage and does not authenticate the publisher.
 3. For compatible UI-only changes repeat step 2 at **/gd**. This updates the main screen and Sports together. Firmware changes still need an app update. The controller keeps only the installed interface. During an update the current one keeps working until the new package is received and verified, then it is replaced and deleted. A failed or interrupted upload leaves the current interface in place. If there is not room for both, the current interface is deleted first, once the new package's header shows it is built for this board and fits. A failed upload then leaves the recovery page at **/gd**, where you can try again. Firmware and lighting settings are not affected. To go back to an older interface, install its .gdu. Firmware from before this change kept a second copy for rollback. The first boot after updating the firmware deletes that copy to free space.
 
 If the UI is missing or damaged, reopen **/gd** directly. It installs firmware and the interface. The **Updates** button on the main screen opens it. Settings remain available at **/settings**, and WLED's own **/update** page is still there for bootloader updates. If storage is low, back up and remove unused custom files. Do not format LittleFS or upload a filesystem image. The updater reserves at least 48 KiB or the presets file size plus 16 KiB, whichever is larger. An update fits if the package fits in the free space plus the space of the installed interface. Firmware from before this change also needs room for both at once, so install the firmware update first; that firmware may refuse a larger .gdu.
@@ -91,6 +91,14 @@ If the UI is missing or damaged, reopen **/gd** directly. It installs firmware a
 The WLED settings, update and file pages use the GlowDeck header and colors from `web/glowdeck/style.css` and `web/glowdeck/common.js`. Colors, text sizes and corner radii come from `web/tokens.css`, which the main screen, Sports and these pages share: edit that file, run `python tools/tokens.py` to copy it into each page, then `python tools/embed.py` for the Sports page built into the firmware. `tools/check.py` fails if a copy is out of date. They are built into the firmware rather than the .gdu, so changes to them need a firmware update. On these pages each setting sits on its own row with the label on the left: text fields stack under their label on phones, and screens 768 px and wider show labels and fields in two columns. The settings menu shows an icon and a short description for each page, and an **Unsaved changes** marker appears next to Save once you edit a field.
 
 At **/gd**, Install stays disabled until you choose files. For a `.gdu` the page shows its name, size against the free space, the board it was built for and its version. For firmware it shows the name, size and the board in the file name. It refuses `.factory.bin` files, firmware named for another board and firmware while OTA updates are locked. WLED checks the firmware's compatibility data before writing it.
+
+### Installing both files together
+
+Select the **.ota.bin** and **.gdu** from the same release. Check both **Board** rows before tapping **Install**. Leave the page open through the restart.
+
+<img src="docs/images/pair.png" width="340" alt="Two files selected. Both firmware and interface match the C3 controller.">
+
+*Simulated C3 controller. The two green checks confirm that both files match the board.*
 
 ## Update from GitHub
 
@@ -116,6 +124,8 @@ Requirements: internet access and, for firmware, OTA updates unlocked under **Se
 - If it cannot fit even then, nothing is deleted and **/gd** says how much space is missing.
 
 ## Using GlowDeck
+
+<img src="WLED-ui-example.png" width="290" alt="GlowDeck color controls on a phone"> <img src="Dashboard-example.png" width="290" alt="GlowDeck Sports on a phone during a simulated power play">
 
 Open the controller address. Use **Colors**, **Effects**, **Segments**, **Presets** and **Sports** along the bottom on phones, or at the top on larger screens. The controller card keeps power, connection status and brightness in reach. It shrinks to one row as soon as you scroll down a tab, on phones and larger screens, and returns at the top. A tab with too little content to scroll keeps the full card. Tap the eye for live preview.
 
@@ -175,6 +185,15 @@ Edit the files under `web/glowdeck/` for the main screen, shared page helpers an
 7. Use **Test lights** to preview a five-second effect and verify restoration. **The test ends after five seconds even for power plays.** A live power play follows game state.
 8. Press **Start game lights**. Wait for the feed status, then close the page. **Stop & restore** cancels queued events and restores the captured lighting. Stop before editing settings. Monitoring starts disarmed after every reboot. It remains armed after a final until stopped or rebooted.
 
+<details>
+<summary>See the Sports page before monitoring starts</summary>
+
+<img src="docs/images/sports-idle.png" width="290" alt="Upcoming game with monitoring stopped and Start game lights available">
+
+*Simulated schedule. A matchup can appear while Game lights still says Stopped. Tap Start game lights to begin monitoring.*
+
+</details>
+
 ## 4. Include other WLED lights
 
 Only the primary needs GlowDeck. Each selected receiver runs its own animation using stock WLED's local JSON API. You can leave **Receive UDP realtime** off. No matching presets or sync groups are required.
@@ -183,6 +202,10 @@ Only the primary needs GlowDeck. Each selected receiver runs its own animation u
 2. On the primary, stop monitoring and open **/sports → Settings → Other WLED lights**. Select up to four devices on the same IPv4 subnet or enter their IP addresses. Run **Detect** to check names, addresses, output lengths, matrices and maps. LED counts are optional and do not limit the effect.
 3. Tap **Test 5s** beside a receiver in Settings or on the main dashboard. Only that receiver should turn dim cyan for five seconds and return to its previous scene. This check leaves the primary, other receivers and saved settings alone.
 4. Press **Save to controller**. Try **Test lights → Team goal → Test** to preview the primary and all selected lights together. Check that each resumes its own scene after five seconds. Start monitoring only on the primary.
+
+<img src="docs/images/sports-receivers.png" width="290" alt="Porch and Chromance listed under Other WLED lights with Test 5s buttons">
+
+*In this example, Porch and Chromance are available to test. Unsaved means you still need to tap Save to controller.*
 
 **Mapped displays such as Chromance** use their own WLED map and segment bounds. The realtime **Respect LED Maps** switch has no effect on these commands. If part of the display stays dark, try the same effect directly in WLED and check segment coverage, segment brightness, the active map and output configuration. GlowDeck targets every configured active segment, including switched-off and unselected segments. It preserves the layout and restores individual segment power states.
 
