@@ -1,0 +1,26 @@
+name: Capture documentation screenshots
+on:
+  push:
+    branches: [docs/capture-glowdeck-screens]
+permissions:
+  contents: read
+jobs:
+  capture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          mkdir shots
+          npm install --no-save --package-lock=false playwright@1.55.1
+          npx playwright install chromium
+          node capture.cjs
+      - run: SCREENSHOTS=shots node tests/dashboard.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          retention-days: 1
+          name: glowdeck-screens
+          path: shots/
