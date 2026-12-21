@@ -1496,6 +1496,22 @@ dialog.sheet .lstIname { -webkit-filter: none; filter: none; }
 .gsBlk,.gsGap,.gsOvl{position:absolute;top:20px;height:30px;box-sizing:border-box}
 .gsBlk{background:var(--c);border-radius:var(--gd-r-xs);border:2px solid var(--c-2);display:flex;align-items:center;justify-content:center;overflow:hidden;cursor:pointer;color:#fff;font:700 var(--gd-fs-s) system-ui;letter-spacing:2px;text-shadow:0 1px 2px #0008;white-space:nowrap}
 .gsBlk.sel{outline:2px solid var(--c-f);outline-offset:1px;z-index:1}
+.gsBlk.sel{touch-action:none;cursor:grab}
+.gsBlk:focus-visible{outline:2px solid var(--gd-brand);outline-offset:2px;z-index:2}
+@media (hover:hover){.gsBlk{cursor:grab}}
+.gsLn{letter-spacing:0;font-weight:600;overflow:hidden;text-overflow:ellipsis;padding:0 6px}
+.gsE:after{top:4px;bottom:4px}
+.gsRL{position:absolute;left:0;font:600 var(--gd-fs-xs) system-ui;color:var(--c-b)}
+.gsRes{position:absolute;height:16px;box-sizing:border-box;background:repeating-linear-gradient(135deg,var(--c) 0 5px,var(--c2) 5px 8px);border-right:1px solid var(--c-2)}
+.gsRes[data-gap]{background:repeating-linear-gradient(45deg,#ffffff14 0 5px,transparent 5px 10px);border:1px dashed var(--c-6)}
+.gsLy{font-weight:600;color:var(--c-d)}
+.gsBmL{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:6px;font-size:var(--gd-fs-s);color:var(--c-b)}
+.gsBm{height:34px;max-width:55%;padding:0 8px;border:1px solid var(--c-4);border-radius:var(--gd-r-m);background:var(--c-3);color:var(--c-f);font:var(--gd-fs-s) system-ui}
+.gsZs{display:flex;gap:4px}
+.gsZ{position:relative;width:36px;height:36px;border-radius:50%;border:1px solid var(--c-5);background:var(--c-3);color:var(--c-f);font:600 var(--gd-fs-l) system-ui;cursor:pointer;padding:0}
+.gsZ:disabled{opacity:.35;cursor:default}
+.gsZ:after{content:"";position:absolute;inset:-4px}
+.gsMi small{display:block;font-weight:400;color:var(--c-b);font-size:var(--gd-fs-s);margin-top:2px}
 .gsBlk.pk{box-shadow:inset 0 0 0 3px #fff8}
 .gsGap{background:repeating-linear-gradient(45deg,#ffffff14 0 5px,transparent 5px 10px);border:1px dashed var(--c-6);border-radius:var(--gd-r-xs)}
 .gsOvl{background:repeating-linear-gradient(-45deg,#ff8a00cc 0 4px,#0000 4px 8px);pointer-events:none;z-index:2;border-top:3px solid #ff8a00}
