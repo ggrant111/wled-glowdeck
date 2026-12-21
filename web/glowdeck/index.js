@@ -2170,6 +2170,7 @@ function updateSelectedFx()
 		// Display selected effect name on button in simplified UI
 		let selectedNameOnlyAscii = selectedName.replace(/[^\x00-\x7F]/g, "");
 		gId('fxName').textContent = gsFx(selectedFx);
+		if (gId('gdAdjust')?.classList.contains('gdModal')) gdFxSheet();
 		if (!simplifiedUI) gdRender();
 		if (simplifiedUI) {
 			gId("fxbtn").innerText = "Effect: " + selectedNameOnlyAscii;
@@ -2297,6 +2298,7 @@ function readState(s,command=false)
 	}
 
 	const targets = s.seg.filter(seg=>seg.sel);
+	if (gId('gdSegs')?.open) setTimeout(gdSegRender); // after gsSync has the new segments
 	gId('segName').textContent = targets.length>1 ? targets.length+' selected' : i.n || 'Segment '+i.id;
 	var cd = gId('csl').querySelectorAll("button");
 	for (let e = cd.length-1; e >= 0; e--) {
@@ -2493,6 +2495,7 @@ function setEffectParameters(idx)
 	}
 	pall.textContent = text;
 	gId('paletteRow').hidden = palw.style.display==='none';
+	if (gId('gdAdjust')?.classList.contains('gdModal')) gdFxSheet(); // sliders for a newly chosen effect
 	// not all color selectors shown, hide palettes created from color selectors
 	// NOTE: this will disallow user to select "* Color ..." palettes which may be undesirable in some cases or for some users
 	//for (let e of (gId('pallist').querySelectorAll('.lstI')||[])) {
@@ -4178,10 +4181,15 @@ function gdStore(key,a) {
 function gdInit(){
  let sheet=d.createElement('dialog');
  sheet.id='gdAdjust';sheet.className='sheet';
- sheet.innerHTML='<div class="sheeth"><span></span><button class="btn" onclick="this.closest(\'dialog\').close()">Done</button></div>';
- sheet.append(gId('sliders'));d.body.append(sheet);
- // docked over the bottom of the list, which keeps scrolling and tapping
- sheet.addEventListener('close',gdDock);
+ sheet.innerHTML='<div class="sheeth"><span id="gdAdjustT"></span><span class="gdSheetBtns"><button class="btn gdChange" type="button">Change effect</button><button class="btn" type="button" onclick="this.closest(\'dialog\').close()">Done</button></span></div>';
+ sheet.setAttribute('aria-labelledby','gdAdjustT');
+ let none=d.createElement('p');none.className='gdNoSet';none.hidden=true;
+ sheet.append(gId('sliders'),none);d.body.append(sheet);
+ // On Effects it docks over the bottom of the list, which keeps scrolling and tapping. Opened
+ // from Colors it is a modal sheet: the current effect's controls without leaving the tab.
+ sheet.addEventListener('close',()=>{sheet.classList.remove('gdModal');gdDock()});
+ sheet.querySelector('.gdChange').onclick=gdChangeFx;
+ gdBackdropClose(sheet);
  d.addEventListener('keydown',e=>{if(e.key==='Escape'&&sheet.open)sheet.close()});
  gId('fx').classList.add('library');
  gdRender();
@@ -4193,7 +4201,92 @@ function gdQP(ids){
  r.hidden=!ids.length;updatePA();size();
 }
 function gdDock(){
- let s=gId('gdAdjust');gId('Effects').style.paddingBottom=s&&s.open?s.offsetHeight+'px':'';
+ let s=gId('gdAdjust');gId('Effects').style.paddingBottom=s&&s.open&&!s.classList.contains('gdModal')?s.offsetHeight+'px':'';
+}
+// A tap on a modal sheet's backdrop closes it.
+function gdBackdropClose(dlg){
+ dlg.addEventListener('click',e=>{
+  if(e.target!==dlg)return;
+  const r=dlg.getBoundingClientRect();
+  if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)dlg.close();
+ });
+}
+// Colors → Effect: the playing effect's name and only the sliders and options it uses.
+function gdOpenFx(){
+ const sheet=gId('gdAdjust');
+ if(!sheet)return openTab(1);
+ if(sheet.open)sheet.close();
+ gdFxSheet();
+ sheet.classList.add('gdModal');
+ sheet.showModal();
+ sheet.querySelector('.gdChange').focus({preventScroll:true});
+}
+function gdFxSheet(){
+ const sheet=gId('gdAdjust');
+ if(!sheet)return;
+ const name=gsFx(selectedFx),used=gId('sliders').querySelectorAll('.slider:not(.hide),#fxopt:not(.fade) .ochkl:not(.hide)').length;
+ gId('gdAdjustT').textContent=name;
+ const none=sheet.querySelector('.gdNoSet');
+ none.hidden=!!used;
+ none.textContent=name+' has no settings to adjust.';
+}
+// From the sheet to the full library, scrolled to the playing effect.
+function gdChangeFx(){
+ gId('gdAdjust').close();
+ gId('gdSearch').value='';gId('gdGroup').selectedIndex=0;gdRender();
+ openTab(1);
+ requestAnimationFrame(()=>gId('gdGrid').querySelector(`[data-fx="${selectedFx}"]`)?.scrollIntoView({block:'center'}));
+}
+// Colors → Segments: which segments the Colors and Effects controls change, and their power.
+// Layout changes stay on the Segments tab.
+function gdSegSheet(){
+ let dlg=gId('gdSegs');
+ if(!dlg){
+  dlg=d.createElement('dialog');
+  dlg.id='gdSegs';dlg.className='sheet';dlg.setAttribute('aria-labelledby','gdSegsT');
+  dlg.innerHTML='<div class="sheeth"><span id="gdSegsT">Segments</span><button class="btn btn-xs" type="button" aria-label="Close"><i class="icons rot45">&#xe18a;</i></button></div>'+
+   '<p class="gdSegHelp">Colors and effects change the ticked segments.</p><div id="gdSegList"></div>'+
+   '<div class="gdSegFoot"><button class="btn" type="button" data-a="all">Select all</button><button class="btn" type="button" data-a="edit">Edit segments</button></div>';
+  d.body.append(dlg);
+  dlg.querySelector('.sheeth .btn').onclick=()=>dlg.close();
+  dlg.querySelector('[data-a=all]').onclick=()=>gdSegPick(gdSegLive().map(g=>g.id));
+  dlg.querySelector('[data-a=edit]').onclick=()=>{dlg.close();openTab(2)};
+  gdBackdropClose(dlg);
+ }
+ gdSegRender();
+ dlg.showModal();
+}
+function gdSegLive(){return (gs.live||[]).filter(g=>g.stop>g.start)}
+function gdSegPick(ids){
+ const segs=gdSegLive();
+ if(!ids.length){showToast('Keep at least one segment selected');gdSegRender();return}
+ requestJson({mainseg:ids[0],seg:segs.map(g=>({id:g.id,sel:ids.includes(g.id)}))});
+}
+function gdSegRender(){
+ const dlg=gId('gdSegs');
+ if(!dlg)return;
+ const list=gId('gdSegList'),segs=gdSegLive();
+ list.replaceChildren();
+ for(const g of segs){
+  const row=d.createElement('div'),label=d.createElement('label'),box=d.createElement('input'),sw=d.createElement('span'),text=d.createElement('span'),pw=d.createElement('button');
+  row.className='gdSegRow';
+  box.type='checkbox';box.checked=!!g.sel;
+  box.onchange=()=>gdSegPick([...list.querySelectorAll('input')].map((b,i)=>b.checked?segs[i].id:-1).filter(i=>i>=0));
+  const c=g.col?.[0]||[0,0,0];
+  sw.className='gdSegSw';sw.style.background=`rgb(${c[0]},${c[1]},${c[2]})`;
+  const name=g.n||'Segment '+g.id;
+  text.innerHTML='<b></b><small></small>';
+  text.firstChild.textContent=name;
+  text.lastChild.textContent='LEDs '+g.start+'–'+(g.stop-1)+' · '+gsFx(g.fx);
+  label.append(box,sw,text);
+  pw.type='button';pw.className='gdSegPw'+(g.on?' act':'');
+  pw.setAttribute('aria-pressed',!!g.on);pw.setAttribute('aria-label','Power '+name);
+  pw.innerHTML='<i class="icons">&#xe08f;</i>';
+  pw.onclick=()=>requestJson({seg:{id:g.id,on:!g.on}});
+  row.append(label,pw);
+  list.append(row);
+ }
+ if(!segs.length)list.textContent='No segments on this controller.';
 }
 function gdSimple(){
  gId('fx').classList.remove('library');

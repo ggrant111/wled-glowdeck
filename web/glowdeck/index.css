@@ -1807,6 +1807,30 @@ h1,.gsTop b {font-size:var(--gd-fs-2xl);letter-spacing:-.9px}
 #gdGrid button[aria-pressed=true] {color:#ff597f}
 #gdGrid canvas {margin:2px 0 14px}
 #gdAdjust[open] {border-radius:var(--gd-r-xl) var(--gd-r-xl) 0 0}
+/* Colors → Effect and Colors → Segments open sheets instead of switching tabs */
+#gdAdjust.gdModal[open]{inset:auto 0 0;max-height:min(80vh,640px);animation:sheetin .22s ease-out}
+@media (min-width:640px){#gdAdjust.gdModal[open]{inset:0;margin:auto;border-radius:var(--gd-r-xl);width:min(100vw - 48px,480px)}}
+#gdAdjust:not(.gdModal) .gdChange{display:none}
+.gdSheetBtns{display:flex;gap:6px}
+#gdAdjust .gdSheetBtns .btn{margin:0;min-height:40px;padding:0 14px}
+#gdAdjust .gdChange{color:var(--c-f);background:var(--c-3)}
+.gdNoSet{color:var(--c-b);font-size:var(--gd-fs-base);margin:18px 4px 10px;text-align:left}
+#gdSegs{height:fit-content;max-height:min(80vh,640px);text-align:left}
+.gdSegHelp{color:var(--c-b);font-size:var(--gd-fs-m);margin:0 4px 10px}
+#gdSegList{display:grid;gap:8px}
+.gdSegRow{display:flex;align-items:center;gap:8px;padding:0 6px 0 0;border:1px solid var(--line);border-radius:var(--gd-r-m);background:var(--c-2)}
+.gdSegRow:has(:checked){border-color:var(--accent)}
+.gdSegRow label{flex:1;display:flex;align-items:center;gap:12px;min-height:56px;padding:6px 12px;cursor:pointer;min-width:0}
+.gdSegRow input{flex:none;width:20px;height:20px;margin:0;accent-color:var(--accent)}
+.gdSegSw{flex:none;width:14px;height:14px;border-radius:50%;box-shadow:inset 0 0 0 1px #fff3}
+.gdSegRow label>span:last-child{display:flex;flex-direction:column;min-width:0}
+.gdSegRow b{font-weight:600;font-size:var(--gd-fs-base);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gdSegRow small{color:var(--c-b);font-size:var(--gd-fs-s);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gdSegPw{flex:none;width:44px;height:44px;border-radius:50%;border:1px solid var(--line);background:var(--c-3);color:var(--c-b);display:flex;align-items:center;justify-content:center;cursor:pointer}
+.gdSegPw.act{background:var(--gd-accent-tint);color:var(--accent);border-color:var(--accent)}
+.gdSegFoot{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;margin-top:12px}
+.gdSegFoot .btn{margin:0;width:auto;min-height:46px}
+.gdSegFoot [data-a=edit]{background:var(--c-3);color:var(--c-f)}
 #gdAdjust #sliders {max-width:none}
 #gdAdjust .btn {color:var(--accent);font-weight:600}
 #gsb {padding:0;max-width:840px}
