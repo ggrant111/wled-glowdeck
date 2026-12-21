@@ -114,18 +114,20 @@ bool trusted(const char* url){
 }
 // Names the host, the ESP-IDF error and the memory left, so a failure can be told apart from
 // low memory on boards without PSRAM.
-// With the TLS layer's own error (e.g. a failed allocation, handshake or DNS lookup) and its
-// mbedTLS code where there is one.
-const char* connectFailed(const char* url,esp_err_t err,int tls,int flags){
+// With the TLS layer's own error (`last`, e.g. a failed handshake or DNS lookup), the mbedTLS code
+// behind it (`tls`, stored positive: 0x3000 is MBEDTLS_ERR_X509_FATAL_ERROR, which the certificate
+// bundle returns when it cannot verify the chain) and the certificate verification flags.
+const char* connectFailed(const char* url,esp_err_t err,esp_err_t last,int tls,int flags){
   static char why[200];
   const char* host=strstr(url,"://");
   host=host?host+3:url;
   const char* end=strchr(host,'/');
-  const char* name=esp_err_to_name(tls?esp_err_t(tls):err);
+  const char* name=esp_err_to_name(last>0?last:err);
   if(!strncmp(name,"ESP_ERR_",8))name+=8;
   snprintf(why,sizeof(why),"Could not connect to %.*s (%s",int(end?end-host:strlen(host)),host,name);
   size_t n=strlen(why);
-  if(flags)n+=snprintf(why+n,sizeof(why)-n," -0x%04X",unsigned(flags<0?-flags:flags));
+  if(tls)n+=snprintf(why+n,sizeof(why)-n,", mbedTLS -0x%04X",unsigned(tls<0?-tls:tls));
+  if(flags)n+=snprintf(why+n,sizeof(why)-n,", flags 0x%X",unsigned(flags));
   snprintf(why+n,sizeof(why)-n,", %u KiB free, largest block %u KiB). Try again.",tlsFree()/1024,tlsBlock()/1024);
   return why;
 }
@@ -207,6 +209,7 @@ const char* open(Get& g,const char* path,const char* range=nullptr,char* tag=nul
     // A TLS handshake can fail for a moment on a busy controller: try three times.
     esp_err_t err=ESP_FAIL;
     int tls=0,flags=0;
+    esp_err_t last=ESP_OK;
     for(int attempt=0;attempt<3 && err!=ESP_OK;attempt++){
       if(attempt){g.close();vTaskDelay(pdMS_TO_TICKS(2000));waitForSports();}
       if(!heapReady())return lowMemory("for HTTPS");
@@ -226,9 +229,9 @@ const char* open(Get& g,const char* path,const char* range=nullptr,char* tag=nul
       esp_http_client_set_header(g.h,"Accept-Encoding","identity");
       if(range)esp_http_client_set_header(g.h,"Range",range);
       err=esp_http_client_open(g.h,0);
-      if(err!=ESP_OK)esp_http_client_get_and_clear_last_tls_error(g.h,&tls,&flags);
+      if(err!=ESP_OK)last=esp_http_client_get_and_clear_last_tls_error(g.h,&tls,&flags);
     }
-    if(err!=ESP_OK)return connectFailed(url.get(),err,tls,flags);
+    if(err!=ESP_OK)return connectFailed(url.get(),err,last,tls,flags);
     g.length=esp_http_client_fetch_headers(g.h);
     const int code=esp_http_client_get_status_code(g.h);
     if(code==200 || code==206)return nullptr;
