@@ -87,7 +87,40 @@ static void matchup() {
   bri = originalBrightness;
 }
 
+// The color says whose moment it is; pressure pulses with the sport's signal.
+static uint32_t rgb(const gd::Lights::Event& e,int i) {
+  return uint32_t(e.colors[i][0])<<16 | uint32_t(e.colors[i][1])<<8 | e.colors[i][2];
+}
+static void eventColors() {
+  using gd::Lights;
+  Lights::Event e{};
+  const Lights::Pair kc={0xE31837,0xFFB81C}, dal={0x041E42,0x869397}, lv={0x111111,0xA5ACAF};
+  // Red zone: our navy pulses (Fade) against red.
+  assert(Lights::recipe(e,4,&dal,200,&kc,false,gd::Football));
+  assert(e.fx==12 && rgb(e,0)==0x041E42 && rgb(e,1)==0xFF0000);
+  // Opponent red zone: their color, not ours. A red club falls back to its gold.
+  assert(Lights::recipe(e,5,&dal,200,&kc,false,gd::Football));
+  assert(e.fx==12 && rgb(e,0)==0xFFB81C && rgb(e,1)==0xFF0000);
+  // Hockey power play pulses with penalty amber; baseball threat with white.
+  assert(Lights::recipe(e,4,&dal,200,&kc,false,gd::Hockey) && rgb(e,1)==0xFFB000);
+  assert(Lights::recipe(e,5,&dal,200,&kc,false,gd::Baseball) && rgb(e,0)==0xE31837 && rgb(e,1)==0xFFFFFF);
+  // Black is off on a strip: black and silver pulse in silver.
+  assert(Lights::recipe(e,5,&dal,200,&lv,false,gd::Football) && rgb(e,0)==0xA5ACAF);
+  // Basketball crunch time has no side: ours against theirs.
+  assert(Lights::recipe(e,4,&dal,200,&kc,false,gd::Basketball) && rgb(e,0)==0x041E42 && rgb(e,1)==0xE31837);
+  // Opponent score and loss show their color; start and period show both.
+  assert(Lights::recipe(e,3,&dal,200,&kc,false,gd::Football) && rgb(e,0)==0xE31837 && !rgb(e,1));
+  assert(Lights::recipe(e,11,&dal,200,&kc,false,gd::Football) && rgb(e,0)==0xE31837 && e.level==30);
+  assert(Lights::recipe(e,1,&dal,200,&kc,false,gd::Football) && e.fx==3 && rgb(e,0)==0x041E42 && rgb(e,1)==0xE31837);
+  // Before the opponent is known, silver stands in. Our own events need only us.
+  assert(Lights::recipe(e,5,&dal,200,nullptr,false,gd::Football) && rgb(e,0)==0xC0C0C0);
+  assert(Lights::recipe(e,2,&dal,200,nullptr,false,gd::Football) && rgb(e,1)==0x041E42);
+  // The brightness limit still caps every event.
+  assert(Lights::recipe(e,2,&dal,40,&kc,false,gd::Football) && e.level==40);
+}
+
 int main() {
+  eventColors();
   matchup();
   gd::Lights lights;
 

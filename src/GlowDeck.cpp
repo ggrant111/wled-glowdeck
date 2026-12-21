@@ -249,10 +249,11 @@ class Sports final : public Usermod {
     if(fx==None){release();return;}
     if(restoring)return;
     attempted=fx;
-    Lights::Pair away, home, mine;
+    Lights::Pair away, home, mine, them;
     const int a=first();
     const bool ok=fx==Matchup ? lights.matchup(side(a,away),side(1-a,home),view.cfg.limit)
-                               : lights.show(fx,own(mine),view.cfg.presets[fx],view.cfg.limit);
+                               : lights.show(fx,own(mine),view.cfg.presets[fx],view.cfg.limit,
+                                             opponent(them),leagues[view.cfg.league].kind);
     if(ok) {
       if(fx==Matchup && view.active!=None)view.note(view.active,"Restored");
       view.error="";
@@ -320,6 +321,12 @@ class Sports final : public Usermod {
     if(!g.color[i])return nullptr;
     p={g.color[i],g.alt[i]?g.alt[i]:0xFFFFFF};
     return &p;
+  }
+  // The other club in the followed game, or null before a game is known.
+  const Lights::Pair* opponent(Lights::Pair& p) const {
+    const Game& g=view.game;
+    if(!g.away[0] || !g.home[0])return nullptr;
+    return side(g.isHome?0:1,p);
   }
   void clearGame() {
     view.game=Game(); view.seen=false; view.http=0; group=0;
@@ -528,10 +535,11 @@ public:
     const bool playing=(view.armed || view.testing) && view.active<None && !restoring;
     const bool split=view.armed && shown==Matchup && (view.cfg.colors&2) && !restoring;
     const Effect event=identify ? (view.testing?Before:None) : playing?view.active:split?Matchup:None;
-    Lights::Pair mine, away, home;
+    Lights::Pair mine, away, home, them;
     remote.loop(identify?probe:view.cfg.receivers, identify?&probeId:view.cfg.ids,
                 event,own(mine),identify?probeLevel:view.cfg.limit,identify,now,network.busy() || alerts.busy(),
-                event==Matchup?side(first(),away):nullptr,event==Matchup?side(1-first(),home):nullptr);
+                event==Matchup?side(first(),away):nullptr,event==Matchup?side(1-first(),home):nullptr,
+                identify?nullptr:opponent(them),leagues[view.cfg.league].kind);
     if(identify && !view.testing && !remote.pending()) {
       probeLevel=0;
       view.identifying[0]=0;
