@@ -45,6 +45,8 @@ struct Settings {
   // 2.10.16: which team's colors fill the first half of the strip, taken from the old spare bytes.
   // 0 away (default), 1 home, 2 the followed team, 3 the opponent.
   uint8_t order=0, spare=0;
+  // After 2.10.22: WLED segments the built-in effects use, one bit per segment ID. 0: every segment.
+  uint32_t segs=0;
   static constexpr uint16_t defaultAlerts=1<<Start|1<<Goal|1<<Against|1<<Win|1<<Loss;
   bool valid() const {
     if(!limit || delay>180 || team[3] || league>=leagueCount)return false;
@@ -65,10 +67,11 @@ struct Settings {
     static_assert(offsetof(Settings,ids)==42,"Keep 2.0.1 receiver layout");
     static_assert(offsetof(Settings,espnTeam)==224,"Keep the 2.5 settings layout");
     static_assert(offsetof(Settings,ntfy)==236,"Keep the 2.6 settings layout");
-    static_assert(sizeof(Settings)==336,"Settings must have no padding");
+    static_assert(offsetof(Settings,segs)==336,"Keep the 2.10.16 settings layout");
+    static_assert(sizeof(Settings)==340,"Settings must have no padding");
     bool ok=write ? nvs_set_blob(h,"sports_v2",this,n)==ESP_OK && nvs_commit(h)==ESP_OK
                   : nvs_get_blob(h,"sports_v2",&copy,&n)==ESP_OK &&
-                    (n==sizeof(Settings) || n==offsetof(Settings,ntfy) || n==offsetof(Settings,espnTeam) || n==offsetof(Settings,receivers) ||
+                    (n==sizeof(Settings) || n==offsetof(Settings,segs) || n==offsetof(Settings,ntfy) || n==offsetof(Settings,espnTeam) || n==offsetof(Settings,receivers) ||
                      n==offsetof(Settings,ids)) && copy.valid();
     nvs_close(h);
     if(!write && ok)*this=copy;
@@ -99,6 +102,8 @@ struct Settings {
     alerts=json["alerts"].is<uint16_t>()?json["alerts"].as<uint16_t>():defaultAlerts;
     // Clients from before 2.10.16 send no order: away colors come first, as before.
     order=json["order"].is<uint8_t>()?json["order"].as<uint8_t>():0;
+    // Older clients send no segments: every segment, as WLED selection no longer applies.
+    segs=json["segs"].is<uint32_t>()?json["segs"].as<uint32_t>():0;
     delay=json["delay"];
     limit=json["limit"];
     for(unsigned i=0;i<None;++i) {
@@ -155,6 +160,7 @@ struct Status {
     o["colors"]=bool(cfg.colors&1);
     o["share"]=bool(cfg.colors&2);
     o["order"]=cfg.order;
+    o["segs"]=cfg.segs;
     o["isHome"]=game.isHome;
     o["temporary"]=temporary;
     copyField(o,"identifying",identifying);
@@ -287,6 +293,7 @@ class Sports final : public Usermod {
     if(fx==None){release();return;}
     if(restoring)return;
     attempted=fx;
+    lights.target(view.cfg.segs);
     Lights::Pair away, home, mine, them;
     const int a=first();
     const bool ok=fx==Matchup ? lights.matchup(side(a,away),side(1-a,home),view.cfg.limit)

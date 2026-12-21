@@ -46,14 +46,16 @@ class Lights {
     return scene(0, away, 0, limit, home, true);
   }
 
+  // Segments the built-in effects use: one bit per WLED segment ID, 0 for every active segment.
+  // Presets chosen for an event keep their own segments.
+  void target(uint32_t mask) { mask_ = mask; }
+
   // Called from WLED's overlay hook after segment grouping/mirroring. Reuse
   // the frame WLED already owns and never modify the user's segment layout.
   // The first half gets the first pair passed to matchup(), which follows the strip order.
   void drawMatchup() const {
     if (!awayColor_ || pending_ || realtimeMode || !bri) return;
-    const unsigned n = strip.getLengthTotal();
-    for (unsigned i = 0; i < n; ++i)
-      strip.setPixelColor(i, i < n/2 ? awayColor_ : homeColor_);
+    each([&](unsigned i, unsigned k, unsigned n) { strip.setPixelColor(i, k < n/2 ? awayColor_ : homeColor_); });
   }
 
   // Built-in events add a layer on the primary only (receivers run the plain
@@ -62,19 +64,18 @@ class Lights {
   void draw() const {
     if (awayColor_) { drawMatchup(); return; }
     if (accent_ == Plain || pending_ || realtimeMode || !bri) return;
-    const unsigned n = strip.getLengthTotal();
     const uint32_t t = millis() - accentFrom_;
     if (accent_ == Flash) {
       if (t >= flashMs) return; // then the event's own effect shows through
       const uint32_t c = t % 250 < 150 ? accentA_ : 0;
-      for (unsigned i = 0; i < n; ++i) strip.setPixelColor(i, c);
+      each([&](unsigned i, unsigned, unsigned) { strip.setPixelColor(i, c); });
       return;
     }
     // Same rate as the native Fade at speed 150 that receivers run.
     const uint32_t phase = t % pulseMs;
     const uint8_t mix = uint8_t((phase < pulseMs/2 ? phase : pulseMs - phase) * 510 / pulseMs);
     const uint32_t a = blend(accentA_, accentB_, mix), b = blend(accentB_, accentA_, mix);
-    for (unsigned i = 0; i < n; ++i) strip.setPixelColor(i, i < n/2 ? a : b);
+    each([&](unsigned i, unsigned k, unsigned n) { strip.setPixelColor(i, k < n/2 ? a : b); });
   }
   static constexpr uint32_t flashMs = 1500, pulseMs = 2340;
   static uint32_t blend(uint32_t a, uint32_t b, uint8_t mix) {
@@ -126,7 +127,43 @@ class Lights {
     playlist_ = -1;
   }
 
-  uint32_t awayColor_ = 0, homeColor_ = 0;
+  uint32_t awayColor_ = 0, homeColor_ = 0, mask_ = 0;
+
+  // The chosen segments that exist now, as a mask. 0 means every segment: none chosen, or none
+  // of the chosen ones is still configured.
+  uint32_t chosen() const {
+    if (!mask_) return 0;
+    uint32_t pick = 0;
+    for (unsigned s = 0; s < strip.getSegmentsNum() && s < 32; ++s)
+      if (mask_ >> s & 1 && strip.getSegment(s).isActive()) pick |= 1u << s;
+    return pick;
+  }
+  // Calls f(pixel, k, n) for the k-th of the n pixels the overlay paints: the whole strip, or the
+  // chosen 1D segments in segment order. A 2D segment's bounds aren't one pixel range, so a 2D
+  // choice paints the whole strip.
+  template <class F> void each(F f) const {
+    const unsigned total = strip.getLengthTotal();
+    const uint32_t pick = chosen();
+    unsigned n = 0;
+    for (unsigned s = 0; pick && s < strip.getSegmentsNum() && s < 32; ++s) {
+      if (!(pick >> s & 1)) continue;
+      const Segment& seg = strip.getSegment(s);
+      if (seg.is2D()) { n = 0; break; }
+      const unsigned stop = seg.stop < total ? seg.stop : total;
+      if (stop > seg.start) n += stop - seg.start;
+    }
+    if (!n) {
+      for (unsigned i = 0; i < total; ++i) f(i, i, total);
+      return;
+    }
+    unsigned k = 0;
+    for (unsigned s = 0; s < strip.getSegmentsNum() && s < 32; ++s) {
+      if (!(pick >> s & 1)) continue;
+      const Segment& seg = strip.getSegment(s);
+      const unsigned stop = seg.stop < total ? seg.stop : total;
+      for (unsigned i = seg.start; i < stop; ++i) f(i, k++, n);
+    }
+  }
   enum Accent : uint8_t { Plain, Halves, Flash };
   Accent accent_ = Plain;
   uint32_t accentA_ = 0, accentB_ = 0, accentFrom_ = 0;
@@ -422,22 +459,27 @@ class Lights {
     root["on"] = true;
     root["bri"] = r.level;
     root["tt"] = home ? 0 : 4;
-    JsonObject seg = root.createNestedObject("seg");
-    // Without "id", WLED applies one object to all selected segments.
-    const uint8_t first = strip.getFirstSelectedSegId();
-    if (!strip.getSegment(first).isSelected()) seg["id"] = first;
-    seg["on"] = true;
-    seg["frz"] = false;
-    seg["fx"] = r.fx;
-    seg["sx"] = r.speed;
-    seg["ix"] = r.intensity;
-    seg["pal"] = 0;
-    JsonArray colors = seg.createNestedArray("col");
-    for (auto& color : r.colors) {
-      JsonArray row = colors.createNestedArray();
-      for (unsigned i=0; i<3; ++i) row.add(color[i]);
+    // Every active segment, or the chosen ones, by ID: WLED's own segment selection doesn't matter.
+    JsonArray segs = root.createNestedArray("seg");
+    const uint32_t pick = chosen();
+    for (unsigned s = 0; s < strip.getSegmentsNum(); ++s) {
+      if (!strip.getSegment(s).isActive() || (pick && (s >= 32 || !(pick >> s & 1)))) continue;
+      JsonObject seg = segs.createNestedObject();
+      seg["id"] = s;
+      seg["on"] = true;
+      seg["frz"] = false;
+      seg["fx"] = r.fx;
+      seg["sx"] = r.speed;
+      seg["ix"] = r.intensity;
+      seg["pal"] = 0;
+      JsonArray colors = seg.createNestedArray("col");
+      for (auto& color : r.colors) {
+        JsonArray row = colors.createNestedArray();
+        for (unsigned i=0; i<3; ++i) row.add(color[i]);
+      }
     }
     if (pDoc->overflowed()) return fail("Not enough WLED JSON space");
+    if (!segs.size()) return fail("No active WLED segments");
     auto rgb=[](const uint8_t* c) { return uint32_t(c[0])<<16 | uint32_t(c[1])<<8 | c[2]; };
     if (home) {
       awayColor_ = rgb(r.colors[0]);

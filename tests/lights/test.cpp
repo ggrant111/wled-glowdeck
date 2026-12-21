@@ -1,4 +1,5 @@
 #include "../../src/Lights.h"
+#include <algorithm>
 #include <iostream>
 
 static void matchup() {
@@ -146,9 +147,84 @@ static void accents() {
   strip.count = 60;
 }
 
+// Built-in effects use every active segment by ID, whatever WLED has selected, or only the
+// chosen ones. The overlay layers follow the same segments.
+static void segments() {
+  using gd::Lights;
+  Lights lights;
+  const Lights::Pair dal={0x006847,0x111111}, wsh={0xC8102E,0x041E42};
+  strip.count = 60;
+  strip.segCount = 3;
+  for (unsigned i = 0; i < 3; ++i) {
+    strip.segs[i].start = uint16_t(i * 20);
+    strip.segs[i].stop = uint16_t(i * 20 + 20);
+    strip.segs[i].selected = !i;
+  }
+  auto ids = [] {
+    DynamicJsonDocument d(4096);
+    assert(!deserializeJson(d, current));
+    std::string out;
+    for (JsonObject seg : d["seg"].as<JsonArray>()) {
+      assert(seg["fx"].as<int>() >= 0 && seg["col"].size() == 3 && seg["on"] == true);
+      out += std::to_string(seg["id"].as<int>()) + ",";
+    }
+    return out;
+  };
+  auto paint = [&](uint32_t at) {
+    now = at;
+    std::fill(strip.pixels, strip.pixels + 60, 7u);
+    strip.painted = 0;
+    lights.draw();
+    return strip.painted;
+  };
+  // Every segment, though WLED has only segment 0 selected.
+  assert(lights.show(2, &dal, 0, 100, &wsh, gd::Hockey));
+  assert(ids() == "0,1,2,");
+  assert(paint(now) == 60 && strip.pixels[59] == 0x006847);
+  // Segment 1 only: the effect and the goal flash stay on LEDs 20-39.
+  lights.target(1u << 1);
+  assert(lights.show(2, &dal, 0, 100, &wsh, gd::Hockey));
+  assert(ids() == "1,");
+  assert(paint(now) == 20 && strip.pixels[19] == 7 && strip.pixels[20] == 0x006847 &&
+         strip.pixels[39] == 0x006847 && strip.pixels[40] == 7);
+  // Segments 0 and 2: the pressure halves split the chosen LEDs, 0-19 and 40-59.
+  lights.target(0b101);
+  assert(lights.show(5, &dal, 0, 100, &wsh, gd::Hockey));
+  assert(ids() == "0,2,");
+  assert(paint(now) == 40 && strip.pixels[0] == 0xC8102E && strip.pixels[19] == 0xC8102E &&
+         strip.pixels[20] == 7 && strip.pixels[40] == 0xFFB000 && strip.pixels[59] == 0xFFB000);
+  // Team colors between events follow the same split.
+  strip.painted = 0;
+  assert(lights.matchup(&dal, &wsh, 100));
+  assert(ids() == "0,2,");
+  std::fill(strip.pixels, strip.pixels + 60, 7u);
+  lights.drawMatchup();
+  assert(strip.painted == 40 && strip.pixels[0] == 0x006847 && strip.pixels[30] == 7 && strip.pixels[59] == 0xC8102E);
+  // A chosen segment that no longer exists: every segment again.
+  lights.target(1u << 3);
+  assert(lights.show(2, &dal, 0, 100, &wsh, gd::Hockey));
+  assert(ids() == "0,1,2," && paint(now) == 60);
+  // A 2D segment's bounds aren't one pixel range: its flash covers the whole strip.
+  strip.segs[1].twoD = true;
+  lights.target(1u << 1);
+  assert(lights.show(2, &dal, 0, 100, &wsh, gd::Hockey));
+  assert(ids() == "1," && paint(now) == 60);
+  strip.segs[1].twoD = false;
+  // An inactive segment is skipped.
+  lights.target(0);
+  strip.segs[2].stop = strip.segs[2].start;
+  assert(lights.show(2, &dal, 0, 100, &wsh, gd::Hockey));
+  assert(ids() == "0,1,");
+  assert(lights.restore());
+  strip.segCount = 1;
+  strip.segs[0] = Segment{};
+  strip.count = 60;
+}
+
 int main() {
   eventColors();
   accents();
+  segments();
   matchup();
   gd::Lights lights;
 

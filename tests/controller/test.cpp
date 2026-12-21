@@ -665,7 +665,7 @@ static void espnFlow() {
   assert(commits==before);
   espnSend(app,"save","nba",13);
   tick(app);
-  assert(commits==before+1 && blob.size()==336);
+  assert(commits==before+1 && blob.size()==340);
   // No game today: the team endpoint supplies the next one.
   replies(app,{{board,none},{team,R"({"team":{"id":"13","groups":{"id":"4"},"nextEvent":[)"+espnEvent("pre",0,0)+"]}}"}});
   auto info=status(app);
@@ -682,6 +682,15 @@ static void espnFlow() {
     gd::Sports older;
     older.setup();
     assert(status(older)["league"]=="nhl" && status(older)["team"]=="DAL");
+    blob=saved;
+    blob[336]=0b101; // segments 0 and 2
+    gd::Sports chosen;
+    chosen.setup();
+    assert(status(chosen)["segs"]==5 && status(chosen)["league"]=="nba");
+    blob.resize(336); // up to 2.10.22: no segment choice, so every segment
+    gd::Sports before23;
+    before23.setup();
+    assert(status(before23)["segs"]==0 && status(before23)["league"]=="nba" && status(before23)["order"]==0);
     blob=saved;
     blob.resize(236); // 2.6 to 2.8 had no alert settings
     gd::Sports before29;
@@ -778,7 +787,7 @@ static void phoneAlerts() {
   assert(status(app)["alertAge"]==0 && status(app)["alertError"]=="");
   // Only goals and wins are selected. Save, then monitor a game.
   alertSend(app,"save","https://ntfy.sh/glowdeck-test",1<<gd::Goal|1<<gd::Win);
-  assert(commits==before+1 && blob.size()==336 && status(app)["alerts"]==(1<<gd::Goal|1<<gd::Win));
+  assert(commits==before+1 && blob.size()==340 && status(app)["alerts"]==(1<<gd::Goal|1<<gd::Win));
   assert(status(app)["ntfy"]=="https://ntfy.sh/glowdeck-test");
   reply(app,scores,schedule("1551"));
   alertSend(app,"start","https://ntfy.sh/glowdeck-test",1<<gd::Goal|1<<gd::Win);

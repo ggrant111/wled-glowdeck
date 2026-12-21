@@ -108,13 +108,19 @@ details details summary{font-size:var(--gd-fs-base);min-height:52px}
 label,input{display:block;width:100%}
 label{margin:14px 0 6px;font-size:var(--gd-fs-base);font-weight:500}
 #rules label,#alertset label{margin:8px 0}
-[hidden],#rules label[hidden]{display:none}
+[hidden],#rules label[hidden]{display:none!important}
 #rules input{width:84px}
 #alertset input{flex:none;width:22px;height:22px;min-height:0;padding:0}
 #ntfy{flex:1}
 #tests .row,#limit{margin-bottom:12px}
 #peers .row{margin-top:8px}
-#order{border:0;margin:14px 0 0;padding:0;display:grid;gap:8px;min-width:0}
+#order,#segs{border:0;margin:14px 0 0;padding:0;display:grid;gap:8px;min-width:0}
+#segs legend{padding:0;margin-bottom:2px;font-size:var(--gd-fs-base);font-weight:500}
+#segs .row{margin:0}
+#seglist{display:grid;gap:6px}
+#seglist label{display:flex;align-items:center;gap:12px;margin:0;padding:10px 12px;min-height:48px;border:1px solid var(--line);border-radius:var(--gd-r-m);background:var(--control);cursor:pointer}
+#seglist label:has(:checked){border-color:var(--ok)}
+#seglist input{flex:none;width:20px;height:20px;min-height:0;margin:0}
 #order legend{padding:0;margin-bottom:6px;font-size:var(--gd-fs-base);font-weight:500}
 #order label{display:flex;align-items:center;gap:12px;margin:0;padding:10px 12px;min-height:52px;border:1px solid var(--line);border-radius:var(--gd-r-m);background:var(--control);cursor:pointer}
 #order label:has(:checked){border-color:var(--ok);box-shadow:inset 0 0 0 1px var(--ok)}
@@ -136,10 +142,10 @@ label{margin:14px 0 6px;font-size:var(--gd-fs-base);font-weight:500}
 #lineup b{display:block;color:var(--ink);font-size:var(--gd-fs-base)}
 #peers .use{margin-top:8px;color:var(--ok)}
 #targets .row input:first-child{flex:1}
-#colors,#share{appearance:none;-webkit-appearance:none;flex:none;width:48px;min-height:0;height:29px;padding:0;border-radius:var(--gd-r-pill);background:var(--switch);border:0;position:relative;cursor:pointer;transition:background .2s}
-#colors:before,#share:before{content:"";position:absolute;inset:3px auto 3px 3px;width:23px;border-radius:50%;background:white;box-shadow:0 1px 4px #0002;transition:transform .2s}
-#colors:checked,#share:checked{background:var(--lime)}
-#colors:checked:before,#share:checked:before{transform:translateX(19px);background:#151711}
+#colors,#share,#segall{appearance:none;-webkit-appearance:none;flex:none;width:48px;min-height:0;height:29px;padding:0;border-radius:var(--gd-r-pill);background:var(--switch);border:0;position:relative;cursor:pointer;transition:background .2s}
+#colors:before,#share:before,#segall:before{content:"";position:absolute;inset:3px auto 3px 3px;width:23px;border-radius:50%;background:white;box-shadow:0 1px 4px #0002;transition:transform .2s}
+#colors:checked,#share:checked,#segall:checked{background:var(--lime)}
+#colors:checked:before,#share:checked:before,#segall:checked:before{transform:translateX(19px);background:#151711}
 #mode{font-weight:550}
 #revert{flex-shrink:0}
 #save{flex:1}
@@ -232,6 +238,11 @@ footer{text-align:center;padding-top:18px}
 <input id="delay" type="number" inputmode="numeric" min="0" max="180" required disabled>
 <label for="limit">Built-in brightness limit (1–255)</label>
 <input id="limit" type="number" inputmode="numeric" min="1" max="255" required disabled>
+<fieldset id="segs" hidden><legend>Game effect segments</legend>
+<label class="row">All segments<input id="segall" type="checkbox" checked disabled></label>
+<div id="seglist" hidden></div>
+<small>Built-in game effects and team colors use these WLED segments on this controller. A preset chosen for an event uses its own segments.</small>
+</fieldset>
 <details id="peers">
 <summary>Other WLED lights <small id="count">0/4</small></summary>
 <small>Each light uses its own segments. Keep port 80 reachable. LED counts are optional. If the primary loses power, reselect your normal scenes in WLED.</small>
@@ -416,6 +427,37 @@ function lineup(){
   $('mode').className=dirty||state?.temporary?'bad':'good';
   $('revert').disabled=busy||!!locked()||!online||!(dirty||state?.temporary);
 }
+// Game effect segments: 0 for every segment, otherwise one bit per WLED segment ID (0-31).
+let segMask=0,segList=[];
+async function loadSegments(){
+  try{
+    const r=await fetch('/json/state',{cache:'no-store'});
+    if(!r.ok)return;
+    const st=await r.json();
+    segList=(st.seg||[]).filter(g=>g.id>=0&&g.id<32&&g.stop>g.start)
+      .map(g=>({id:g.id,name:g.n||'Segment '+g.id,leds:'LEDs '+g.start+'–'+(g.stop-1)}));
+  }catch(e){return}
+  renderSegs();
+}
+function renderSegs(){
+  const all=$('segall').checked,list=$('seglist'),off=$('segall').disabled;
+  list.hidden=all;
+  list.replaceChildren();
+  for(const g of segList){
+    const label=document.createElement('label'),box=document.createElement('input'),name=document.createElement('span');
+    box.type='checkbox';box.checked=!!(segMask>>>g.id&1);box.disabled=off;
+    box.onchange=()=>{segMask=(box.checked?segMask|1<<g.id:segMask&~(1<<g.id))>>>0;changed()};
+    name.append(Object.assign(document.createElement('b'),{textContent:g.name}),' · '+g.leds);
+    label.append(box,name);
+    list.append(label);
+  }
+  if(!segList.length)list.append(Object.assign(document.createElement('small'),{textContent:'No segments found on this controller.'}));
+}
+$('segall').onchange=()=>{
+  // Start from every segment, then untick the ones to leave alone.
+  if(!$('segall').checked&&!segMask)segMask=segList.reduce((m,g)=>(m|1<<g.id)>>>0,0);
+  renderSegs();changed();
+};
 // Strip order: 0 away first, 1 home first, 2 your team first, 3 your team last.
 const orderBoxes=[...document.querySelectorAll('#order input')];
 const orderOf=()=>+(orderBoxes.find(e=>e.checked)?.value||0);
@@ -612,10 +654,12 @@ async function discover(){
   scanning=false;controls();
 }
 peers.ontoggle=()=>{if(peers.open)discover()};
+$('settings').addEventListener('toggle',()=>{if($('settings').open&&state&&'segs' in state)loadSegments()});
 $('scan').onclick=discover;
 function controls(){
   const running=!!locked(),disabled=running||busy||!online;
-  for(const e of [...fields,...alertBoxes,$('ntfy'),$('newtopic'),$('colors'),$('league'),$('team'),$('save'),$('event'),$('start')])e.disabled=disabled;
+  for(const e of [...fields,...alertBoxes,$('ntfy'),$('newtopic'),$('colors'),$('segall'),$('league'),$('team'),$('save'),$('event'),$('start')])e.disabled=disabled;
+  for(const e of $('seglist').querySelectorAll('input'))e.disabled=disabled;
   // Test also works while monitoring, unless a game effect is playing.
   const quiet=state?.armed&&!state.testing&&!state.recovering&&(!state.active||state.active==='matchup');
   $('test').disabled=$('event').disabled=busy||!online||(running&&!quiet);
@@ -647,6 +691,7 @@ function readSettings(single){
   }
   if(!single&&!$('team').value){$('team').focus();text('error','Choose a team first.');return}
   if(!single&&!$('ntfy').checkValidity()){$('settings').open=$('phone').open=true;$('ntfy').reportValidity();return}
+  if(!single&&!$('segall').checked&&!segMask){$('settings').open=true;text('error','Choose at least one segment for game effects, or turn on All segments.');return}
   const [delay,limit,...presets]=fields.map(e=>e.valueAsNumber);
   const nodes=[];
   for(const row of single?[single]:rows()){
@@ -659,7 +704,7 @@ function readSettings(single){
     nodes.push(row.node());
   }
   return single?{limit,nodes}:{...choice(),delay,limit,presets,nodes,colors:$('colors').checked,share:$('share').checked,order:orderOf(),
-    ntfy:$('ntfy').value.trim(),alerts:alertBoxes.reduce((m,e,i)=>e.checked?m|1<<i:m,0)};
+    ...(state&&'segs' in state&&{segs:$('segall').checked?0:segMask}),ntfy:$('ntfy').value.trim(),alerts:alertBoxes.reduce((m,e,i)=>e.checked?m|1<<i:m,0)};
 }
 // The controller keeps an NHL team for legacy clients, plus the ESPN id and colors.
 function choice(){
@@ -739,6 +784,9 @@ function render(info){
     $('colors').checked=g.colors!==false;
     $('share').checked=!!g.share;
     orderBoxes.forEach(e=>e.checked=+e.value===(g.order||0));
+    segMask=(g.segs||0)>>>0;
+    $('segall').checked=!segMask;
+    renderSegs();
     $('ntfy').value=g.ntfy||'';
     alertBoxes.forEach((e,i)=>e.checked=!!((g.alerts??3086)>>i&1));
     showTopic();
@@ -762,6 +810,7 @@ function render(info){
   $('lightstatus').className=locked()?'good':'';
   const preset=g.presets[keys.indexOf(g.active)];
   $('order').hidden=!('order' in g);
+  $('segs').hidden=!('segs' in g);
   const [first,second]=renderOrder(g);
   text('hold',g.identifying?'Testing '+g.identifying+' only':g.active==='matchup'?'Team colors · '+g[first]+' / '+g[second]:g.active?[nameOf(g.active),preset?'Preset '+preset:'Built-in'].join(' · '):'');
   const pending=g.pending?g.pending+' queued':'';
@@ -818,6 +867,7 @@ async function poll(){
     if(info.glowdeck?.presets?.length!==keys.length)return offline('This controller\'s firmware doesn\'t include GlowDeck Sports. Install a GlowDeck firmware build.');
     const first=!state;
     render(info);
+    if(first&&'segs' in state)loadSegments();
     if(first&&!locked()&&!state.updating&&(state.age<0||state.age>=300))await command('refresh');
   }catch(e){
     if(!busy)offline('The controller isn\'t answering. GlowDeck keeps retrying. Check that it\'s powered and on Wi‑Fi.');
