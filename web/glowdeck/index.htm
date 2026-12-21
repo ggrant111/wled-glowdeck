@@ -44,7 +44,11 @@
 		</div>
 	</div>
 	<iframe id="liveview" src="about:blank" title="Live preview"></iframe>
-	<div id="gdQP" role="group" aria-label="Presets" hidden></div>
+	<div id="gdQPw">
+		<button type="button" class="gdQPa" data-d="-1" aria-label="Scroll presets back" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg></button>
+		<div id="gdQP" role="group" aria-label="Presets" hidden></div>
+		<button type="button" class="gdQPa" data-d="1" aria-label="Scroll presets forward" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button>
+	</div>
 	<div class="btnwrap" hidden>
 		<button id="buttonNl" onclick="toggleNl()"><i class="icons">&#xe2a2;</i><p class="tab-label">Timer</p></button>
 		<button id="buttonSched" onclick="scOpen()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v14H4zM4 10h16M8 3v5m8-5v5M12 13v3l2 1"/></svg><p class="tab-label">Schedules</p></button>

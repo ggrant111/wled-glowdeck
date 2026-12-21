@@ -2086,6 +2086,7 @@ function updatePA()
 		if (acv) acv.classList.add('selected');
 	}
 	for (let b of gId('gdQP').children) b.classList.toggle('gdOn', b.dataset.p == currentPreset);
+	gdQPShow(gId('gdQP').querySelector('.gdOn'));
 }
 
 function updateUI()
@@ -4231,9 +4232,43 @@ function gdInit(){
 }
 // AI: quick preset row under brightness (quick-load presets, otherwise the first 12)
 function gdQP(ids){
- let r=gId('gdQP');ids=ids.slice(0,12);
- r.innerHTML=ids.map(i=>`<button data-p="${i}" onclick="setPreset(${i})">${gdPresetSwatch(i)}${pName(i)}</button>`).join('');
+ let r=gId('gdQP'),more=ids.length>12;ids=ids.slice(0,12);
+ r.innerHTML=ids.map(i=>`<button data-p="${i}" onclick="setPreset(${i})">${gdPresetSwatch(i)}${pName(i)}</button>`).join('')+
+  (more?'<button class="gdQPmore" onclick="openTab(3)">All presets</button>':'');
  r.hidden=!ids.length;updatePA();size();
+ gdQPInit();requestAnimationFrame(gdQPEdges);
+}
+// The row scrolls sideways: faded edges show there is more, arrows scroll it where there is a
+// mouse, and a vertical wheel over it scrolls it until it reaches an end.
+function gdQPEdges(){
+ const r=gId('gdQP'),w=gId('gdQPw');
+ if(!r||!w)return;
+ const max=r.scrollWidth-r.clientWidth;
+ w.toggleAttribute('data-l',max>2&&r.scrollLeft>2);
+ w.toggleAttribute('data-r',max>2&&r.scrollLeft<max-2);
+}
+function gdQPInit(){
+ const r=gId('gdQP'),w=gId('gdQPw');
+ if(!w||w.dataset.init)return;
+ w.dataset.init=1;
+ r.addEventListener('scroll',gdQPEdges,{passive:true});
+ if(window.ResizeObserver)new ResizeObserver(gdQPEdges).observe(r);
+ const smooth=()=>matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth';
+ w.querySelectorAll('.gdQPa').forEach(a=>a.onclick=()=>r.scrollBy({left:a.dataset.d*r.clientWidth*.8,behavior:smooth()}));
+ r.addEventListener('wheel',e=>{
+  const max=r.scrollWidth-r.clientWidth;
+  if(max<=0||e.ctrlKey||Math.abs(e.deltaY)<=Math.abs(e.deltaX))return;
+  if((e.deltaY<0&&r.scrollLeft<=0)||(e.deltaY>0&&r.scrollLeft>=max-1))return;
+  e.preventDefault();
+  r.scrollLeft+=e.deltaY*(e.deltaMode===1?32:1);
+ },{passive:false});
+}
+// Keep the loaded preset's chip in view.
+function gdQPShow(b){
+ const r=gId('gdQP');
+ if(!b||r.scrollWidth<=r.clientWidth)return;
+ const a=b.offsetLeft-r.offsetLeft,left=r.scrollLeft;
+ if(a<left||a+b.offsetWidth>left+r.clientWidth)r.scrollTo({left:a-(r.clientWidth-b.offsetWidth)/2});
 }
 function gdDock(){
  let s=gId('gdAdjust');gId('Effects').style.paddingBottom=s&&s.open&&!s.classList.contains('gdModal')?s.offsetHeight+'px':'';
