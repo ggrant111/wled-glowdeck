@@ -130,3 +130,32 @@ jobs:
           sha256sum --check --strict SHA256SUMS.txt
           gh api "repos/$GH_REPO/releases/$RELEASE_ID" | jq -e --arg tag "$TAG" '.tag_name == $tag and .draft == false'
           gh release upload -- "$TAG" *.bin *.gdu SHA256SUMS.txt
+      # Controllers with too little memory for HTTPS (the original ESP32 without PSRAM) update
+      # through their /gd page, which downloads in the browser. GitHub's release downloads cannot be
+      # read by a web page, raw.githubusercontent.com can. The branch holds only the latest release:
+      # each release replaces it with a single commit, so it does not grow. latest.json is written in
+      # the same commit as the files it points to.
+      - name: Publish the update files for in-browser updates
+        working-directory: dist
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^[A-Za-z0-9._-]{1,31}$ ]]
+          mirror="$RUNNER_TEMP/update-files"
+          mkdir -p "$mirror/$TAG"
+          cp -- *.ota.bin *.gdu SHA256SUMS.txt "$mirror/$TAG/"
+          python3 - "$TAG" "$mirror" <<'PY'
+          import json, pathlib, sys
+          tag, root = sys.argv[1], pathlib.Path(sys.argv[2])
+          gdu = {p.name[:-4]: p.stat().st_size for p in sorted((root / tag).glob('*.gdu'))}
+          (root / 'latest.json').write_text(json.dumps({'tag': tag, 'gdu': gdu}, indent=1) + '\n')
+          PY
+          cd "$mirror"
+          git init -q -b update-files
+          git add -A
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+            commit -q -m "Update files for $TAG"
+          git push -q --force "https://x-access-token:${GH_TOKEN}@github.com/${GH_REPO}.git" HEAD:refs/heads/update-files
