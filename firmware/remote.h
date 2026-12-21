@@ -7,6 +7,7 @@
 // Only github.com and GitHub's download hosts are contacted, over verified TLS.
 #pragma once
 #include <esp_http_client.h>
+#include <esp_tls_errors.h>
 #include <esp_crt_bundle.h>
 #include <esp_ota_ops.h>
 #include <esp_attr.h>
@@ -38,7 +39,11 @@ struct State {
   char tag[32]="";          // latest release tag from the last successful check
   char msg[200]="";
   Job job=Check;
+  bool resumed=false;       // this job continues one that restarted the controller to free memory
 } st;
+// Set when a download failed for want of memory. On the original ESP32 the heap fragments over
+// hours of running, and a TLS connection needs two ~16.7 KiB blocks of internal RAM.
+bool memShort=false;
 constexpr size_t urlMax=1536;
 constexpr char site[]="https://github.com/" GD_REPO "/releases/";
 
@@ -56,6 +61,10 @@ void mark(Phase p){
   memcpy(trace.tag,st.tag,sizeof(trace.tag));
   trace.magic=traceMagic;
 }
+// A download that restarts the controller to defragment memory, and continues after the restart.
+struct Pending { uint32_t magic; uint32_t job; uint32_t tight; uint32_t size; char tag[32]; };
+constexpr uint32_t pendingMagic=0x47445052;
+RTC_NOINIT_ATTR Pending pending;
 const char* resetWhy(){
   switch(esp_reset_reason()){
     case ESP_RST_PANIC: return "crashed";
@@ -102,6 +111,7 @@ unsigned tlsBlock(){return heap_caps_get_largest_free_block(tlsCaps);}
 // Reports which allocation failed and the memory TLS could use, to tell memory limits apart.
 const char* lowMemory(const char* what){
   static char why[192];
+  memShort=true;
   snprintf(why,sizeof(why),"Not enough memory %s (%u KiB free, largest block %u KiB). Turn off Audio Reactive or use fewer LEDs, then try again.",
     what,tlsFree()/1024,tlsBlock()/1024);
   return why;
@@ -122,6 +132,9 @@ const char* connectFailed(const char* url,esp_err_t err,esp_err_t last,int tls,i
   const char* host=strstr(url,"://");
   host=host?host+3:url;
   const char* end=strchr(host,'/');
+  // Failed allocations: setting up the TLS session, mbedTLS out of memory, or a fatal error from
+  // the certificate check, which also covers memory running out while it checks the signature.
+  if(last==ESP_ERR_MBEDTLS_SSL_SETUP_FAILED || tls==0x7F00 || tls==0x3000 || tlsBlock()<20000)memShort=true;
   const char* name=esp_err_to_name(last>0?last:err);
   if(!strncmp(name,"ESP_ERR_",8))name+=8;
   snprintf(why,sizeof(why),"Could not connect to %.*s (%s",int(end?end-host:strlen(host)),host,name);
@@ -172,11 +185,21 @@ bool waitForClock(){
   }
   return false;
 }
+// One connection allocates two separate ~16.7 KiB TLS buffers plus handshake state. The largest
+// free block alone does not show whether a second one fits, so try both.
+bool buffersFit(){
+  if(tlsFree()<48000)return false;
+  void* a=heap_caps_malloc(17408,tlsCaps);
+  void* b=a?heap_caps_malloc(17408,tlsCaps):nullptr;
+  const bool ok=b!=nullptr;
+  heap_caps_free(b);
+  heap_caps_free(a);
+  return ok;
+}
 // Wait briefly if the Sports feed is using memory for its own TLS connection.
 bool heapReady(){
   for(int i=0;i<30;i++){
-    // One connection allocates two ~16.7 KiB TLS buffers plus handshake state.
-    if(tlsFree()>=48000 && tlsBlock()>=20000)return true;
+    if(buffersFit())return true;
     vTaskDelay(pdMS_TO_TICKS(500));
   }
   return false;
@@ -420,6 +443,8 @@ const char* install(){
   return nullptr;
 }
 const char* run(){
+  // After a restart to free memory, give Wi-Fi time to connect.
+  for(int i=0;st.resumed && i<120 && !WLED_CONNECTED;i++)vTaskDelay(pdMS_TO_TICKS(500));
   if(!WLED_CONNECTED)return "Connect the controller to the internet first";
   waitForClock();
   waitForSports();
@@ -440,8 +465,52 @@ const char* run(){
   }
   return e;
 }
+void worker(void*);
+// Restart once, which leaves memory in large pieces, and continue the same download afterwards.
+bool restartForMemory(){
+  if(st.job==Check || st.resumed || st.phase==Restarting)return false;
+  pending.job=st.job;
+  pending.tight=st.tight;
+  pending.size=st.size;
+  memcpy(pending.tag,st.tag,sizeof(pending.tag));
+  pending.magic=pendingMagic;
+  trace.magic=0;
+  st.phase=Restarting;
+  say("Memory is too fragmented to download. Restarting to free it; the download then continues on its own\u2026");
+  doReboot=true;
+  return true;
+}
+// After a restart to free memory: continue the download, once.
+void resumePending(){
+  if(pending.magic!=pendingMagic)return;
+  pending.magic=0;
+  pending.tag[sizeof(pending.tag)-1]=0;
+  if((pending.job!=Ui && pending.job!=All) || !tagOk(pending.tag,strlen(pending.tag)))return;
+  memcpy(st.tag,pending.tag,sizeof(st.tag));
+  st.size=pending.size;
+  st.job=Job(pending.job);
+  st.tight=pending.tight!=0;
+  st.resumed=true;
+  st.done=0;st.total=0;
+  st.ok=false;
+  st.usb=false;
+  gdu::fetching=true;
+  st.phase=st.job==All?Firmware:Interface;
+  say("Restarted to free memory. Continuing the download\u2026");
+  if(xTaskCreate(worker,"gdUpdate",12288,nullptr,1,nullptr)!=pdPASS){
+    gdu::fetching=false;
+    st.phase=Idle;
+    say("Not enough memory to continue the download. Try again.");
+  }
+}
 void worker(void*){
+  memShort=false;
   const char* e=run();
+  if(e && memShort && restartForMemory()){
+    // Keep `fetching` set: Sports stays paused until the restart.
+    vTaskDelete(nullptr);
+    return;
+  }
   if(e)say(e);
   st.ok=!e;
   // A finished job, failed or not, leaves nothing to report after a restart.
@@ -467,6 +536,7 @@ void start(Request* q,Job job,bool tight=false){
   st.done=0;st.total=0;
   st.ok=false;
   st.usb=false;
+  st.resumed=false;
   st.phase=job==Check?Checking:job==All?Firmware:Interface;
   say(job==Check?"Checking GitHub…":"Downloading…");
   if(xTaskCreate(worker,"gdUpdate",12288,nullptr,1,nullptr)!=pdPASS){
@@ -491,6 +561,7 @@ void status(char* at,size_t size){
 }
 void routes(){
   resume();
+  resumePending();
   server.on("/gd/check",HTTP_POST,[](Request* q){start(q,Check);});
   server.on("/gd/fetch",HTTP_POST,[](Request* q){start(q,q->hasParam("fw")?All:Ui,q->hasParam("tight"));});
 }
