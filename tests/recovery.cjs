@@ -49,6 +49,8 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
   broken=false;
   await page.reload();
   await page.getByText(/No valid UI/).waitFor();
+  // No type filter: phone pickers grey out .gdu files, which they don't recognize.
+  assert.equal(await page.getAttribute('#file','accept'),null);
   const select=buffer=>page.setInputFiles('#file',{name:'ui.gdu',mimeType:'application/octet-stream',buffer});
   const bad=Buffer.from(data);
   bad[8]^=1;
