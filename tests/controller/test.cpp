@@ -833,6 +833,30 @@ static void branding() {
   assert(!strcmp(apPass,"den-secret"));
 }
 
+// Test while monitoring: plays for 5 s and returns to the game without stopping.
+static void testWhileArmed() {
+  gd::Sports app;
+  app.setup();
+  send(app,"start");
+  tick(app);
+  reply(app,scores,schedule("1551"));
+  tick(app,200);
+  assert(status(app)["armed"]==true && status(app)["active"]=="");
+  const unsigned prior=writes;
+  send(app,"test","DAL",70,"win");
+  tick(app);
+  auto info=status(app);
+  assert(info["testing"]==true && info["armed"]==true && info["error"]=="");
+  assert(writes==prior+1 && currentPreset==1);
+  tick(app,5000);
+  tick(app,200);
+  info=status(app);
+  assert(info["testing"]==false && info["armed"]==true);
+  assert(writes==prior+2 && currentPreset==13);
+  send(app,"stop");
+  tick(app);
+  assert(status(app)["armed"]==false);
+}
 int main() {
   snapshotFields();
   branding();
@@ -851,6 +875,7 @@ int main() {
   phaseTwo();
   espnFlow();
   phoneAlerts();
+  testWhileArmed();
   std::cout<<"GlowDeck controller tests passed ("<<urls.size()<<" requests, "
            <<writes<<" light writes)\n";
 }

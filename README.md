@@ -161,7 +161,7 @@ Only if the chip, memory configuration, bootloader and installed partition layou
 ## 3. Start game lights
 
 1. In WLED, open **Config → Time & Macros** and check that **Get time from NTP server** is enabled. It is on by default in GlowDeck builds. Give the device time to sync. It needs DNS, a working clock and outbound HTTPS to `api-web.nhle.com` (NHL) or `site.api.espn.com` (all other leagues).
-2. Set the normal lighting you want to return to. Stop any older browser-based GlowDeck monitor, playlist, realtime input or nightlight. Unfreeze segments and select the ones to animate.
+2. Set the normal lighting you want to return to. A running WLED playlist is fine: GlowDeck pauses it for each game effect and starts it again from its first entry afterwards. Stop any older browser-based GlowDeck monitor, realtime input or nightlight. Unfreeze segments and select the ones to animate.
 3. Open **Sports** in GlowDeck on the same network, or bookmark **http://<controller-IP>/sports** for the standalone dashboard. Pick a league next to the team name, then a team. The initial selection is Utah in the NHL. Opening the page or changing teams previews the schedule without starting the lights. Pregame and upcoming times use your browser’s time zone.
 4. In **Settings**, set the TV delay from 0 to 180 seconds. The default is 20 seconds in addition to feed and polling delays. The built-in brightness limit ranges from 1 to 255 and starts at 100. Preset ID 0 uses a built-in effect. IDs 1–250 use saved WLED scenes with their own brightness on the primary. Receivers always run the built-in recipe for that event.
 
@@ -253,6 +253,8 @@ Pregame, win and loss work as in hockey. Team colors come from ESPN. The page's 
 | Phone alert not delivered | Check the topic URL and that the phone is subscribed to the same topic, then **Send test alert**. The controller needs internet access to the ntfy server. |
 | NHL or ESPN connection error | Check internet access and time, then the service status. Certificate validation uses the SDK's trusted roots. Feed changes may require a firmware update. |
 | Low heap or intermittent TLS errors | Check `freeheap` in /json/info. Reduce segments and LED load, stop concurrent clients and retry. TLS consumes internal memory even when PSRAM is available. |
+| GitHub update: Could not connect to … | The message names the host, the error and the controller's free memory. Sports pauses its downloads during an update, and each connection is tried three times. If the largest free block is under about 25 KiB, turn off Audio Reactive or reduce the LED load and try again, or use the download links on /gd to install from files. |
+| Test does nothing | The error line on the Sports page says why. Test works while monitoring, but not while a game effect is playing. A realtime stream or nightlight also blocks it. |
 | Preset unavailable | Try 0, then re-save a plain scene. Check the preset exists on this controller. |
 | Receiver unavailable or skipped | Check the IP shown in Game lights. Open `/json/si` on that receiver, confirm it is the right device, stop conflicting effects, then Detect, Test and Save. |
 | Unexpected restore | Check feed age and recent events, confirm it was a live event, and disable competing monitors, sync inputs and timers. |
