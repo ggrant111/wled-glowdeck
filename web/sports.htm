@@ -98,6 +98,17 @@ label{margin:14px 0 6px;font-size:var(--gd-fs-base);font-weight:500}
 #ntfy{flex:1}
 #tests .row,#limit{margin-bottom:12px}
 #peers .row{margin-top:8px}
+#order{border:0;margin:14px 0 0;padding:0;display:grid;gap:8px;min-width:0}
+#order legend{padding:0;margin-bottom:6px;font-size:var(--gd-fs-base);font-weight:500}
+#order label{display:flex;align-items:center;gap:12px;margin:0;padding:10px 12px;min-height:52px;border:1px solid var(--line);border-radius:var(--gd-r-m);background:var(--control);cursor:pointer}
+#order label:has(:checked){border-color:var(--ok);box-shadow:inset 0 0 0 1px var(--ok)}
+#order label:has(:focus-visible){outline:2px solid var(--ok);outline-offset:2px}
+#order label:has(:disabled){cursor:default;opacity:.6}
+#order input{position:absolute;width:1px;height:1px;opacity:0;margin:0}
+#order b{display:block;font-weight:600}
+#order small{display:block}
+.mini{display:flex;flex:none;width:92px;height:26px;border-radius:var(--gd-r-xs);overflow:hidden}
+.mini i{flex:1;display:grid;place-items:center;font:700 var(--gd-fs-xs)/1 system-ui,sans-serif;font-style:normal;color:#fff;text-shadow:0 1px 2px #000a;background:var(--c,#545667)}
 #peers button{min-width:44px}
 #peers .row input[type=number]{width:96px}
 #peers b,#lineup b{overflow-wrap:anywhere}
@@ -193,7 +204,13 @@ footer{text-align:center;padding-top:18px}
 <summary><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h3m6 0h9M3 17h9m6 0h3M9 4a3 3 0 1 0 .01 0M15 14a3 3 0 1 0 .01 0"/></svg>Settings</summary>
 <small>Start and Test use your changes until restart. Save to keep them, or tap Revert to restore the last save.</small>
 <label class="row">Team colors<input id="colors" type="checkbox" disabled></label>
-<small>The first half of your strip shows away colors and the second half shows home colors. Game events take priority. To match other strips, turn on <b>Team colors on other lights</b> under Game lights.</small>
+<fieldset id="order" hidden><legend>Strip order</legend>
+<label><input type="radio" name="order" value="0"><span class="mini"><i></i><i></i></span><span><b>Away team first</b><small>Scoreboard order</small></span></label>
+<label><input type="radio" name="order" value="1"><span class="mini"><i></i><i></i></span><span><b>Home team first</b><small>Changes with each game</small></span></label>
+<label><input type="radio" name="order" value="2"><span class="mini"><i></i><i></i></span><span><b>Your team first</b><small>Same side every game</small></span></label>
+<label><input type="radio" name="order" value="3"><span class="mini"><i></i><i></i></span><span><b>Your team last</b><small>Same side every game</small></span></label>
+</fieldset>
+<small id="orderhelp">The first half of your strip shows one team's colors and the second half the other's. The strip starts at the end where its data wire connects; <a href="/#Segments" target="_top">Segments → Identify</a> lights that first LED green. Game events take priority. To match other strips, turn on <b>Team colors on other lights</b> under Game lights.</small>
 <label for="delay">TV delay in seconds</label>
 <input id="delay" type="number" inputmode="numeric" min="0" max="180" required disabled>
 <label for="limit">Built-in brightness limit (1–255)</label>
@@ -251,7 +268,11 @@ if(self!==top){
  document.querySelector('footer').remove();
  document.querySelectorAll('a').forEach(a=>a.target='_top');
  addEventListener('message',e=>{
-   if(e.source===parent&&e.origin===location.origin&&e.data?.gdTheme)theme(e.data.gdTheme);
+   if(e.source!==parent)return;
+   // The theme is harmless, so a GlowDeck app on another controller may set it.
+   if(e.data?.gdTheme)theme(e.data.gdTheme);
+   // Adding a light changes settings, so only this controller's own app may ask.
+   if(e.origin===location.origin&&typeof e.data?.gdAddLight?.ip==='string')wantLight=e.data.gdAddLight,offerLight();
  });
 }
 const TEAMS={ANA:['Anaheim Ducks','FC4C02','111111','FFFFFF'],BOS:['Boston Bruins','FFB81C','000000','FFFFFF'],BUF:['Buffalo Sabres','003087','FFB81C','FFFFFF'],CAR:['Carolina Hurricanes','CC0000','111111','FFFFFF'],CBJ:['Columbus Blue Jackets','002654','CE1126','FFFFFF'],CGY:['Calgary Flames','C8102E','F1BE48','FFFFFF'],CHI:['Chicago Blackhawks','CF0A2C','111111','FFFFFF'],COL:['Colorado Avalanche','6F263D','236192','FFFFFF'],DAL:['Dallas Stars','006847','111111','FFFFFF'],DET:['Detroit Red Wings','CE1126','FFFFFF','FFFFFF'],EDM:['Edmonton Oilers','FF4C00','041E42','FFFFFF'],FLA:['Florida Panthers','C8102E','041E42','B9975B'],LAK:['Los Angeles Kings','111111','A2AAAD','FFFFFF'],MIN:['Minnesota Wild','154734','A6192E','EAAA00'],MTL:['Montreal Canadiens','AF1E2D','192168','FFFFFF'],NJD:['New Jersey Devils','CE1126','111111','FFFFFF'],NSH:['Nashville Predators','FFB81C','041E42','FFFFFF'],NYI:['New York Islanders','00539B','F47D30','FFFFFF'],NYR:['New York Rangers','0038A8','CE1126','FFFFFF'],OTT:['Ottawa Senators','C52032','111111','C69214'],PHI:['Philadelphia Flyers','F74902','111111','FFFFFF'],PIT:['Pittsburgh Penguins','FCB514','111111','FFFFFF'],SEA:['Seattle Kraken','99D9D9','001628','E9072B'],SJS:['San Jose Sharks','006D75','EA7200','111111'],STL:['St Louis Blues','002F87','FCB514','FFFFFF'],TBL:['Tampa Bay Lightning','002868','FFFFFF','FFFFFF'],TOR:['Toronto Maple Leafs','00205B','FFFFFF','FFFFFF'],UTA:['Utah Mammoth','71B5E8','111111','FFFFFF'],VAN:['Vancouver Canucks','00205B','00843D','FFFFFF'],VGK:['Vegas Golden Knights','B4975A','333F42','C8102E'],WPG:['Winnipeg Jets','041E42','004C97','AC162C'],WSH:['Washington Capitals','C8102E','041E42','FFFFFF']};
@@ -354,9 +375,42 @@ function lineup(){
   $('mode').className=dirty||state?.temporary?'bad':'good';
   $('revert').disabled=busy||!!locked()||!online||!(dirty||state?.temporary);
 }
+// Strip order: 0 away first, 1 home first, 2 your team first, 3 your team last.
+const orderBoxes=[...document.querySelectorAll('#order input')];
+const orderOf=()=>+(orderBoxes.find(e=>e.checked)?.value||0);
+const firstSide=(order,isHome)=>[0,1,isHome?1:0,isHome?0:1][order]?'home':'away';
+let sideColor={},wantLight=null,added='';
+// The main app asks for this when you open Sports while a plain WLED light is
+// selected: open Other WLED lights and add it as an unsaved row.
+function offerLight(){
+  if(!wantLight||!state)return;
+  const {ip,name}=wantLight;wantLight=null;
+  $('settings').open=true;$('peers').open=true;
+  const why=rows().some(r=>r.node().ip===ip)?ip+' is already one of your lights.':
+    locked()?'Stop the game first, then add '+ip+'.':
+    targets.childElementCount>=4?'Remove a light first. GlowDeck sends to at most 4.':busy||!online?'Try again once connected.':'';
+  $('peers').scrollIntoView({block:'start'});
+  if(why)return text('notice',why);
+  added=shortName(name)||ip;
+  addNode({ip,name}).check();
+  changed();controls();
+}
+function renderOrder(g){
+  const order=orderOf(),known=g&&!!g.away&&!!g.home;
+  orderBoxes.forEach((box,i)=>{
+    const a=firstSide(i,!!g?.isHome),b=a==='away'?'home':'away',[x,y]=box.parentNode.querySelectorAll('.mini i');
+    const name=side=>known?g[side]:i>1?(side==='home')===!!g?.isHome?'You':'Opp':side==='away'?'Away':'Home';
+    x.textContent=name(a);y.textContent=name(b);
+    x.style.setProperty('--c',sideColor[a]||'');y.style.setProperty('--c',sideColor[b]||'');
+  });
+  // The scoreboard's LED row follows the chosen order too.
+  const a=firstSide(order,!!g?.isHome),b=a==='away'?'home':'away';
+  if(sideColor.away){$('strip').style.setProperty('--sa',sideColor[a]);$('strip').style.setProperty('--sh',sideColor[b])}
+  return [a,b];
+}
 function changed(){
   dirty=true;
-  text('notice','Unsaved changes. Start and Test will use them temporarily.');
+  text('notice',added?added+' added. Save to keep it.':'Unsaved changes. Start and Test will use them temporarily.');
   lineup();
 }
 function validIP(ip){
@@ -530,6 +584,7 @@ function controls(){
   const ips=Array.from(targets.querySelectorAll('input:not([type])'),e=>e.value.trim());
   for(const o of found.options)o.disabled=!!o.value&&o.value!=='manual'&&ips.includes(o.value);
   $('share').disabled=busy||!online||!targets.childElementCount;
+  for(const e of orderBoxes)e.disabled=busy||!online||!!state?.testing||!!state?.recovering;
   $('sharerow').hidden=!targets.childElementCount;
   $('stop').hidden=!running;
   $('stop').disabled=busy||!!state?.recovering;
@@ -559,7 +614,7 @@ function readSettings(single){
     }
     nodes.push(row.node());
   }
-  return single?{limit,nodes}:{...choice(),delay,limit,presets,nodes,colors:$('colors').checked,share:$('share').checked,
+  return single?{limit,nodes}:{...choice(),delay,limit,presets,nodes,colors:$('colors').checked,share:$('share').checked,order:orderOf(),
     ntfy:$('ntfy').value.trim(),alerts:alertBoxes.reduce((m,e,i)=>e.checked?m|1<<i:m,0)};
 }
 // The controller keeps an NHL team for legacy clients, plus the ESPN id and colors.
@@ -611,9 +666,10 @@ function renderScore(g){
     text(side[0]+'s',team&&score>=0?score:'');
     const colors=(team&&palette(g,side))||['516176','74859B','90A3B7'],main='#'+(dark(colors[0])?colors[1]:colors[0]);
     $('ice').style.setProperty('--'+side[0],main+'80');
-    $('strip').style.setProperty('--s'+side[0],main);
+    sideColor[side]=main;
     colors.forEach((hex,i)=>$(side).style.setProperty('--'+'xyz'[i],'#'+hex));
   }
+  renderOrder(changed?null:g);
   const source=$('league').value==='nhl'?'NHL':'ESPN';
   const feed=g.http>=300?(g.league==='nhl'?'NHL':'ESPN')+' HTTP '+g.http:g.feed;
   text('feed',changed?$('team').value?'Updating '+source:'Choose a team':[feed,ago(g.age)].filter(Boolean).join(' · '));
@@ -627,7 +683,7 @@ function render(info){
   local=info.ip;
 
   if(!dirty||(locked()&&!g.identifying)){
-    dirty=false;
+    dirty=false;added='';
     const league=g.league||'nhl';
     picked.nhl=g.team;
     if(league!=='nhl')picked[league]=current(g);
@@ -638,6 +694,7 @@ function render(info){
     [g.delay,g.limit,...g.presets].forEach((n,i)=>fields[i].value=n);
     $('colors').checked=g.colors!==false;
     $('share').checked=!!g.share;
+    orderBoxes.forEach(e=>e.checked=+e.value===(g.order||0));
     $('ntfy').value=g.ntfy||'';
     alertBoxes.forEach((e,i)=>e.checked=!!((g.alerts??3086)>>i&1));
     showTopic();
@@ -659,7 +716,9 @@ function render(info){
   text('lightstatus',g.recovering?'Restoring receivers':g.testing?'Testing':g.armed?'Monitoring':g.active?'Active':'Stopped');
   $('lightstatus').className=locked()?'good':'';
   const preset=g.presets[keys.indexOf(g.active)];
-  text('hold',g.identifying?'Testing '+g.identifying+' only':g.active==='matchup'?'Team colors · '+g.away+' / '+g.home:g.active?[nameOf(g.active),preset?'Preset '+preset:'Built-in'].join(' · '):'');
+  $('order').hidden=!('order' in g);
+  const [first,second]=renderOrder(g);
+  text('hold',g.identifying?'Testing '+g.identifying+' only':g.active==='matchup'?'Team colors · '+g[first]+' / '+g[second]:g.active?[nameOf(g.active),preset?'Preset '+preset:'Built-in'].join(' · '):'');
   const pending=g.pending?g.pending+' queued':'';
   const hold=g.held&&g.held!==g.active?nameOf(g.held)+' paused':'';
   text('action',[hold,pending].filter(Boolean).join(' · '));
@@ -678,6 +737,7 @@ function render(info){
     log.append(row);
   }
   if(!log.childElementCount)log.textContent='Scores and lighting changes appear here during the game.';
+  offerLight();
 }
 function offline(msg){
   online=false;
@@ -723,6 +783,7 @@ async function command(cmd,single){
   if(cmd==='refresh'&&!online)return poll();
   const data={cmd};
   if(cmd==='share')data.share=$('share').checked;
+  if(cmd==='order')data.order=orderOf();
   if(cmd==='alert')data.ntfy=$('ntfy').value.trim();
   if(cmd==='refresh'&&!locked()){
     if(!$('team').value)return;
@@ -734,7 +795,7 @@ async function command(cmd,single){
   busy=true;
   reader?.abort();
   controls();
-  if(cmd!=='refresh')text('notice','');
+  if(cmd!=='refresh'){text('notice','');added=''}
   text('error','');
   text('action',cmd==='refresh'?'Checking schedule…':edit&&rows().length?'Checking receivers…':'Sending to WLED…');
   if(cmd==='refresh'&&!state.state)text('empty','Checking schedule…');
@@ -756,6 +817,7 @@ async function command(cmd,single){
     const info=await request();
     if((cmd==='revert'||(data.team&&cmd!=='refresh'))&&!info.glowdeck.error)dirty=false;
     render(info);
+    if(cmd==='order'&&!state.error)text('notice','Strip order changed for this game. Save after the game to keep it.');
     if(cmd==='save'||cmd==='revert')text('notice',state.error||(cmd==='save'?'Saved to controller.':'Loaded saved settings.'));
   }catch(e){
     offline('Command unconfirmed. Check the controller status before trying again.');
@@ -782,7 +844,12 @@ $('newtopic').onclick=()=>{
 $('ntfy').oninput=()=>{showTopic();changed();controls()};
 for(const e of alertBoxes)e.onchange=changed;
 $('testalert').onclick=()=>command('alert');
-// While monitoring this applies at once; otherwise it's a setting like the others.
+// While monitoring these apply at once; otherwise they're settings like the others.
+for(const e of orderBoxes)e.onchange=()=>{
+  if(state)renderOrder(state);
+  if(state?.armed)return command('order');
+  changed();
+};
 $('share').onchange=()=>{
   if(locked())return command('share');
   changed();

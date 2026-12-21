@@ -31,7 +31,10 @@ struct Settings {
   uint32_t tint[2]={};     // ESPN team colors from the dashboard, 0 if unknown
   // 2.9: ntfy topic URL for phone alerts (empty = off) and one bit per Effect.
   char ntfy[Alerts::urlSize]={};
-  uint16_t alerts=defaultAlerts, spare=0;
+  uint16_t alerts=defaultAlerts;
+  // 2.10.16: which team's colors fill the first half of the strip, taken from the old spare bytes.
+  // 0 away (default), 1 home, 2 the followed team, 3 the opponent.
+  uint8_t order=0, spare=0;
   static constexpr uint16_t defaultAlerts=1<<Start|1<<Goal|1<<Against|1<<Win|1<<Loss;
   bool valid() const {
     if(!limit || delay>180 || team[3] || league>=leagueCount)return false;
@@ -40,7 +43,7 @@ struct Settings {
     if(tint[0]>0xFFFFFF || tint[1]>0xFFFFFF)return false;
     for(auto p:presets)if(p>250)return false;
     for(auto& id:ids)if(!id.valid())return false;
-    return colors<=3 && Lights::validTeam(team) && receivers.valid();
+    return colors<=3 && order<=3 && Lights::validTeam(team) && receivers.valid();
   }
   bool store(bool write) {
     nvs_handle_t h;
@@ -84,6 +87,8 @@ struct Settings {
     if(strlen(url)>=sizeof(ntfy) || !Alerts::valid(url))return false;
     strcpy(ntfy,url);
     alerts=json["alerts"].is<uint16_t>()?json["alerts"].as<uint16_t>():defaultAlerts;
+    // Clients from before 2.10.16 send no order: away colors come first, as before.
+    order=json["order"].is<uint8_t>()?json["order"].as<uint8_t>():0;
     delay=json["delay"];
     limit=json["limit"];
     for(unsigned i=0;i<None;++i) {
@@ -94,7 +99,7 @@ struct Settings {
   }
 };
 
-enum Action : uint8_t { Invalid, Arm, Stop, Test, Save, Refresh, Locked, BadNodes, Identify, Revert, Share, AlertTest };
+enum Action : uint8_t { Invalid, Arm, Stop, Test, Save, Refresh, Locked, BadNodes, Identify, Revert, Share, AlertTest, Order };
 struct Command {
   Action type=Invalid;
   Settings options;
@@ -135,6 +140,8 @@ struct Status {
     o["version"]=GD_VERSION;
     o["colors"]=bool(cfg.colors&1);
     o["share"]=bool(cfg.colors&2);
+    o["order"]=cfg.order;
+    o["isHome"]=game.isHome;
     o["temporary"]=temporary;
     copyField(o,"identifying",identifying);
     o["mask"]=WLEDNetwork.subnetMask().toString();
@@ -242,7 +249,8 @@ class Sports final : public Usermod {
     if(restoring)return;
     attempted=fx;
     Lights::Pair away, home, mine;
-    const bool ok=fx==Matchup ? lights.matchup(side(0,away),side(1,home),view.cfg.limit)
+    const int a=first();
+    const bool ok=fx==Matchup ? lights.matchup(side(a,away),side(1-a,home),view.cfg.limit)
                                : lights.show(fx,own(mine),view.cfg.presets[fx],view.cfg.limit);
     if(ok) {
       if(fx==Matchup && view.active!=None)view.note(view.active,"Restored");
@@ -295,6 +303,15 @@ class Sports final : public Usermod {
     if(g.id && g.color[g.isHome]){p={g.color[g.isHome],g.alt[g.isHome]?g.alt[g.isHome]:0xFFFFFF};return &p;}
     return nullptr;
   }
+  // The side (0 away, 1 home) whose colors fill the first half of each strip.
+  int first() const {
+    switch(view.cfg.order) {
+      case 1: return 1;
+      case 2: return view.game.isHome;
+      case 3: return !view.game.isHome;
+      default: return 0;
+    }
+  }
   const Lights::Pair* side(int i,Lights::Pair& p) const {
     const Game& g=view.game;
     if(!view.cfg.league)return Lights::colors(i?g.home:g.away,p)?&p:nullptr;
@@ -321,6 +338,14 @@ class Sports final : public Usermod {
     if(c.type==AlertTest) {
       if(!alerts.queue(c.options.ntfy,"GlowDeck test","Phone alerts are working","white_check_mark",3,nullptr,now))
         view.error="Enter an ntfy topic URL first";
+      return;
+    }
+    if(c.type==Order) {
+      // Like Share, this applies at once, even while monitoring. Save keeps it.
+      if(view.cfg.order==c.options.order)return;
+      view.cfg.order=c.options.order;
+      if(view.active==Matchup)attempted=None; // redraw the primary
+      remote.resend();
       return;
     }
     if(c.type==Share) {
@@ -493,7 +518,7 @@ public:
     Lights::Pair mine, away, home;
     remote.loop(identify?probe:view.cfg.receivers, identify?&probeId:view.cfg.ids,
                 event,own(mine),identify?probeLevel:view.cfg.limit,identify,now,network.busy() || alerts.busy(),
-                event==Matchup?side(0,away):nullptr,event==Matchup?side(1,home):nullptr);
+                event==Matchup?side(first(),away):nullptr,event==Matchup?side(1-first(),home):nullptr);
     if(identify && !view.testing && !remote.pending()) {
       probeLevel=0;
       view.identifying[0]=0;
@@ -518,6 +543,13 @@ public:
       if(!*url || strlen(url)>=sizeof(c.options.ntfy) || !Alerts::valid(url))return;
       strcpy(c.options.ntfy,url);
       c.type=AlertTest;
+      xQueueOverwrite(commands,&c);
+      return;
+    }
+    if(!strcmp(op,"order")) {
+      if(!obj["order"].is<uint8_t>() || obj["order"].as<uint8_t>()>3)return;
+      c.type=Order;
+      c.options.order=obj["order"].as<uint8_t>();
       xQueueOverwrite(commands,&c);
       return;
     }

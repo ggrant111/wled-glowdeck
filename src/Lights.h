@@ -45,6 +45,7 @@ class Lights {
 
   // Called from WLED's overlay hook after segment grouping/mirroring. Reuse
   // the frame WLED already owns and never modify the user's segment layout.
+  // The first half gets the first pair passed to matchup(), which follows the strip order.
   void drawMatchup() const {
     if (!awayColor_ || pending_ || realtimeMode || !bri) return;
     const unsigned n = strip.getLengthTotal();

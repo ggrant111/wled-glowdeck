@@ -181,7 +181,7 @@ class NativeReceivers {
   struct Slot {
     RemoteScene original{};
     Effect applied=None;
-    bool touched=false;
+    bool touched=false, stale=false; // stale: resend() came while this write was in flight
     uint8_t failures=0;
     uint32_t retry=0;
   } slots[Receivers::maximum];
@@ -201,6 +201,7 @@ class NativeReceivers {
   }
   void failed(uint32_t now) {
     auto& s=slots[index];
+    s.stale=false;
     if(!s.touched)s.original.count=0;
     if(!*warning)problem=destination;
     if(++s.failures>=(desired==None?restoreAttempts:eventAttempts)) {
@@ -217,6 +218,11 @@ class NativeReceivers {
   }
  public:
   bool busy() const { return phase!=Idle; }
+  // Send the current event again, for example after the strip order changes. Captured scenes are kept.
+  void resend() {
+    for(auto& s:slots)s.applied=None;
+    if(busy())slots[index].stale=true;
+  }
   bool pending() const {
     if(busy())return true;
     for(const auto& s:slots)if(s.touched)return true;
@@ -277,7 +283,8 @@ class NativeReceivers {
           return;
         }
         if(!(*pDoc)["success"].is<bool>() || !(*pDoc)["success"].as<bool>()){failed(now);return;}
-        s.applied=sent;
+        s.applied=s.stale?None:sent;
+        s.stale=false;
         s.failures=0;
         if(sent==None) {
           s.touched=false;
