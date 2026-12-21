@@ -38,7 +38,7 @@ h2{font-size:18px;margin:0 0 4px}progress{width:100%;margin:10px 0 2px;accent-co
 <output id="msg" aria-live="polite"></output>
 </section>
 <nav><a id="open" hidden href="/?sliders">Open GlowDeck</a><a href="/settings">Settings</a><a href="/update">WLED update page</a></nav>
-<p>Updates from GitHub download this board's files from the latest release of <span id="repo">the GlowDeck repository</span> and check them against the release checksums. Firmware updates restart the controller. Lights pause while the firmware downloads.</p>
+<p>Updates from GitHub download this board's files from the latest release of <span id="repo">the GlowDeck repository</span> and check them against the release checksums. Firmware updates restart the controller. Lights and Audio Reactive pause while files download.</p>
 <p>Installing from files: use the .ota.bin and .gdu built for this board, from a trusted GlowDeck build. Never the .factory.bin, which is only for USB. With both files, the firmware installs first and the controller restarts. This page then installs the interface, so keep it open. Firmware updates keep settings. If settings are locked, unlock them first. The WLED update page is only needed for bootloader updates.</p>
 <script>
 const $=id=>document.getElementById(id), file=$('file'),btn=$('install'),msg=$('msg');
