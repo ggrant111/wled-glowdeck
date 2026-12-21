@@ -150,7 +150,7 @@ python3 -m esptool --port /dev/ttyACM0 write-flash 0x0 gd_s3_n8r8.factory.bin
 
 Replace the port and image with the exact ones for your device. Stop if the detected flash size or chip differs. A previously used board with a different layout may need a full erase using the manufacturer's directions after backup. Without saved Wi-Fi, the controller opens its own **GlowDeck-AP** network (password `wled1234`). Join it and the welcome page opens, or browse to `http://4.3.2.1`. Choose **WiFi settings**, save your network, reconnect to your home Wi-Fi and open the controller at `http://glowdeck-XXXXXX.local` (shown under mDNS address) or its IP address. Then verify the LED configuration and restore compatible presets and settings.
 
-Controllers that still use WLED's default names are renamed when GlowDeck firmware starts. The setup network `WLED-AP` becomes `GlowDeck-AP` and the device name `WLED` becomes `GlowDeck`. A controller that has never saved its own network name answers at `glowdeck-XXXXXX.local`. Names you chose are kept. Restoring a backup configuration brings back the names it holds. A replacement partition table can make previous files inaccessible.
+Controllers that still use WLED's default names are renamed when GlowDeck firmware starts. The setup network `WLED-AP` becomes `GlowDeck-AP`, its default password `wled1234` becomes `glowdeck`, and the device name `WLED` becomes `GlowDeck`. A controller that has never saved its own network name answers at `glowdeck-XXXXXX.local`. Names and an AP password you chose are kept. Restoring a backup configuration brings back the names it holds. A replacement partition table can make previous files inaccessible.
 
 ### Existing compatible installation
 
