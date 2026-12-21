@@ -17,6 +17,7 @@ h2{font-size:18px;margin:0 0 4px}progress{width:100%;margin:10px 0 2px;accent-co
 <button id="all" hidden></button><button id="ui" hidden></button>
 <button id="chk" class="alt">Check for updates</button>
 <output id="ghmsg" aria-live="polite"></output>
+<div id="dl" hidden><p id="dlt"></p><nav><a id="dfw" download></a><a id="dui" download></a></nav></div>
 </section>
 <section id="pre" hidden>
 <h2>Presets storage</h2>
@@ -41,7 +42,9 @@ h2{font-size:18px;margin:0 0 4px}progress{width:100%;margin:10px 0 2px;accent-co
 <p>Installing from files: use the .ota.bin and .gdu built for this board, from a trusted GlowDeck build. Never the .factory.bin, which is only for USB. With both files, the firmware installs first and the controller restarts. This page then installs the interface, so keep it open. Firmware updates keep settings. If settings are locked, unlock them first. The WLED update page is only needed for bootloader updates.</p>
 <script>
 const $=id=>document.getElementById(id), file=$('file'),btn=$('install'),msg=$('msg');
-let statusData,busy=false,checked=false,timer=0,target='',lastPhase=0,fails=0;
+let statusData,busy=false,checked=false,timer=0,target='',lastPhase=0,fails=0,uiJob=false;
+// After a successful update, go straight to the controls.
+const openApp=()=>{if(statusData?.version)setTimeout(()=>location.assign($('open').getAttribute('href')),1500)};
 const post=(path,body)=>fetch(path,{method:'POST',headers:{'X-GlowDeck':'1','Content-Type':'application/octet-stream'},body});
 async function refresh(){
  // Time out: a request the busy controller never answers would otherwise stop the polling.
@@ -85,18 +88,44 @@ function github(s){
   else if(fwNew)text='Version '+latest+' is available. The controller downloads both files, checks them and restarts.';
   if((fwNew||uiNew)&&!full&&fits(g.size)==='tight')text+=' '+TIGHT+(!$('pcomp').hidden&&!$('pre').hidden?' Compacting presets first may avoid this.':'');
  }
- $('ghmsg').textContent=text;$('ghmsg').className=!run&&g.msg&&!g.ok?'no':'';
+ const failed=!run&&!!g.msg&&!g.ok;
+ if(uiJob&&!run){
+  uiJob=false;
+  if(g.ok&&s.version){text='Interface '+s.version+' installed. Opening GlowDeck\u2026';openApp()}
+ }
+ $('ghmsg').textContent=text;$('ghmsg').className=failed?'no':'';
+ fallback(s,failed);
  clearTimeout(timer);
  lastPhase=g.phase;
  if(run)timer=setTimeout(poll,g.phase===4?3000:1000);
  else if(!checked&&!g.tag){checked=true;start('/gd/check')}
+}
+// When the controller cannot update itself, offer this board's release files for download, to
+// install below under Install from files (or over USB when the firmware no longer fits).
+function fallback(s,show){
+ const g=s.gh;
+ $('dl').hidden=!show;
+ if(!show)return;
+ const base='https://github.com/'+s.repo+'/releases/'+(g.tag?'download/'+g.tag:'latest/download')+'/'+s.board;
+ const link=(id,href,t)=>{$(id).href=href;$(id).textContent=t;$(id).hidden=!href};
+ if(g.usb){
+  $('dlt').textContent='This release needs a one-time USB install. Download the USB image to a computer, back up your settings and presets, then flash it at offset 0x0 with a USB flash tool. Afterwards, updates from GitHub work here again.';
+  link('dfw',base+'.factory.bin','USB image ('+s.board+'.factory.bin)');
+  link('dui','https://github.com/'+s.repo+'#2-install-once','USB install steps');
+  $('dui').removeAttribute('download');
+ }else{
+  $('dlt').textContent='Or install it yourself: download both files to this phone or computer, then choose them under Install from files below.';
+  link('dfw',base+'.ota.bin','Firmware ('+s.board+'.ota.bin)');
+  link('dui',base+'.gdu','Interface ('+s.board+'.gdu)');
+  $('dui').setAttribute('download','');
+ }
 }
 async function poll(){
  try{
   await refresh();fails=0;
   if(target&&!statusData.gh?.phase){
    // Back from a firmware update. Otherwise the controller's own message says what happened.
-   if(statusData.fw===target)$('ghmsg').textContent='Updated to '+target+'. Open GlowDeck to use it.';
+   if(statusData.fw===target){$('ghmsg').textContent='Updated to '+target+'. Opening GlowDeck\u2026';openApp()}
    target='';
   }
  }catch(e){
@@ -121,7 +150,7 @@ async function start(path){
 }
 $('chk').onclick=()=>{checked=true;start('/gd/check')};
 const tight=()=>fits(statusData.gh.size)==='tight';
-$('ui').onclick=()=>approve(statusData.gh.size)&&start('/gd/fetch'+(tight()?'?tight=1':''));
+$('ui').onclick=()=>{if(approve(statusData.gh.size)){uiJob=true;start('/gd/fetch'+(tight()?'?tight=1':''))}};
 $('all').onclick=()=>{
  if(!approve(statusData.gh.size))return;
  target=statusData.gh.tag.replace(/^v/,'');start('/gd/fetch?fw=1'+(tight()?'&tight=1':''))};
@@ -214,6 +243,7 @@ async function iface(f,tight){
  $('fbar').hidden=true;
  await refresh();
  msg.textContent=res.text;
+ return res.ok;
 }
 btn.onclick=async()=>{
  const {fw,gdu}=pick;
@@ -222,11 +252,13 @@ btn.onclick=async()=>{
  busy=btn.disabled=file.disabled=true;
  try{
   if(fw&&!await firmware(fw))return;
+  let ok=true;
   if(gdu){
    const text=fw?msg.textContent+' ':'';
-   await iface(gdu,tight);
+   ok=await iface(gdu,tight);
    msg.textContent=text+msg.textContent;
   }
+  if(ok&&statusData.version){msg.textContent+=' Opening GlowDeck\u2026';openApp()}
  }catch(e){msg.textContent='Connection interrupted. Reload this page to check the controller.'}
  finally{busy=file.disabled=false;file.value='';pick={};$('sum').hidden=$('fwsum').hidden=$('fbar').hidden=true;btn.disabled=true}
 };

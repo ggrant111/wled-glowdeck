@@ -11,6 +11,7 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
   await page.route('**/*',async route=>{
    const request=route.request(),url=new URL(request.url());
    if(url.pathname==='/gd')return route.fulfill({contentType:'text/html',body:fs.readFileSync(__dirname+'/../web/recovery.htm')});
+   if(url.pathname==='/')return route.fulfill({contentType:'text/html',body:'<title>GlowDeck controls</title>'});
    if(url.pathname==='/gd/status' && restarting>0){restarting--;return route.abort()}
    if(url.pathname==='/gd/status' && !broken)return route.fulfill({json:state});
    if(url.pathname==='/update'){
@@ -38,6 +39,11 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
    return route.fulfill({body:'Done'});
   });
   await page.goto('http://controller.local/gd');
+  // A successful update opens the controls; come back to the update page.
+  const opened=async()=>{
+   await page.waitForURL('http://controller.local/?sliders',{timeout:20000});
+   await page.goto('http://controller.local/gd');
+  };
   await page.getByText(/Invalid controller status/).waitFor();
   assert(await page.isDisabled('#file'));
   broken=false;
@@ -63,7 +69,8 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
    assert.match(await page.textContent('#fb'),/matches this controller/);
    assert.equal(await page.textContent('#fn'),'ui.gdu');
    await page.click('#install');
-   await page.getByText('Done').waitFor();
+   await page.getByText('Done Opening GlowDeck').waitFor();
+   await opened();
   }
   // Without room to keep the current interface, the update replaces it and says so.
   state.keep=data.length-1;
@@ -91,6 +98,7 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
   page.once('dialog',d=>{asked++;d.accept()});
   await page.click('#install');
   await page.getByText('Done').waitFor();
+  await opened();
   assert.deepEqual(installs.slice(-1),['?tight=1']);
   state.tight=data.length-1;
   await page.reload();
@@ -131,6 +139,7 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
   await page.click('#install');
   await page.getByText('Firmware 2.11.0 is running. Done').waitFor({timeout:30000});
   assert.deepEqual(order.slice(-2),['/update','/gd/install']);
+  await opened();
   // A refused firmware shows WLED's message and the interface is not sent.
   firmware=route=>route.fulfill({status:500,contentType:'text/html',body:'<html><body><h2>Update failed!</h2><p>This firmware file is missing compatibility metadata.</p></body></html>'});
   const sent=order.length;
@@ -138,6 +147,8 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
   await page.click('#install');
   await page.getByText('Update failed! This firmware file is missing compatibility metadata.').waitFor();
   assert.deepEqual(order.slice(sent),['/update']);
+  await page.waitForTimeout(2000);
+  assert.equal(new URL(page.url()).pathname,'/gd','a failed install stays on the page');
   // Presets: hidden unless compacting frees a block; compacting is a POST and the result stays.
   await page.reload();
   assert(!await page.isVisible('#pre'));
@@ -186,8 +197,9 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
   status.ota=true;
   await page.click('#chk');
   await page.click('#all');
-  await page.getByText(/Updated to 2\.11\.0/).waitFor({timeout:20000});
+  await page.getByText(/Updated to 2\.11\.0\. Opening GlowDeck/).waitFor({timeout:20000});
   assert.deepEqual(calls.slice(-1),['/gd/fetch?fw=1']);
+  await opened();
   // The controller stops answering during the firmware download and comes back on the old
   // firmware: the page says it is busy (not restarting), then shows the controller's reason.
   Object.assign(status,{fw:'2.10.0',version:'2.10.0',gh:{phase:0,done:0,total:0,tag:'v2.11.0',size:0,ok:true,msg:'Checked GitHub'}});
@@ -205,6 +217,11 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
   Object.assign(status.gh,{phase:0,ok:false,msg:'The controller crashed during the firmware download, so nothing was installed. Try again.'});
   await page.getByText(/crashed during the firmware download/).waitFor({timeout:20000});
   assert.equal(await page.getAttribute('#ghmsg','class'),'no');
+  // A failed update offers this release's files for a manual install.
+  assert(await page.isVisible('#dl'));
+  assert.equal(await page.getAttribute('#dfw','href'),'https://github.com/owner/repo/releases/download/v2.11.0/'+board+'.ota.bin');
+  assert.equal(await page.getAttribute('#dui','href'),'https://github.com/owner/repo/releases/download/v2.11.0/'+board+'.gdu');
+  assert.match(await page.textContent('#dlt'),/Install from files/);
   assert(await page.isVisible('#all'));
   github=usual;
   Object.assign(status,{fw:'2.11.0',version:'2.11.0'});
@@ -220,6 +237,9 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
   await page.waitForTimeout(1500);
   Object.assign(status,{version:'2.11.0',gh:{...status.gh,phase:0,ok:true,msg:'Interface installed'}});
   assert.match(await page.textContent('#ghmsg'),/Downloading interface… 10%/);
+  await page.getByText('Interface 2.11.0 installed. Opening GlowDeck').waitFor({timeout:20000});
+  assert(!await page.isVisible('#dl'));
+  await opened();
   await page.getByText('Up to date.').waitFor({timeout:20000});
   // A release interface that only fits within the presets margin asks first; one that cannot fit
   // at all hides the buttons.
@@ -239,6 +259,19 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
   await page.reload();
   await page.getByText('Firmware checksum mismatch').waitFor();
   assert.equal(await page.getAttribute('#ghmsg','class'),'no');
+  assert(await page.isVisible('#dl'));
+  // Firmware larger than the update slot: only a USB install helps, so offer the USB image.
+  Object.assign(status.gh,{ok:false,usb:true,msg:"The firmware (1795 KiB) is larger than this controller's update slot (1536 KiB)."});
+  await page.reload();
+  await page.getByText(/larger than this controller's update slot/).waitFor();
+  assert.equal(await page.getAttribute('#dfw','href'),'https://github.com/owner/repo/releases/download/v2.11.0/'+board+'.factory.bin');
+  assert.match(await page.textContent('#dlt'),/one-time USB install/);
+  // A failed check has no release tag: link the latest release.
+  Object.assign(status.gh,{tag:'',usb:false,msg:'Could not connect to GitHub'});
+  github=(url,route)=>route.fulfill({status:202,body:'Started'});
+  await page.reload();
+  await page.getByText('Could not connect to GitHub').waitFor();
+  assert.equal(await page.getAttribute('#dfw','href'),'https://github.com/owner/repo/releases/latest/download/'+board+'.ota.bin');
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   console.log('Recovery UI checks passed');
  }finally{await browser.close()}

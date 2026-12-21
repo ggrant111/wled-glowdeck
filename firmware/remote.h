@@ -31,6 +31,7 @@ struct State {
   uint32_t size=0;          // interface package size in the latest release
   bool tight=false;         // the user agreed to use the presets margin for the interface
   volatile bool ok=false;   // outcome of the last job
+  volatile bool usb=false;  // the release firmware is larger than this controller's update slot
   char tag[32]="";          // latest release tag from the last successful check
   char msg[160]="";
   Job job=Check;
@@ -120,6 +121,24 @@ bool clockReady(){
     settimeofday(&now,nullptr);
   }
   return time(nullptr)>=1704067200;
+}
+// A fresh install may have NTP switched off, which leaves the clock unset. Switch NTP on (and keep
+// it on: Sports needs the time as well), ask WLED's loop for an immediate sync and wait briefly.
+// The pinned SDK does not check certificate dates, so an update goes ahead even without the time.
+bool waitForClock(){
+  if(clockReady())return true;
+  if(!ntpEnabled){
+    if(!ntpConnected)ntpConnected=ntpUdp.begin(ntpLocalPort);
+    ntpEnabled=true;
+    configNeedsWrite=true;
+  }
+  ntpLastSyncTime=NTP_NEVER;
+  say("Setting the clock\u2026");
+  for(int i=0;i<30;i++){
+    vTaskDelay(pdMS_TO_TICKS(500));
+    if(clockReady())return true;
+  }
+  return false;
 }
 // Wait briefly if the Sports feed is using memory for its own TLS connection.
 bool heapReady(){
@@ -253,7 +272,16 @@ const char* firmware(const uint8_t want[32]){
   if(const char* e=open(g,path))return e;
   const esp_partition_t* part=esp_ota_get_next_update_partition(nullptr);
   if(!part)return "No firmware update slot";
-  if(g.length<1024 || uint64_t(g.length)>part->size)return "The firmware does not fit this controller";
+  if(g.length<1024)return "The release firmware is damaged";
+  if(uint64_t(g.length)>part->size){
+    // Common on boards first installed with stock WLED, whose 4 MB layout has smaller app slots.
+    // Only a USB install of the .factory.bin changes the layout. Nothing has been written yet.
+    static char why[160];
+    snprintf(why,sizeof(why),"The firmware (%u KiB) is larger than this controller's update slot (%u KiB). Install %s.factory.bin over USB once to change the layout.",
+      unsigned((g.length+1023)/1024),unsigned(part->size/1024),GD_BOARD);
+    st.usb=true;
+    return why;
+  }
 #ifndef WLED_DISABLE_OTA
   if(Update.isRunning())return "Another firmware update is running";
 #endif
@@ -325,7 +353,7 @@ const char* interface(const uint8_t want[32]){
 }
 const char* run(){
   if(!WLED_CONNECTED)return "Connect the controller to the internet first";
-  if(!clockReady())return "Waiting for the clock to sync. Try again in a minute.";
+  waitForClock();
   if(st.job==Check){
     st.phase=Checking;
     if(const char* e=check())return e;
@@ -398,6 +426,7 @@ void start(Request* q,Job job,bool tight=false){
   st.tight=tight;
   st.done=0;st.total=0;
   st.ok=false;
+  st.usb=false;
   st.phase=job==Check?Checking:job==All?Firmware:Interface;
   say(job==Check?"Checking GitHub…":"Downloading…");
   if(xTaskCreate(worker,"gdUpdate",12288,nullptr,1,nullptr)!=pdPASS){
@@ -411,14 +440,14 @@ void start(Request* q,Job job,bool tight=false){
 }
 // Appends ,"fw":...,"gh":{...}} at `at`, which holds the closing brace of /gd/status.
 void status(char* at,size_t size){
-  snprintf(at,size,R"(,"fw":"%s","repo":"%s","ota":%s,"gh":{"phase":%u,"done":%u,"total":%u,"tag":"%s","size":%u,"ok":%s,"msg":"%s"}})",
+  snprintf(at,size,R"(,"fw":"%s","repo":"%s","ota":%s,"gh":{"phase":%u,"done":%u,"total":%u,"tag":"%s","size":%u,"ok":%s,"usb":%s,"msg":"%s"}})",
     GD_VERSION,GD_REPO,
 #ifdef WLED_DISABLE_OTA
     "false",
 #else
     otaLock?"false":"true",
 #endif
-    unsigned(st.phase),unsigned(st.done),unsigned(st.total),st.tag,unsigned(st.size),st.ok?"true":"false",st.msg);
+    unsigned(st.phase),unsigned(st.done),unsigned(st.total),st.tag,unsigned(st.size),st.ok?"true":"false",st.usb?"true":"false",st.msg);
 }
 void routes(){
   resume();
