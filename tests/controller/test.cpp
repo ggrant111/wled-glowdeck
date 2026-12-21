@@ -1028,6 +1028,33 @@ static void sounds() {
   snd=status(older)["sound"];
   assert(snd["ready"]==true && snd["max"]==70 && snd["vol"]==90);
   clipFiles.clear();
+
+  // Upgrading from v2.2.1-audio: per-event clips (pick 255) join the library, and the events
+  // keep playing them. An event whose clip was never uploaded turns Off. Pins stay.
+  {
+    gd::SoundConfig old;
+    old.bclk=12; old.ws=11; old.dout=13;
+    old.pick[gd::Goal]=255; old.pick[gd::Win]=255; old.pick[gd::Loss]=255;
+    soundBlob.assign(reinterpret_cast<uint8_t*>(&old),reinterpret_cast<uint8_t*>(&old)+18);
+    clipFiles["/gdc-0.wav"]=wavFile("Already here",16000,1600);
+    clipFiles["/gds-goal.wav"]=wavFile("",22050,22050);
+    clipFiles["/gds-win.wav"]=wavFile("",22050,11025);
+    const unsigned saves=soundCommits;
+    gd::Sports upgraded;
+    upgraded.setup();
+    tick(upgraded);
+    JsonObject up=status(upgraded)["sound"];
+    assert(up["ready"]==true && up["bclk"]==12 && soundCommits==saves+1);
+    assert(up["picks"][int(gd::Goal)]==101 && up["picks"][int(gd::Win)]==102 && up["picks"][int(gd::Loss)]==0);
+    assert(up["library"].size()==3 && up["library"][1]["ms"]==1000 && up["library"][2]["ms"]==500);
+    assert(!clipFiles.count("/gds-goal.wav") && clipFiles.count("/gdc-2.wav"));
+    // The next restart finds nothing left to move.
+    gd::Sports later;
+    later.setup();
+    tick(later);
+    assert(soundCommits==saves+1 && status(later)["sound"]["picks"][int(gd::Goal)]==101);
+    clipFiles.clear();
+  }
 }
 int main() {
   snapshotFields();
