@@ -43,6 +43,9 @@ h2{font-size:18px;margin:0 0 4px}progress{width:100%;margin:10px 0 2px;accent-co
 <script>
 const $=id=>document.getElementById(id), file=$('file'),btn=$('install'),msg=$('msg');
 let statusData,busy=false,checked=false,timer=0,target='',lastPhase=0,fails=0,uiJob=false;
+// GitHub updates done by this page (gh.web): the same fields as the controller's gh, plus phase 5
+// while the downloaded files upload to the controller.
+const web={phase:0,done:0,total:0,tag:'',size:0,ok:false,usb:false,msg:''};
 // After a successful update, go straight to the controls.
 const openApp=()=>{if(statusData?.version)setTimeout(()=>location.assign($('open').getAttribute('href')),1500)};
 const post=(path,body)=>fetch(path,{method:'POST',headers:{'X-GlowDeck':'1','Content-Type':'application/octet-stream'},body});
@@ -68,24 +71,25 @@ const approve=n=>fits(n)!=='tight'||confirm(TIGHT+'\n\nInstall anyway?');
 const short=n=>'The interface needs '+kib(n)+' and only '+kib(statusData.tight??statusData.room)+' can be freed. Compact presets or remove unused files, then try again.';
 // GitHub updates: the controller downloads and verifies, this page only starts and follows it.
 function github(s){
- const g=s.gh;
- if(!g){$('gh').hidden=true;return}
+ if(!s.gh){$('gh').hidden=true;return}
+ // A job the controller itself runs (e.g. continued after a restart) takes precedence.
+ const viaWeb=s.gh.web&&!s.gh.phase,g=viaWeb?{...s.gh,...web}:s.gh;
  $('repo').textContent='github.com/'+s.repo;
  const latest=g.tag.replace(/^v/,''),run=g.phase>0,show=(id,t)=>{$(id).hidden=!t;$(id).textContent=t||'';$(id).disabled=run};
  $('chk').disabled=run;
- $('bar').hidden=!run||g.phase===4;
+ $('bar').hidden=!run||g.phase===4||g.phase===5&&!g.total;
  if(run&&g.total){$('bar').max=g.total;$('bar').value=g.done}else $('bar').removeAttribute('value');
  $('ghv').textContent='Firmware '+(s.fw||'unknown')+' \u00b7 Interface '+(s.version||'none')+(g.tag?' \u00b7 Latest release '+g.tag:'');
  const fwNew=!!g.tag&&s.fw!==latest,uiNew=!!g.tag&&s.version!==latest,full=!!g.size&&fits(g.size)==='no';
  show('all',!run&&!full&&fwNew&&s.ota&&'Update firmware and interface to '+latest);
  show('ui',!run&&!full&&!fwNew&&uiNew&&'Install interface '+latest);
- const phase=['','Checking GitHub\u2026','Downloading firmware\u2026','Downloading interface\u2026','Restarting\u2026'][g.phase];
- let text=run?(g.phase===4&&g.msg?g.msg:phase+(g.total?' '+Math.floor(g.done*100/g.total)+'%':'')):g.msg;
+ const phase=['','Checking GitHub\u2026','Downloading firmware\u2026','Downloading interface\u2026','Restarting\u2026','Installing\u2026'][g.phase];
+ let text=run?(g.phase>=4&&g.msg?g.msg:phase+(g.total?' '+Math.floor(g.done*100/g.total)+'%':'')):g.msg;
  if(!run&&g.ok&&g.tag){
   if(fwNew&&!s.ota)text='Firmware '+latest+' is available. Firmware updates are locked in WLED security settings. Unlock them, or install the .ota.bin under Firmware.';
   else if(!fwNew&&!uiNew)text='Up to date.';
   else if(full)text='Version '+latest+' is available. '+short(g.size);
-  else if(fwNew)text='Version '+latest+' is available. The controller downloads both files, checks them and restarts.';
+  else if(fwNew)text='Version '+latest+' is available. '+(viaWeb?'This page downloads both files from GitHub, checks them and installs them. The controller restarts in between: keep this page open.':'The controller downloads both files, checks them and restarts.');
   if((fwNew||uiNew)&&!full&&fits(g.size)==='tight')text+=' '+TIGHT+(!$('pcomp').hidden&&!$('pre').hidden?' Compacting presets first may avoid this.':'');
  }
  const failed=!run&&!!g.msg&&!g.ok;
@@ -97,8 +101,8 @@ function github(s){
  fallback(s,failed);
  clearTimeout(timer);
  lastPhase=g.phase;
- if(run)timer=setTimeout(poll,g.phase===4?3000:1000);
- else if(!checked&&!g.tag){checked=true;start('/gd/check')}
+ if(run&&!viaWeb)timer=setTimeout(poll,g.phase===4?3000:1000);
+ else if(!run&&!checked&&!g.tag){checked=true;viaWeb?webCheck():start('/gd/check')}
 }
 // When the controller cannot update itself, offer this board's release files for download, to
 // install below under Install from files (or over USB when the firmware no longer fits).
@@ -148,10 +152,12 @@ async function start(path){
  }catch(e){$('ghmsg').textContent='Could not reach the controller.';return}
  await poll();
 }
-$('chk').onclick=()=>{checked=true;start('/gd/check')};
+const viaWeb=()=>!!statusData.gh.web&&!statusData.gh.phase;
+$('chk').onclick=()=>{checked=true;viaWeb()?webCheck():start('/gd/check')};
 const tight=()=>fits(statusData.gh.size)==='tight';
-$('ui').onclick=()=>{if(approve(statusData.gh.size)){uiJob=true;start('/gd/fetch'+(tight()?'?tight=1':''))}};
+$('ui').onclick=()=>{if(viaWeb())webInstall(false);else if(approve(statusData.gh.size)){uiJob=true;start('/gd/fetch'+(tight()?'?tight=1':''))}};
 $('all').onclick=()=>{
+ if(viaWeb())return webInstall(true);
  if(!approve(statusData.gh.size))return;
  target=statusData.gh.tag.replace(/^v/,'');start('/gd/fetch?fw=1'+(tight()?'&tight=1':''))};
 const kib=n=>Math.ceil(n/1024)+' KiB',row=(id,t,ok)=>{$(id).textContent=t;$(id).className=ok?'ok':ok===0?'no':''};
@@ -207,11 +213,12 @@ file.onchange=async()=>{
  btn.disabled=busy;
 };
 // POST with upload progress, which fetch cannot report.
-const xhr=(url,body,headers)=>new Promise((ok,fail)=>{
+const fileProgress=(n,t)=>{$('fbar').hidden=false;$('fbar').max=t;$('fbar').value=n};
+const xhr=(url,body,headers,progress=fileProgress)=>new Promise((ok,fail)=>{
  const x=new XMLHttpRequest();
  x.open('POST',url);
  for(const k in headers)x.setRequestHeader(k,headers[k]);
- x.upload.onprogress=e=>{if(e.lengthComputable){$('fbar').hidden=false;$('fbar').max=e.total;$('fbar').value=e.loaded}};
+ x.upload.onprogress=e=>{if(e.lengthComputable)progress(e.loaded,e.total)};
  x.onload=()=>ok({ok:x.status>=200&&x.status<300,text:x.responseText});
  x.onerror=x.onabort=()=>fail(Error('Connection interrupted.'));
  x.send(body);
@@ -219,31 +226,122 @@ const xhr=(url,body,headers)=>new Promise((ok,fail)=>{
 // WLED answers /update with a small HTML page. Show its text.
 const plain=h=>(new DOMParser().parseFromString(h.replace(/</g,' <'),'text/html').body.textContent||'').replace(/\s+/g,' ').trim();
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
-async function firmware(f){
+// Install from files reports in its own section; GitHub updates done by this page in theirs.
+const sayFile=t=>msg.textContent=t;
+async function firmware(f,say=sayFile,progress){
  const before=statusData.fw;
- msg.textContent='Uploading firmware\u2026';
+ say('Uploading firmware\u2026');
  const form=new FormData();
  form.append('update',f,f.name);
- const res=await xhr('/update',form,{});
+ const res=await xhr('/update',form,{},progress);
  $('fbar').hidden=true;
- if(!res.ok){msg.textContent=plain(res.text)||'The controller refused the firmware.';return false}
- msg.textContent='Firmware installed. Restarting\u2026';
+ if(!res.ok){say(plain(res.text)||'The controller refused the firmware.');return false}
+ say('Firmware installed. Restarting\u2026');
  // Wait for the restart: first for the controller to go away, then for it to answer again.
  await sleep(4000);
  for(let i=0;i<45;i++){
-  try{await refresh();msg.textContent='Firmware '+(statusData.fw||'')+' is running'+(statusData.fw===before?' (same version as before)':'')+'.';return true}
+  try{await refresh();say('Firmware '+(statusData.fw||'')+' is running'+(statusData.fw===before?' (same version as before)':'')+'.');return true}
   catch(e){await sleep(2000)}
  }
- msg.textContent='The controller has not come back after the firmware update. Reload this page in a minute.';
+ say('The controller has not come back after the firmware update. Reload this page in a minute.');
  return false;
 }
-async function iface(f,tight){
- msg.textContent='Installing interface\u2026';
- const res=await xhr('/gd/install'+(tight?'?tight=1':''),f,{'X-GlowDeck':'1','Content-Type':'application/octet-stream'});
+async function iface(f,tight,say=sayFile,progress){
+ say('Installing interface\u2026');
+ const res=await xhr('/gd/install'+(tight?'?tight=1':''),f,{'X-GlowDeck':'1','Content-Type':'application/octet-stream'},progress);
  $('fbar').hidden=true;
  await refresh();
- msg.textContent=res.text;
+ say(res.text);
  return res.ok;
+}
+// GitHub updates through this page, for controllers with too little memory for HTTPS. Release
+// files come from the repository's update-files branch: GitHub's release downloads cannot be read
+// by a web page, raw.githubusercontent.com can. CI writes latest.json there only after the files.
+const OFFLINE='This phone or computer could not reach GitHub. Connect it to the internet and try again, or use the files below.';
+const rawBase=()=>'https://raw.githubusercontent.com/'+statusData.repo+'/update-files/';
+const render=()=>statusData&&github(statusData);
+async function download(url){
+ let r;
+ try{r=await fetch(url,{cache:'no-store'})}catch(e){throw Error(OFFLINE)}
+ if(!r.ok)throw Error('GitHub answered '+r.status+' for '+url.split('/').pop().split('?')[0]+'. Try again in a few minutes.');
+ const total=+r.headers.get('content-length')||0,parts=[];
+ if(!r.body)return new Uint8Array(await r.arrayBuffer());
+ const rd=r.body.getReader();
+ let n=0;
+ try{
+  for(;;){
+   const {done,value}=await rd.read();
+   if(done)break;
+   parts.push(value);n+=value.length;
+   if(total)Object.assign(web,{done:Math.min(n,total),total}),render();
+  }
+ }catch(e){throw Error('The download from GitHub was interrupted. Try again.')}
+ const out=new Uint8Array(n);
+ n=0;for(const p of parts){out.set(p,n);n+=p.length}
+ return out;
+}
+// SHA-256, since crypto.subtle needs HTTPS and this page is served over plain HTTP.
+function sha256(m){
+ const K=[],P=[],w=new Uint32Array(64),l=m.length,n=(l+72)&~63,b=new Uint8Array(n),v=new DataView(b.buffer);
+ let H=[];
+ for(let x=2;P.length<64;x++)if(P.every(p=>x%p))P.push(x);
+ P.forEach((p,i)=>{K[i]=p**(1/3)%1*2**32|0;if(i<8)H[i]=p**.5%1*2**32|0});
+ b.set(m);b[l]=128;v.setUint32(n-4,l*8);v.setUint32(n-8,l/2**29);
+ const r=(x,k)=>x>>>k|x<<32-k;
+ for(let o=0;o<n;o+=64){
+  for(let i=0;i<64;i++)w[i]=i<16?v.getUint32(o+i*4):w[i-16]+(r(w[i-15],7)^r(w[i-15],18)^w[i-15]>>>3)+w[i-7]+(r(w[i-2],17)^r(w[i-2],19)^w[i-2]>>>10);
+  let [A,B,C,D,E,F,G,J]=H;
+  for(let i=0;i<64;i++){
+   const t1=J+(r(E,6)^r(E,11)^r(E,25))+(E&F^~E&G)+K[i]+w[i]|0,t2=(r(A,2)^r(A,13)^r(A,22))+(A&B^A&C^B&C)|0;
+   J=G;G=F;F=E;E=D+t1|0;D=C;C=B;B=A;A=t1+t2|0;
+  }
+  H=H.map((h,i)=>h+[A,B,C,D,E,F,G,J][i]|0);
+ }
+ return H.map(h=>(h>>>0).toString(16).padStart(8,'0')).join('');
+}
+async function webCheck(){
+ Object.assign(web,{phase:1,done:0,total:0,ok:false,usb:false,msg:''});render();
+ try{
+  const j=JSON.parse(new TextDecoder().decode(await download(rawBase()+'latest.json?t='+Date.now())));
+  const size=j?.gdu?.[statusData.board];
+  if(typeof j?.tag!=='string'||!/^[\w.-]{1,31}$/.test(j.tag))throw Error('Unexpected answer from GitHub.');
+  if(!Number.isFinite(size))throw Error('The latest release has no files for '+statusData.board+'.');
+  Object.assign(web,{tag:j.tag,size,ok:true,msg:'Checked GitHub'});
+ }catch(e){Object.assign(web,{ok:false,msg:e instanceof SyntaxError?'Unexpected answer from GitHub.':e.message})}
+ web.phase=0;render();
+}
+async function webInstall(withFw){
+ const board=statusData.board,tag=web.tag,latest=tag.replace(/^v/,''),base=rawBase()+tag+'/';
+ if(busy||!tag||!approve(web.size))return;
+ const useTight=fits(web.size)==='tight',say=t=>{web.msg=t;render()},progress=(n,t)=>{Object.assign(web,{done:n,total:t});render()};
+ const fail=t=>{Object.assign(web,{phase:0,done:0,total:0,ok:false,msg:t});render()};
+ busy=file.disabled=true;btn.disabled=true;
+ try{
+  Object.assign(web,{phase:withFw?2:3,done:0,total:0,ok:false,usb:false,msg:''});render();
+  const sums={};
+  for(const line of new TextDecoder().decode(await download(base+'SHA256SUMS.txt')).split('\n')){
+   const m=line.trim().match(/^([0-9a-f]{64}) [ *](\S+)$/i);
+   if(m)sums[m[2]]=m[1].toLowerCase();
+  }
+  const get=async(name,what)=>{
+   if(!sums[name])throw Error(name+' is missing from the release checksums.');
+   const d=await download(base+name);
+   if(sha256(d)!==sums[name])throw Error(what+' checksum mismatch. Try again.');
+   return d;
+  };
+  const fw=withFw&&await get(board+'.ota.bin','Firmware');
+  Object.assign(web,{phase:3,done:0,total:0});render();
+  const ui=await get(board+'.gdu','Interface');
+  if(ui.length!==web.size)throw Error('The interface package has an unexpected size. Try again.');
+  Object.assign(web,{phase:5,done:0,total:0});
+  if(fw&&!await firmware(new File([fw],board+'.ota.bin'),say,progress))return fail(web.msg);
+  Object.assign(web,{done:0,total:0});
+  if(!await iface(new Blob([ui]),useTight,say,progress))return fail(web.msg);
+  Object.assign(web,{phase:0,done:0,total:0,ok:true});render();
+  $('ghmsg').textContent=(fw?'Updated to '+latest:'Interface '+statusData.version+' installed')+'. Opening GlowDeck\u2026';
+  openApp();
+ }catch(e){fail(e.message||'Connection interrupted. Reload this page to check the controller.')}
+ finally{busy=file.disabled=false}
 }
 btn.onclick=async()=>{
  const {fw,gdu}=pick;

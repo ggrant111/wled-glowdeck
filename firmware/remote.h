@@ -548,15 +548,26 @@ void start(Request* q,Job job,bool tight=false){
   }
   q->send(202,"text/plain",st.msg);
 }
+// The original ESP32 without PSRAM has too little internal RAM left for a TLS connection with
+// certificate checks once WLED and GlowDeck run. The /gd page then downloads the release files in
+// the browser and installs them through the same uploads as Install from files.
+bool viaBrowser(){
+#if CONFIG_IDF_TARGET_ESP32
+  return !psramFound();
+#else
+  return false;
+#endif
+}
 // Appends ,"fw":...,"gh":{...}} at `at`, which holds the closing brace of /gd/status.
 void status(char* at,size_t size){
-  snprintf(at,size,R"(,"fw":"%s","repo":"%s","ota":%s,"gh":{"phase":%u,"done":%u,"total":%u,"tag":"%s","size":%u,"ok":%s,"usb":%s,"msg":"%s"}})",
+  snprintf(at,size,R"(,"fw":"%s","repo":"%s","ota":%s,"gh":{"web":%s,"phase":%u,"done":%u,"total":%u,"tag":"%s","size":%u,"ok":%s,"usb":%s,"msg":"%s"}})",
     GD_VERSION,GD_REPO,
 #ifdef WLED_DISABLE_OTA
     "false",
 #else
     otaLock?"false":"true",
 #endif
+    viaBrowser()?"true":"false",
     unsigned(st.phase),unsigned(st.done),unsigned(st.total),st.tag,unsigned(st.size),st.ok?"true":"false",st.usb?"true":"false",st.msg);
 }
 void routes(){

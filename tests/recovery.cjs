@@ -7,9 +7,10 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
   const data=fs.readFileSync(process.argv[2]);
   const board=data.toString('ascii',8,32).split('\0')[0];
   const state={board,room:200000,version:''};
-  let broken=true,github=null,presets={size:0,compact:0,free:0},installs=[],order=[],restarting=0,firmware=null;
+  let broken=true,github=null,presets={size:0,compact:0,free:0},installs=[],order=[],restarting=0,firmware=null,raw=null;
   await page.route('**/*',async route=>{
    const request=route.request(),url=new URL(request.url());
+   if(url.hostname==='raw.githubusercontent.com')return raw(url,route);
    if(url.pathname==='/gd')return route.fulfill({contentType:'text/html',body:fs.readFileSync(__dirname+'/../web/recovery.htm')});
    if(url.pathname==='/')return route.fulfill({contentType:'text/html',body:'<title>GlowDeck controls</title>'});
    if(url.pathname==='/gd/status' && restarting>0){restarting--;return route.abort()}
@@ -290,6 +291,60 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
   await page.getByText('Could not connect to GitHub').waitFor();
   assert.equal(await page.getAttribute('#dfw','href'),'https://github.com/owner/repo/releases/latest/download/'+board+'.ota.bin');
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  // Original ESP32 without PSRAM (gh.web): this page downloads the release files from the
+  // update-files branch, checks them and installs them through the same uploads as files.
+  const hash=b=>require('node:crypto').createHash('sha256').update(b).digest('hex');
+  const rawCalls=[];
+  let offline=true,badGdu=false;
+  raw=(url,route)=>{
+   rawCalls.push(url.pathname);
+   if(offline)return route.abort();
+   const cors={'access-control-allow-origin':'*'},at='/owner/repo/update-files/';
+   const files={
+    'latest.json':JSON.stringify({tag:'v2.11.0',gdu:{[board]:data.length,gd_other_8m:5}}),
+    'v2.11.0/SHA256SUMS.txt':hash(fw)+'  '+board+'.ota.bin\n'+hash(data)+'  '+board+'.gdu\n'+hash(fw)+'  '+board+'.factory.bin\n',
+    ['v2.11.0/'+board+'.ota.bin']:fw,
+    ['v2.11.0/'+board+'.gdu']:badGdu?Buffer.concat([data.subarray(0,-1),Buffer.from([data[data.length-1]^1])]):data,
+   };
+   const body=url.pathname.startsWith(at)&&files[url.pathname.slice(at.length)];
+   return route.fulfill(body?{headers:cors,body}:{status:404,headers:cors,body:'404: Not Found'});
+  };
+  github=null;
+  Object.assign(status,{fw:'2.10.0',version:'2.10.0',ota:true,room:200000,tight:200000,gh:{web:true,phase:0,done:0,total:0,tag:'',size:0,ok:false,usb:false,msg:''}});
+  await page.reload();
+  // The phone has no internet (e.g. on the GlowDeck access point): say so and offer the files.
+  await page.getByText(/This phone or computer could not reach GitHub/).waitFor();
+  assert(await page.isVisible('#dl'));
+  assert.equal(rawCalls.length,1);
+  assert.match(rawCalls[0],/^\/owner\/repo\/update-files\/latest\.json$/);
+  offline=false;
+  await page.click('#chk');
+  await page.getByText(/Version 2\.11\.0 is available\. This page downloads both files/).waitFor();
+  assert.match(await page.textContent('#ghv'),/Latest release v2\.11\.0/);
+  // A damaged download is refused before anything is sent to the controller.
+  const sentBefore=order.length;
+  badGdu=true;
+  await page.click('#all');
+  await page.getByText('Interface checksum mismatch. Try again.').waitFor({timeout:20000});
+  assert.equal(order.length,sentBefore);
+  assert.equal(await page.getAttribute('#ghmsg','class'),'no');
+  badGdu=false;
+  // Both files: firmware first, then after the restart the interface, then the controls open.
+  firmware=route=>{restarting=2;state.fw='2.11.0';return route.fulfill({contentType:'text/html',body:'<html><body><h2>Update successful!</h2><p>Rebooting...</p></body></html>'})};
+  await page.click('#all');
+  await page.getByText(/Updated to 2\.11\.0\. Opening GlowDeck/).waitFor({timeout:30000});
+  assert.deepEqual(order.slice(sentBefore),['/update','/gd/install']);
+  assert.deepEqual(installs.slice(-1),['']);
+  await opened();
+  // Interface only.
+  Object.assign(status,{fw:'2.11.0',version:'2.10.0'});
+  await page.reload();
+  await page.getByText('Install interface 2.11.0').waitFor();
+  await page.click('#ui');
+  await page.getByText(/Interface 2\.5\.0 installed\. Opening GlowDeck/).waitFor({timeout:20000});
+  assert.deepEqual(order.slice(-1),['/gd/install']);
+  await opened();
+  assert(!rawCalls.some(p=>p.includes('factory')));
   console.log('Recovery UI checks passed');
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});
