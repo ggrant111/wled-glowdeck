@@ -243,6 +243,21 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
   assert(!await page.isVisible('#dl'));
   await opened();
   await page.getByText('Up to date.').waitFor({timeout:20000});
+  // Short of memory: the controller says it restarts, continues the download on its own after the
+  // restart, and the page still opens GlowDeck at the end.
+  Object.assign(status,{version:'2.10.0'});
+  await page.click('#chk');
+  await page.click('#ui');
+  await page.getByText(/Downloading interface… 10%/).waitFor();
+  Object.assign(status.gh,{phase:4,done:0,total:0,msg:'Memory is too fragmented to download. Restarting to free it; the download then continues on its own…'});
+  await page.getByText(/Restarting to free it/).waitFor({timeout:20000});
+  down=2;
+  Object.assign(status.gh,{phase:3,done:40,total:100,msg:'Restarted to free memory. Continuing the download…'});
+  await page.getByText(/Downloading interface… 40%/).waitFor({timeout:20000});
+  Object.assign(status,{version:'2.11.0',gh:{...status.gh,phase:0,ok:true,msg:'Interface installed'}});
+  await page.getByText('Interface 2.11.0 installed. Opening GlowDeck').waitFor({timeout:20000});
+  await opened();
+  await page.getByText('Up to date.').waitFor({timeout:20000});
   // A release interface that only fits within the presets margin asks first; one that cannot fit
   // at all hides the buttons.
   Object.assign(status,{version:'2.10.0',room:1000,tight:200000,gh:{...status.gh,size:100000,msg:'Checked GitHub'}});

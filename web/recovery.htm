@@ -80,7 +80,7 @@ function github(s){
  show('all',!run&&!full&&fwNew&&s.ota&&'Update firmware and interface to '+latest);
  show('ui',!run&&!full&&!fwNew&&uiNew&&'Install interface '+latest);
  const phase=['','Checking GitHub\u2026','Downloading firmware\u2026','Downloading interface\u2026','Restarting\u2026'][g.phase];
- let text=run?phase+(g.total?' '+Math.floor(g.done*100/g.total)+'%':''):g.msg;
+ let text=run?(g.phase===4&&g.msg?g.msg:phase+(g.total?' '+Math.floor(g.done*100/g.total)+'%':'')):g.msg;
  if(!run&&g.ok&&g.tag){
   if(fwNew&&!s.ota)text='Firmware '+latest+' is available. Firmware updates are locked in WLED security settings. Unlock them, or install the .ota.bin under Firmware.';
   else if(!fwNew&&!uiNew)text='Up to date.';
