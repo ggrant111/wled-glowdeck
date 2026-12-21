@@ -4,7 +4,7 @@ const fs=require('fs'),assert=require('assert/strict'),path=require('node:path')
 const html=fs.readFileSync(path.join(__dirname,'../web/sports.htm'),'utf8');
 const shots=process.env.GD_SHOTS;
 
-const sound={on:true,vol:50,bclk:-1,ws:-1,dout:-1,amp:-1,picks:[0,3,1,0,0,0,4,3,9,5,6,7],ready:false,playing:false,port:-1,clips:0,error:''};
+const sound={on:true,vol:50,max:70,brownout:false,bclk:-1,ws:-1,dout:-1,amp:-1,picks:[0,3,1,0,0,0,4,3,9,5,6,7],ready:false,playing:false,port:-1,clips:0,error:''};
 const info={name:'Den',ip:'192.168.1.50',arch:'ESP32-S3',fs:{u:600,t:9000},leds:{count:120},glowdeck:{version:'2.11.0',team:'DAL',league:'nhl',teamId:0,share:false,order:0,isHome:true,
   ntfy:'',alerts:3086,alertError:'',alertAge:-1,delay:20,limit:100,presets:Array(12).fill(0),armed:false,testing:false,active:'',held:'',pending:0,
   feed:'No game',error:'',age:5,state:'',away:'',home:'',as:-1,hs:-1,period:0,clock:'',inter:false,strength:'',log:[],
@@ -84,12 +84,18 @@ await p.click('#sndsave');
 assert.equal(await p.evaluate(()=>document.getElementById('sndbclk').validationMessage),'Each signal needs its own GPIO.');
 assert(!writes.some(w=>w.cmd==='sound'));
 await p.click('#sndsuggest');
+// The volume slider stops at the maximum; lowering the maximum pulls the volume down.
+assert.equal(await p.getAttribute('#sndvol','max'),'70');
+await p.fill('#sndmax','40');
+assert.equal(await p.inputValue('#sndvol'),'40');
+assert.equal(await p.textContent('#sndmaxout'),'40');
+await p.fill('#sndmax','70');
 await p.fill('#sndvol','70');
 await p.selectOption('#s_period','10');
 await p.click('#sndsave');
 await p.waitForFunction(()=>document.getElementById('sndnote').textContent==='Sound saved.');
 const saved=writes.find(w=>w.cmd==='sound');
-assert.deepEqual(saved.sound,{on:true,vol:70,picks:[0,3,1,0,0,0,4,10,9,5,6,7],bclk:12,ws:11,dout:13,amp:-1});
+assert.deepEqual(saved.sound,{on:true,vol:70,max:70,picks:[0,3,1,0,0,0,4,10,9,5,6,7],bclk:12,ws:11,dout:13,amp:-1});
 assert.equal(await p.textContent('#sndstate'),'Ready');
 // Preview plays the row's current choice at the slider's volume, saved or not.
 await p.selectOption('#s_win','8');
@@ -170,6 +176,13 @@ assert.deepEqual(writes.at(-1),{cmd:'hush'});
 await p.evaluate(()=>{document.getElementById('league').value='nba';relabel('nba')});
 assert(await p.locator('#s_kill').evaluate(e=>e.closest('.snd').hidden));
 assert.equal(await p.evaluate(()=>document.getElementById('s_power').closest('.snd').firstChild.textContent),'Crunch time');
+
+// After a brownout restart the card explains it until the settings are saved.
+Object.assign(sound,{brownout:true,error:''});
+await p.evaluate(()=>poll());
+await p.waitForFunction(()=>document.getElementById('sndstate').textContent==='Power dipped');
+assert.match(await p.textContent('#sndnote'),/restarted from low power/);
+sound.brownout=false;
 
 // Firmware without sound hides the card.
 const plain=await browser.newPage();

@@ -121,8 +121,8 @@ label{margin:14px 0 6px;font-size:var(--gd-fs-base);font-weight:500}
 .snd .clip button{min-height:36px;padding:6px 12px;font-size:var(--gd-fs-m)}
 .play{width:44px;padding:0;display:grid;place-items:center}
 .play svg{width:16px;height:16px;fill:currentColor;stroke:none}
-#sndvol{padding:0;accent-color:var(--ok)}
-#sndvolout{float:right;color:var(--soft);font-weight:600}
+#sndvol,#sndmax{padding:0;accent-color:var(--ok)}
+#sndvolout,#sndmaxout{float:right;color:var(--soft);font-weight:600}
 .pins{display:grid;grid-template-columns:1fr 1fr;gap:0 10px}
 .pins label{margin:10px 0 4px}
 #sndwire{display:block;margin-top:8px}
@@ -259,6 +259,9 @@ footer{text-align:center;padding-top:18px}
 <input id="sndamp" type="number" inputmode="numeric" min="-1" max="48" placeholder="None">
 </div>
 <div class="row actions"><button id="sndsuggest">Use suggested pins</button><button id="sndclear">Disconnect</button></div>
+<label for="sndmax">Maximum volume <output id="sndmaxout" for="sndmax"></output></label>
+<input id="sndmax" type="range" min="10" max="100" step="5">
+<small>Loud peaks can pull a USB-powered board's 5V low enough to restart it. 70% is safe on most USB ports. Raise it with a 2A supply or a capacitor at the amplifier.</small>
 <small id="sndwire">Wire the amplifier's VDD to 5V and GND to GND. Tie the NS4168 CTRL pin to 3.3V, or connect it to the Enable GPIO. <a href="https://github.com/ggrant111/wled-glowdeck/blob/main/docs/SOUND.md" target="_blank" rel="noopener">Wiring guide</a></small>
 </details>
 <div class="row actions"><button id="sndsave" class="primary">Save sound</button><button id="sndstop">Stop sound</button></div>
@@ -1044,7 +1047,9 @@ function sndRows(){
 }
 function sndFill(c){
   $('sndon').checked=!!c.on;
-  $('sndvol').value=c.vol;
+  $('sndmax').value=c.max??100;
+  $('sndvol').max=$('sndmax').value;
+  $('sndvol').value=Math.min(c.vol,c.max??100);
   keys.forEach((k,i)=>$('s_'+k).value=c.picks[i]);
   for(const [id,key] of SND_PINS)$(id).value=c[key]>=0?c[key]:'';
 }
@@ -1057,24 +1062,26 @@ function renderSound(g,info){
   sndFree=info.fs?Math.max(0,(info.fs.t-info.fs.u)*1000):0;
   if(!sndDirty)sndFill(snd);
   const wired=snd.bclk>=0;
-  text('sndstate',!wired?'Not wired':snd.error?'Check wiring':snd.playing?'Playing':!snd.on?'Muted':snd.ready?'Ready':'');
-  $('sndstate').className=snd.error&&wired?'bad':snd.ready&&snd.on?'good':'';
+  text('sndstate',!wired?'Not wired':snd.error?'Check wiring':snd.brownout?'Power dipped':snd.playing?'Playing':!snd.on?'Muted':snd.ready?'Ready':'');
+  $('sndstate').className=(snd.error||snd.brownout)&&wired?'bad':snd.ready&&snd.on?'good':'';
   const s=SUGGEST[sndChip];
   text('sndhint','GPIO numbers for the amplifier. Suggested for this '+s.name+': BCLK '+s.bclk+', LRCLK '+s.ws+', DIN '+s.dout+'.'+
     (s.mic?' An I2S microphone for Audio Reactive can use '+s.mic+'.':' This chip has one I2S port: Audio Reactive\'s I2S microphone can\'t run at the same time.'));
-  if(!sndBusy)text('sndnote',snd.error||'');
-  $('sndnote').className=snd.error?'bad':'';
+  const dip=snd.brownout&&!snd.error?'The controller restarted from low power, probably during a loud sound. Lower Maximum volume under Speaker wiring, or use a stronger 5V supply, then save.':'';
+  if(!sndBusy)text('sndnote',snd.error||dip);
+  $('sndnote').className=snd.error||dip?'bad':'';
   $('sndvolout').value=$('sndvol').value;
+  $('sndmaxout').value=$('sndmax').value;
   sndRows();
   sndControls();
 }
 function sndControls(){
   const off=sndBusy||!online;
-  for(const id of ['sndon','sndvol','sndsave','sndsuggest','sndclear',...SND_PINS.map(p=>p[0])])$(id).disabled=off;
+  for(const id of ['sndon','sndvol','sndmax','sndsave','sndsuggest','sndclear',...SND_PINS.map(p=>p[0])])$(id).disabled=off;
   $('sndstop').disabled=off||!snd?.ready;
 }
 function sndRead(){
-  const pin=id=>$(id).value===''?-1:$(id).valueAsNumber,out={on:$('sndon').checked,vol:$('sndvol').valueAsNumber,picks:keys.map(k=>+$('s_'+k).value)};
+  const pin=id=>$(id).value===''?-1:$(id).valueAsNumber,out={on:$('sndon').checked,vol:$('sndvol').valueAsNumber,max:$('sndmax').valueAsNumber,picks:keys.map(k=>+$('s_'+k).value)};
   for(const [id,key] of SND_PINS){
     const e=$(id),v=pin(id);
     const dup=v>=0&&SND_PINS.some(([o])=>o!==id&&pin(o)===v);
@@ -1110,6 +1117,13 @@ $('sndsuggest').onclick=()=>{const s=SUGGEST[sndChip];$('sndbclk').value=s.bclk;
 $('sndclear').onclick=()=>{for(const [id] of SND_PINS)$(id).value='';sndDirty=true};
 for(const id of ['sndon',...SND_PINS.map(p=>p[0])])$(id).addEventListener('input',()=>{sndDirty=true});
 $('sndvol').oninput=()=>{sndDirty=true;$('sndvolout').value=$('sndvol').value};
+// The volume slider never goes past the maximum.
+$('sndmax').oninput=()=>{
+  sndDirty=true;
+  $('sndvol').max=$('sndmax').value;
+  $('sndvol').value=Math.min($('sndvol').valueAsNumber,$('sndmax').valueAsNumber);
+  $('sndvolout').value=$('sndvol').value;$('sndmaxout').value=$('sndmax').value;
+};
 
 // Uploads: decode in the browser, then store a short mono 16-bit WAV the firmware can stream.
 let clipFor='';

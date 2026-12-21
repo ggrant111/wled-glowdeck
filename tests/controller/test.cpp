@@ -884,7 +884,8 @@ static void sounds() {
   tick(app);
   JsonObject snd=status(app)["sound"];
   // Defaults: nothing wired, so nothing plays, and game events don't report it.
-  assert(snd["ready"]==false && snd["bclk"]==-1 && snd["vol"]==50 && snd["on"]==true);
+  assert(snd["ready"]==false && snd["bclk"]==-1 && snd["vol"]==50 && snd["max"]==70 && snd["on"]==true);
+  assert(snd["brownout"]==false);
   assert(snd["picks"].size()==12 && snd["picks"][2]==int(gd::Synth::Horn) && snd["picks"][0]==0);
   send(app,"test","DAL",70,"goal");
   tick(app);
@@ -910,7 +911,7 @@ static void sounds() {
   // A pin another WLED feature holds is reported, and nothing is opened.
   Speaker::refuse="GPIO 12 is used by LEDs";
   soundSend(app,wired);
-  assert(soundCommits==1 && soundBlob.size()==18);
+  assert(soundCommits==1 && soundBlob.size()==20);
   snd=status(app)["sound"];
   assert(snd["ready"]==false && snd["error"]=="GPIO 12 is used by LEDs");
   // Saving again retries the pins.
@@ -968,12 +969,35 @@ static void sounds() {
   tick(app);
   assert(Speaker::stops==stops+2);
 
-  // A restart reads the saved sound settings and opens the speaker.
+  // A restart reads the saved sound settings and opens the speaker. After a brownout the card
+  // says so until the sound settings are saved again.
+  Speaker::lowPower=true;
   gd::Sports again;
   again.setup();
   tick(again);
   snd=status(again)["sound"];
   assert(snd["ready"]==true && snd["on"]==false && snd["picks"][2]==255 && snd["clips"]==int(1<<gd::Goal));
+  assert(snd["brownout"]==true && snd["max"]==100); // that page sent no limit: full range
+  // The limit caps saved and previewed volumes alike.
+  soundSend(again,R"({"glowdeck":{"cmd":"sound","sound":{"on":true,"vol":90,"max":60,"bclk":12,"ws":11,"dout":13,"amp":-1,)"
+                  R"("picks":[0,3,255,0,0,0,4,3,9,5,6,7]}}})");
+  snd=status(again)["sound"];
+  assert(snd["brownout"]==false && snd["max"]==60 && snd["vol"]==90);
+  soundSend(again,R"({"glowdeck":{"cmd":"play","event":"win"}})");
+  assert(lastPlayed()=="sound 6 60");
+  soundSend(again,R"({"glowdeck":{"cmd":"play","event":"win","vol":40}})");
+  assert(lastPlayed()=="sound 6 40");
+  soundSend(again,R"({"glowdeck":{"cmd":"sound","sound":{"on":true,"vol":90,"max":5,"bclk":12,"ws":11,"dout":13,"amp":-1,)"
+                  R"("picks":[0,3,255,0,0,0,4,3,9,5,6,7]}}})");
+  assert(status(again)["sound"]["error"]=="Invalid sound settings");
+  Speaker::lowPower=false;
+  // Settings saved before the limit existed (18 bytes) load with the safe default.
+  soundBlob.resize(18);
+  gd::Sports older;
+  older.setup();
+  tick(older);
+  snd=status(older)["sound"];
+  assert(snd["ready"]==true && snd["max"]==70 && snd["vol"]==90);
   clipFiles.clear();
 }
 int main() {

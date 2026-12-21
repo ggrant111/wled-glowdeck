@@ -16,6 +16,8 @@ struct Synth {
   // One step of a sound. f2 adds a second voice (a chord). mod is a vibrato depth in
   // 1/256 of the pitch, or with bit 7 set, a tremolo depth in 1/128 of the level.
   struct Step { uint16_t f0, f1, ms; uint8_t wave, level, shape, f2ratio, rateHz, mod, soft; };
+  // Levels: bright steady tones (whistle, siren, chimes) sit lower than the horns. They sound
+  // as loud, and they draw the most current from a small amplifier.
   // Sound ids are stored in NVS and used by web/sports.htm: append only.
   enum Id : uint8_t { Off, Horn, AirHorn, Whistle, Buzzer, Chime, Fanfare, Womp, Crowd, Siren, Bells, count };
 
@@ -28,12 +30,12 @@ struct Synth {
       {440,440,320,Brass,230,Flat,80,0,0,1},{0,0,110,Rest,0,Flat,0,0,0,0},
       {440,440,950,Brass,240,Flat,80,0,0,1}};
     static const Step whistle[]={
-      {2900,2900,240,Sine,200,Flat,0,28,0x80|90,0},{0,0,90,Rest,0,Flat,0,0,0,0},
-      {2900,2850,900,Sine,210,Flat,0,30,0x80|100,0}};
+      {2900,2900,240,Sine,150,Flat,0,28,0x80|90,0},{0,0,90,Rest,0,Flat,0,0,0,0},
+      {2900,2850,900,Sine,155,Flat,0,30,0x80|100,0}};
     static const Step buzzer[]={
       {118,118,1700,Square,190,Flat,97,0,0,1}};
     static const Step chime[]={
-      {659,659,750,Bell,255,Decay,0,0,0,0},{523,523,1500,Bell,255,Decay,0,0,0,0}};
+      {659,659,750,Bell,200,Decay,0,0,0,0},{523,523,1500,Bell,200,Decay,0,0,0,0}};
     static const Step fanfare[]={
       {523,523,150,Brass,220,Flat,0,0,0,1},{0,0,25,Rest,0,Flat,0,0,0,0},
       {659,659,150,Brass,220,Flat,0,0,0,1},{0,0,25,Rest,0,Flat,0,0,0,0},
@@ -47,11 +49,11 @@ struct Synth {
     static const Step crowd[]={
       {1,1,3200,Noise,230,Swell,0,7,0x80|40,3}};
     static const Step siren[]={
-      {600,1200,450,Sine,220,Flat,128,0,0,0},{1200,600,450,Sine,220,Flat,128,0,0,0},
-      {600,1200,450,Sine,220,Flat,128,0,0,0},{1200,600,450,Sine,220,Flat,128,0,0,0}};
+      {600,1200,450,Sine,165,Flat,128,0,0,0},{1200,600,450,Sine,165,Flat,128,0,0,0},
+      {600,1200,450,Sine,165,Flat,128,0,0,0},{1200,600,450,Sine,165,Flat,128,0,0,0}};
     static const Step bells[]={
-      {880,880,280,Bell,230,Decay,0,0,0,0},{880,880,280,Bell,230,Decay,0,0,0,0},
-      {880,880,900,Bell,240,Decay,0,0,0,0}};
+      {880,880,280,Bell,185,Decay,0,0,0,0},{880,880,280,Bell,185,Decay,0,0,0,0},
+      {880,880,900,Bell,190,Decay,0,0,0,0}};
     #define GD_STEPS(a) n=uint8_t(sizeof(a)/sizeof(a[0])); return a
     switch(id) {
       case Horn: GD_STEPS(horn);

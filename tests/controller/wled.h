@@ -95,5 +95,7 @@ struct Speaker {
   const char* error() const { return ""; }
   int8_t port() const { return on?1:-1; }
   static bool exists(const char* path) { return clipFiles.count(path)>0; }
+  static inline bool lowPower=false; // the last restart was a brownout
+  static bool brownout() { return lowPower; }
 };
 }

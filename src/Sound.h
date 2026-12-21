@@ -22,10 +22,14 @@ struct SoundConfig {
   // One sound per Effect: 0 none, a Synth::Id, or custom.
   uint8_t pick[None]={Synth::Off, Synth::Whistle, Synth::Horn, Synth::Off, Synth::Off, Synth::Off,
                       Synth::Buzzer, Synth::Whistle, Synth::Siren, Synth::Chime, Synth::Fanfare, Synth::Womp};
+  // Added after the first release of sound: the loudest any sound may play (10..100). Loud peaks
+  // can pull a USB-powered board's 5 V low enough to reset it, so new setups start at 70.
+  uint8_t limit=70, spare=0;
+  uint8_t loudness(uint8_t v) const { return v<limit?v:limit; }
 
   bool wired() const { return bclk>=0 && ws>=0 && dout>=0; }
   bool valid() const {
-    if(on>1 || volume>100)return false;
+    if(on>1 || volume>100 || limit<10 || limit>100)return false;
     const int8_t p[4]={bclk,ws,dout,amp};
     for(int i=0;i<4;++i) {
       if(p[i]<-1 || p[i]>48)return false;
@@ -37,19 +41,19 @@ struct SoundConfig {
     return true;
   }
   bool store(bool write) {
-    static_assert(sizeof(SoundConfig)==18,"Append fields only to the sound settings");
+    static_assert(sizeof(SoundConfig)==20 && offsetof(SoundConfig,limit)==18,"Append fields only to the sound settings");
     nvs_handle_t h;
     if(nvs_open("glowdeck",write?NVS_READWRITE:NVS_READONLY,&h)!=ESP_OK)return false;
     SoundConfig copy;
     size_t n=sizeof(copy);
     bool ok=write ? nvs_set_blob(h,"sound_v1",this,n)==ESP_OK && nvs_commit(h)==ESP_OK
-                  : nvs_get_blob(h,"sound_v1",&copy,&n)==ESP_OK && n==sizeof(copy) && copy.valid();
+                  : nvs_get_blob(h,"sound_v1",&copy,&n)==ESP_OK && (n==sizeof(copy) || n==offsetof(SoundConfig,limit)) && copy.valid();
     nvs_close(h);
     if(!write && ok)*this=copy;
     return ok;
   }
   void write(JsonObject o) const {
-    o["on"]=bool(on); o["vol"]=volume;
+    o["on"]=bool(on); o["vol"]=volume; o["max"]=limit;
     o["bclk"]=bclk; o["ws"]=ws; o["dout"]=dout; o["amp"]=amp;
     JsonArray a=o.createNestedArray("picks");
     for(auto s:pick)a.add(s);
@@ -60,6 +64,8 @@ struct SoundConfig {
     for(const char* k:{"bclk","ws","dout","amp"})if(!o[k].is<int>())return false;
     on=o["on"].as<bool>();
     volume=o["vol"];
+    // Pages from before the limit send none: keep full range, as they showed it.
+    limit=o["max"].is<uint8_t>()?o["max"].as<uint8_t>():100;
     bclk=int8_t(o["bclk"].as<int>()); ws=int8_t(o["ws"].as<int>());
     dout=int8_t(o["dout"].as<int>()); amp=int8_t(o["amp"].as<int>());
     if(o["bclk"].as<int>()!=bclk || o["ws"].as<int>()!=ws || o["dout"].as<int>()!=dout || o["amp"].as<int>()!=amp)return false;
@@ -227,12 +233,14 @@ public:
   const char* error() const { return fault; }
   int8_t port() const { return unit; }
   static bool exists(const char* path) { return WLED_FS.exists(path); }
+  // The last restart came from low supply voltage (the brownout detector).
+  static bool brownout() { return esp_reset_reason()==ESP_RST_BROWNOUT; }
 };
 #endif
 
 struct SoundStatus {
   SoundConfig cfg;
-  bool ready=false, playing=false;
+  bool ready=false, playing=false, brownout=false;
   int8_t port=-1;
   uint16_t clips=0; // one bit per Effect with an uploaded clip
   const char* error="";
@@ -240,7 +248,7 @@ struct SoundStatus {
     JsonObject o=root.createNestedObject("sound");
     cfg.write(o);
     o["ready"]=ready; o["playing"]=playing; o["port"]=port;
-    o["clips"]=clips; o["error"]=error;
+    o["clips"]=clips; o["error"]=error; o["brownout"]=brownout;
   }
 };
 
@@ -253,14 +261,14 @@ class Sound {
   const char* problem="";
   uint16_t clips=0;
   volatile bool rescan=true, hushed=false;
-  bool opened=false;
+  bool opened=false, lowPower=false;
 
   // asked: a preview from the page, which reports a missing speaker. Game events stay quiet.
   void start(uint8_t fx, uint8_t pick, uint8_t volume, bool asked) {
     if(!pick || fx>=None)return;
     if(!speaker.ready()) { if(asked && !*problem)problem="Set the speaker pins first"; return; }
     SoundJob j;
-    j.volume=volume;
+    j.volume=cfg.loudness(volume);
     if(pick==SoundConfig::custom) {
       clipPath(j.path,sizeof(j.path),Effect(fx));
       if(!Speaker::exists(j.path)) { problem="Upload a clip for this event first"; return; }
@@ -274,6 +282,7 @@ public:
   static constexpr uint8_t saved=254; // preview: use the saved pick or volume
   void setup() {
     cfg.store(false);
+    lowPower=Speaker::brownout();
     changes=xQueueCreate(1,sizeof(Change));
     previews=xQueueCreate(1,sizeof(Preview));
   }
@@ -312,6 +321,7 @@ public:
                         m.cfg.amp!=cfg.amp || !speaker.ready();
         cfg=m.cfg;
         problem="";
+        lowPower=false; // acknowledged: the settings changed after the warning
         if(pins)problem=speaker.open(cfg);
       }
     }
@@ -338,6 +348,7 @@ public:
     s.playing=speaker.playing();
     s.port=speaker.port();
     s.clips=clips;
+    s.brownout=lowPower && cfg.wired();
     s.error=*problem?problem:speaker.error();
   }
 };
