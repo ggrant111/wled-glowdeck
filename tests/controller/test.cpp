@@ -107,6 +107,11 @@ static void settings() {
   assert(workerTask && status(app)["updating"]==true);
   reply(app,scores,schedule("1451")); // A saved team's live game is preview-only.
   assert(status(app)["state"]=="LIVE" && status(app)["armed"]==false);
+  // The dashboard preview carries the strip's recipe for this matchup:
+  // penalty kill is WSH red pulsing (Fade) with amber; power play is DAL green.
+  auto looks=status(app)["looks"];
+  assert(looks.size()==12 && looks[5][0]==12 && looks[5][1]==0xC8102E && looks[5][2]==0xFFB000);
+  assert(looks[4][1]==0x006847 && looks[3][1]==0xC8102E);
   assert(!workerTask && !writes);
 }
 static void previews() {

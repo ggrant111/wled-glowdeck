@@ -165,14 +165,14 @@ Only if the chip, memory configuration, bootloader and installed partition layou
 
    | Moment | Colors | Motion |
    | --- | --- | --- |
-   | Pregame, your score, take the lead, break, win | Your team | Breathe, chase or flash |
-   | Opponent scores, loss | Opponent, dim | Slow breathe |
+   | Pregame, your score, take the lead, break, win | Your team | Breathe, chase or flash (a score opens with a flash) |
+   | Opponent scores, loss | Opponent, dim | Slow breathe (a score opens with a flash) |
    | Start, new period or quarter, overtime | Your team, then the opponent | Wipe |
    | Your power play, red zone, runners in scoring position | Your team ↔ signal color | Steady pulse |
    | Penalty kill, opponent red zone, opponent threat | Opponent ↔ signal color | Steady pulse |
    | Basketball crunch time | Your team ↔ opponent | Steady pulse |
 
-   The signal color is amber for hockey penalties, red for the football red zone and white for baseball. When a team's color is too close to the signal color or to near-black, its secondary color is used instead.
+   The signal color is amber for hockey penalties, red for the football red zone and white for baseball. When a team's color is too close to the signal color or to near-black, its secondary color is used instead. On the primary, a pressure pulse alternates between the two halves of the strip, and every score starts with a 1.5-second flash in the scoring team's color; other WLED lights run the plain pulse or effect. Under **Test lights**, choosing an event previews its colors and motion for the current matchup.
 5. Leave **Team colors** on to show one club on the first half of the primary strip and the other on the second during live play. A 48-LED strip shows 24 of each. **Strip order** chooses which club comes first: the away team (scoreboard order, the default), the home team, your team, or the opponent. The last two keep your team on the same side of the TV every game. The first half starts at the end where the strip's data wire connects; **Segments → Identify** lights that first LED. Changing the order while monitoring applies right away and lasts until restart; save after the game to keep it. The split follows TV delay and uses the lower of 60 or your brightness limit. Events take priority. Receivers keep their own lighting between events. Turn this option off to restore the primary's original scene between events. To split the other WLED lights the same way, turn on **Team colors on other lights** under Game lights. Each receiver splits every segment in the same strip order, using WLED's Percent effect. It works with the primary's option on or off, and you can switch it while monitoring. The change is temporary until you save.
 6. Check the receiver list and status under **Game lights**. **Unsaved** means there are edits on this page. **Temporary** means the ESP32 is using settings that differ from its last save. Start and group Test apply the current edits temporarily. **Save to controller** keeps them across restarts. Unlock WLED settings first if a PIN is configured. **Revert** reloads the last saved settings or the defaults.
 7. Use **Test lights** to preview a five-second effect and verify restoration. **The test ends after five seconds even for power plays.** A live power play follows game state.

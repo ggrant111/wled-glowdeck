@@ -119,8 +119,36 @@ static void eventColors() {
   assert(Lights::recipe(e,2,&dal,40,&kc,false,gd::Football) && e.level==40);
 }
 
+// Primary-only layer: pressure alternates halves, scores open with a flash.
+static void accents() {
+  using gd::Lights;
+  Lights lights;
+  const Lights::Pair dal={0x006847,0x111111}, wsh={0xC8102E,0x041E42};
+  strip.count = 40;
+  auto paint = [&](uint32_t at) { now = at; strip.painted = 0; lights.draw(); return strip.painted; };
+  // Penalty kill: WSH red and amber swap between the halves over one cycle.
+  assert(lights.show(5, &dal, 0, 100, &wsh, gd::Hockey));
+  const uint32_t from = now;
+  assert(paint(from) == 40 && strip.pixels[0] == 0xC8102E && strip.pixels[39] == 0xFFB000);
+  assert(paint(from + Lights::pulseMs/2) == 40 && strip.pixels[0] == 0xFFB000 && strip.pixels[39] == 0xC8102E);
+  assert(paint(from + Lights::pulseMs) == 40 && strip.pixels[0] == 0xC8102E);
+  // Opponent goal: WSH red blinks, then the breathe effect shows through.
+  assert(lights.show(3, &dal, 0, 100, &wsh, gd::Hockey));
+  const uint32_t goal = now;
+  assert(paint(goal + 10) == 40 && strip.pixels[5] == 0xC8102E);
+  assert(paint(goal + 200) == 40 && strip.pixels[5] == 0);
+  assert(!paint(goal + Lights::flashMs));
+  // Our goal flashes our color. A saved scene gets no layer.
+  assert(lights.show(2, &dal, 0, 100, &wsh, gd::Hockey) && paint(now) && strip.pixels[0] == 0x006847);
+  assert(lights.show(4, &dal, 1, 100, &wsh, gd::Hockey) && !paint(now));
+  assert(lights.show(6, &dal, 0, 100, &wsh, gd::Hockey) && !paint(now));
+  assert(lights.restore() && !paint(now));
+  strip.count = 60;
+}
+
 int main() {
   eventColors();
+  accents();
   matchup();
   gd::Lights lights;
 

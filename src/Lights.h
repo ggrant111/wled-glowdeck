@@ -56,6 +56,36 @@ class Lights {
       strip.setPixelColor(i, i < n/2 ? awayColor_ : homeColor_);
   }
 
+  // Built-in events add a layer on the primary only (receivers run the plain
+  // native effect): pressure pulses in alternating halves, and a score opens
+  // with a short flash in the scoring team's color.
+  void draw() const {
+    if (awayColor_) { drawMatchup(); return; }
+    if (accent_ == Plain || pending_ || realtimeMode || !bri) return;
+    const unsigned n = strip.getLengthTotal();
+    const uint32_t t = millis() - accentFrom_;
+    if (accent_ == Flash) {
+      if (t >= flashMs) return; // then the event's own effect shows through
+      const uint32_t c = t % 250 < 150 ? accentA_ : 0;
+      for (unsigned i = 0; i < n; ++i) strip.setPixelColor(i, c);
+      return;
+    }
+    // Same rate as the native Fade at speed 150 that receivers run.
+    const uint32_t phase = t % pulseMs;
+    const uint8_t mix = uint8_t((phase < pulseMs/2 ? phase : pulseMs - phase) * 510 / pulseMs);
+    const uint32_t a = blend(accentA_, accentB_, mix), b = blend(accentB_, accentA_, mix);
+    for (unsigned i = 0; i < n; ++i) strip.setPixelColor(i, i < n/2 ? a : b);
+  }
+  static constexpr uint32_t flashMs = 1500, pulseMs = 2340;
+  static uint32_t blend(uint32_t a, uint32_t b, uint8_t mix) {
+    uint32_t out = 0;
+    for (int shift = 0; shift <= 16; shift += 8) {
+      const uint32_t x = a >> shift & 255, y = b >> shift & 255;
+      out |= ((x * (255 - mix) + y * mix) / 255) << shift;
+    }
+    return out;
+  }
+
   bool restore() {
     if (!captured()) return true;
     pending_ = true;
@@ -81,6 +111,9 @@ class Lights {
   bool pending_ = false, custom_ = false, busy_ = false;
 
   uint32_t awayColor_ = 0, homeColor_ = 0;
+  enum Accent : uint8_t { Plain, Halves, Flash };
+  Accent accent_ = Plain;
+  uint32_t accentA_ = 0, accentB_ = 0, accentFrom_ = 0;
 
   bool scene(uint8_t eventIndex, const Pair* team, uint8_t preset, uint8_t limit, const Pair* home, bool split,
              Kind kind = Hockey) {
@@ -97,6 +130,7 @@ class Lights {
     // solid base used for the overlay.
     if ((custom_ || (awayColor_ && preset)) && !applyBackup()) return false;
     pDoc->clear();
+    accent_ = Plain;
     if (!(preset ? loadPreset(preset) : makeEffect(eventIndex, team, limit, home, split, kind))) {
       if (first) release();
       return false;
@@ -119,6 +153,7 @@ class Lights {
     p_free(backup_);
     backup_ = nullptr;
     awayColor_ = 0;
+    accent_ = Plain;
     custom_ = pending_ = false;
   }
 
@@ -383,11 +418,20 @@ class Lights {
       for (unsigned i=0; i<3; ++i) row.add(color[i]);
     }
     if (pDoc->overflowed()) return fail("Not enough WLED JSON space");
+    auto rgb=[](const uint8_t* c) { return uint32_t(c[0])<<16 | uint32_t(c[1])<<8 | c[2]; };
     if (home) {
-      auto rgb=[](const uint8_t* c) { return uint32_t(c[0])<<16 | uint32_t(c[1])<<8 | c[2]; };
       awayColor_ = rgb(r.colors[0]);
       homeColor_ = rgb(r.colors[1]);
+    } else if (eventIndex == 4 || eventIndex == 5) {
+      accent_ = Halves;
+      accentA_ = rgb(r.colors[0]);
+      accentB_ = rgb(r.colors[1]);
+    } else if (eventIndex == 2 || eventIndex == 3 || eventIndex == 9) {
+      // Goal, field goal and lead: ours is the second color. Theirs leads.
+      accent_ = Flash;
+      accentA_ = rgb(r.colors[eventIndex == 3 ? 0 : 1]);
     }
+    if (accent_ != Plain) accentFrom_ = millis();
     return true;
   }
 };
