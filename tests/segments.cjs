@@ -239,9 +239,48 @@ await p.click('[data-a=undo]');
 assert.deepEqual(await names(),['Stripe','Badge','Background']);
 assert.match(await p.textContent('#gsChg'),/No changes/);
 
+// Card grip: drag the Background card onto the top card; the lanes follow.
+await p.setViewportSize({width:390,height:1600});await p.evaluate(()=>scrollTo(0,0));await p.waitForTimeout(200);
+const grip=async(k)=>p.locator(`.gsC[data-k="${k}"] .gsGrip`).boundingBox();
+const center=b=>[b.x+b.width/2,b.y+b.height/2];
+let [gx,gy]=center(await grip('L0'));
+const topCard=await p.locator('.gsC').first().boundingBox();
+await p.mouse.move(gx,gy);await p.mouse.down();
+await p.mouse.move(gx,gy-20,{steps:3});
+assert.equal(await p.locator('.gsC.gsDrag').count(),1,'the dragged card is lifted');
+await p.mouse.move(topCard.x+topCard.width/2,topCard.y+topCard.height/2,{steps:8});await p.mouse.up();
+assert.deepEqual(await names(),['Background','Stripe','Badge']);
+assert.equal(await p.locator('.gsBlk').first().getAttribute('data-k'),'L0','the top lane follows');
+assert.equal(await p.locator('.gsC.gsDrag').count(),0);
+assert.match(await p.textContent('#gsChg'),/1 change not applied/);
+await p.click('[data-a=undo]');
+assert.deepEqual(await names(),['Stripe','Badge','Background'],'one undo step for the whole drag');
+// The grip also answers the arrow keys.
+await p.locator('.gsC[data-k="L1"] .gsGrip').focus();
+await p.keyboard.press('ArrowUp');
+assert.deepEqual(await names(),['Badge','Stripe','Background']);
+assert.equal(await p.evaluate(()=>document.activeElement.closest('.gsC')?.dataset.k),'L1','focus stays on the grip');
+await p.keyboard.press('ArrowDown');
+assert.deepEqual(await names(),['Stripe','Badge','Background']);
+assert.match(await p.textContent('#gsChg'),/No changes/);
+// A lane dragged up or down changes its layer; sideways still moves it.
+await p.click('.gsC[data-k="L0"]');await p.waitForTimeout(400);
+await p.locator('#gsView').scrollIntoViewIfNeeded();await p.waitForTimeout(500);
+const bg=await p.locator('.gsBlk[data-k="L0"]').boundingBox(),st=await p.locator('.gsBlk[data-k="L2"]').boundingBox();
+await p.mouse.move(bg.x+30,bg.y+bg.height/2);await p.mouse.down();
+await p.mouse.move(bg.x+31,st.y+st.height/2,{steps:6});
+assert.match(await p.evaluate(()=>document.querySelector('#gsTrack .gsBub')?.textContent),/Top layer|Layer 2 of 3/);
+await p.mouse.move(bg.x+31,st.y-10,{steps:4});
+await p.mouse.up();
+assert.deepEqual(await names(),['Background','Stripe','Badge']);
+assert.deepEqual(await p.evaluate(()=>[gsItem('L0').start,gsItem('L0').stop]),[0,45],'a vertical drag does not move it sideways');
+await p.click('[data-a=undo]');
+assert.deepEqual(await names(),['Stripe','Badge','Background']);
+await p.setViewportSize({width:390,height:844});
+
 // Moving: drag the selected segment's middle; it keeps its length and snaps to edges.
 await p.click('.gsC[data-k="L1"]');await p.waitForTimeout(400);
-await p.locator('#gsView').scrollIntoViewIfNeeded();
+await p.locator('#gsView').scrollIntoViewIfNeeded();await p.waitForTimeout(500);
 const lane=await p.locator('.gsBlk[data-k="L1"]').boundingBox(),trk=await p.locator('#gsTrack').boundingBox();
 await p.mouse.move(lane.x+lane.width/2,lane.y+lane.height/2);await p.mouse.down();
 await p.mouse.move(lane.x+lane.width/2+trk.width*8/45,lane.y+lane.height/2,{steps:6});

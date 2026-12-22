@@ -4878,7 +4878,7 @@ function gsRender(){
 	let N=gsN(),k=gs.draft.length,free=gsGaps().reduce((s,g)=>s+g[1]-g[0],0);
 	let lay=gsLayered();
 	gId('gsSum').textContent=`${N} LEDs • ${k} segment${k==1?'':'s'}${lay?' in layers':''} • ${free?free+' unassigned':'All assigned'}`;
-	gId('gsHintT').textContent=lay?'Each row is a layer; higher rows show on top. Drag edges to resize. Select a segment, then drag it to move.':'Drag the white boundaries to resize. Select a segment, then drag it to move.';
+	gId('gsHintT').textContent=lay?'Higher rows show on top. Drag a segment sideways to move it, up or down to change its layer, or by an edge to resize. On touch, tap it first.':'Drag the white boundaries to resize. Select a segment, then drag it to move.';
 	if(!gs.drag)gsTrack();
 	// A single segment gets the setup tools up front instead of behind More.
 	gId('gsStart').hidden=k>1;
@@ -4905,11 +4905,12 @@ function gsTrack(){
 	el.style.width=gs.zoom*100+'%';
 	let blk=(t,top,ht,inner)=>{
 		let e=Math.min(t.stop,N),w=Math.max(0,e-t.start);
-		return `<div class="gsBlk${t.k===gs.sel?' sel':''}${gs.pick.has(t.k)&&gs.bulk?' pk':''}" data-a="pick" data-k="${t.k}" tabindex="0" role="button" aria-label="${esc(gsName(t))}, LED ${t.start}–${e-1}${lay?', '+gsLayerName(t):''}. Arrow keys move it." style="left:${pct(t.start)};width:${pct(w)};--c:${gsHue(t)}${top!=null?`;top:${top}px;height:${ht}px`:''}" title="${esc(gsName(t))}: LED ${t.start}–${e-1}">${inner(w/N*W)}</div>`;
+		return `<div class="gsBlk${t.k===gs.sel?' sel':''}${gs.drag&&gs.drag.rz===t?' gsDrag':''}${gs.pick.has(t.k)&&gs.bulk?' pk':''}" data-a="pick" data-k="${t.k}" tabindex="0" role="button" aria-label="${esc(gsName(t))}, LED ${t.start}–${e-1}${lay?', '+gsLayerName(t):''}. Arrow keys move it." style="left:${pct(t.start)};width:${pct(w)};--c:${gsHue(t)}${top!=null?`;top:${top}px;height:${ht}px`:''}" title="${esc(gsName(t))}: LED ${t.start}–${e-1}">${inner(w/N*W)}</div>`;
 	};
 	if(lay){
 		// One lane per segment, top layer first, then the Result row: what the strip shows.
 		let st=gsStack(),n=st.length,LH=n<=6?24:n<=12?18:12,y=20;
+		gs.lane={top:20,step:LH+4,n};
 		for(let t of st){
 			h+=blk(t,y,LH,px=>px>40&&LH>=18?`<span class="gsLn">${esc(gsName(t))}</span>`:'');
 			for(let f of ['start','stop']){
@@ -4944,7 +4945,8 @@ function gsTrack(){
 	}
 	if(gs.drag){
 		let g=gs.drag,t=g.mv;
-		h+=t?`<div class="gsBub" style="left:${pct(t.start+(t.stop-t.start)/2)}">LED ${t.start}–${Math.min(t.stop,N)-1}</div>`:`<div class="gsBub" style="left:${pct(g.cur)}">LED ${g.cur}</div>`;
+		if(g.rz)h+=`<div class="gsBub" style="left:${pct(g.rz.start+(Math.min(g.rz.stop,N)-g.rz.start)/2)}">${gsLayerName(g.rz)}</div>`;
+		else h+=t?`<div class="gsBub" style="left:${pct(t.start+(t.stop-t.start)/2)}">LED ${t.start}–${Math.min(t.stop,N)-1}</div>`:`<div class="gsBub" style="left:${pct(g.cur)}">LED ${g.cur}</div>`;
 	}
 	el.style.height=H+'px';
 	el.innerHTML=h;
@@ -4965,8 +4967,8 @@ function gsCards(){
 	for(let t of lay?gsStack():gs.draft){
 		let g=gsLiveSeg(t),N=gsN(),e=Math.min(t.stop,N),len=Math.max(0,e-t.start),d=GS_DIR[Math.max(0,gsDirI(t))];
 		let l=gsLiveL().find(x=>x.id===t.id),ch=t.id==null?'New':l&&GS_GEO.some(k=>l[k]!==t[k])?'Edited':'';
-		h+=`<div class="gsC${t.k===gs.sel?' sel':''}" data-a="pick" data-k="${t.k}" style="--c:${gsHue(t)}">`+
-		`<div class="gsC1">${gs.bulk?`<input type="checkbox" class="gsCk" data-a="pk" data-k="${t.k}" ${gs.pick.has(t.k)?'checked':''} aria-label="Select ${esc(gsName(t))}">`:''}<i class="gsSw"></i><b>${esc(gsName(t))}</b>${ch?`<em>${ch}</em>`:''}`+
+		h+=`<div class="gsC${t.k===gs.sel?' sel':''}${gs.cd&&gs.cd.k===t.k?' gsDrag':''}" data-a="pick" data-k="${t.k}" style="--c:${gsHue(t)}">`+
+		`<div class="gsC1">${lay&&!gs.bulk?`<button class="gsGrip" data-a="grip" data-k="${t.k}" aria-label="Reorder ${esc(gsName(t))}: drag, or press the up and down arrow keys" title="Drag to change the layer"><svg viewBox="0 0 12 18" aria-hidden="true"><circle cx="3" cy="3" r="1.6"/><circle cx="9" cy="3" r="1.6"/><circle cx="3" cy="9" r="1.6"/><circle cx="9" cy="9" r="1.6"/><circle cx="3" cy="15" r="1.6"/><circle cx="9" cy="15" r="1.6"/></svg></button>`:''}${gs.bulk?`<input type="checkbox" class="gsCk" data-a="pk" data-k="${t.k}" ${gs.pick.has(t.k)?'checked':''} aria-label="Select ${esc(gsName(t))}">`:''}<i class="gsSw"></i><b>${esc(gsName(t))}</b>${ch?`<em>${ch}</em>`:''}`+
 		(lay?`<span class="gsZs"><button class="gsZ" data-a="up" data-k="${t.k}" aria-label="Move ${esc(gsName(t))} up a layer" title="Up a layer"${t.z===n-1?' disabled':''}>↑</button><button class="gsZ" data-a="down" data-k="${t.k}" aria-label="Move ${esc(gsName(t))} down a layer" title="Down a layer"${t.z===0?' disabled':''}>↓</button></span>`:'')+
 		(g?`<button class="gsPw${g.on?' gsOnP':''}" data-a="pwr" data-k="${t.k}" aria-label="Power ${g.on?'off':'on'}" aria-pressed="${!!g.on}"><i class="icons">&#xe08f;</i></button>`:'')+`</div>`+
 		`<div class="gsC2">LED ${t.start}–${e-1} · ${len} LED${len==1?'':'s'} · <span title="${d[0]}">${d[1]} ${d[0]}</span>${lay?` · <b class="gsLy">${gsLayerName(t)}</b>`:''}</div>`+
@@ -5030,7 +5032,48 @@ function gsLayer(k,how){
 	if(j<0||j>=a.length||j===i)return;
 	gsDo(()=>{a.splice(i,1);a.splice(j,0,t);a.forEach((x,n)=>x.z=n)});
 	gsToast(`${gsName(t)}: ${gsLayerName(t).toLowerCase()}. Tap Apply to keep.`);
-	gId('gsCards').querySelector(`.gsC[data-k="${k}"] [data-a=${how==='down'||how==='bottom'?'down':'up'}]:not(:disabled)`)?.focus();
+	let c=gId('gsCards').querySelector(`.gsC[data-k="${k}"]`);
+	(gs.kb==='grip'?c?.querySelector('.gsGrip'):c?.querySelector(`[data-a=${how==='down'||how==='bottom'?'down':'up'}]:not(:disabled)`))?.focus();
+	gs.kb='';
+}
+// Put t at stacking position z without recording an undo step (drags record one at the end).
+function gsRestack(t,z){
+	if(t.z===z)return false;
+	let a=gs.draft.slice().sort((x,y)=>x.z-y.z);
+	a.splice(a.indexOf(t),1);a.splice(z,0,t);a.forEach((x,n)=>x.z=n);
+	return true;
+}
+// Card grip: drag a card over another to take its layer; the list and the lanes follow as you go.
+function gsCardDown(ev){
+	let g=ev.target.closest('.gsGrip');if(!g)return;
+	ev.preventDefault();
+	let t=gsItem(g.dataset.k);if(!t)return;
+	gs.cd={k:t.k,z0:t.z,snap:gsClone(gs.draft)};
+	gId('gsCards').setPointerCapture(ev.pointerId);
+	g.closest('.gsC').classList.add('gsDrag');
+}
+function gsCardMove(ev){
+	let cd=gs.cd;if(!cd)return;
+	// Scroll the page near the top and bottom of the window, for long lists on phones.
+	if(ev.clientY<60)scrollBy(0,-12);else if(ev.clientY>innerHeight-60)scrollBy(0,12);
+	let over=d.elementFromPoint(ev.clientX,ev.clientY)?.closest('#gsCards .gsC'),t=gsItem(cd.k);
+	if(!over||!t||over.dataset.k===cd.k)return;
+	if(gsRestack(t,gsItem(over.dataset.k).z)){gsCards();gsTrack()}
+}
+function gsCardUp(){
+	let cd=gs.cd;if(!cd)return;
+	gs.cd=null;
+	let t=gsItem(cd.k);
+	if(t&&t.z!==cd.z0){gs.hist.push(cd.snap);gs.fut=[];gsToast(`${gsName(t)}: ${gsLayerName(t).toLowerCase()}. Tap Apply to keep.`)}
+	gsRender();
+	gId('gsCards').querySelector(`.gsC[data-k="${cd.k}"] .gsGrip`)?.focus({preventScroll:true});
+}
+function gsCardKey(ev){
+	let g=ev.target.closest('.gsGrip');
+	if(!g||!['ArrowUp','ArrowDown'].includes(ev.key))return;
+	ev.preventDefault();
+	gs.kb='grip';
+	gsLayer(g.dataset.k,ev.key==='ArrowUp'?'up':'down');
 }
 // Move without resizing: to either end or the middle of the strip.
 function gsPlace(k,where){
@@ -5278,7 +5321,7 @@ function gsDown(ev){
 	let b=ev.target.closest('.gsBlk');
 	if(b&&!gs.bulk&&(ev.pointerType==='mouse'||b.classList.contains('sel'))){
 		let t=gsItem(b.dataset.k);
-		if(t)gs.press={t,x:ev.clientX,off:gsLed(ev)-t.start};
+		if(t)gs.press={t,x:ev.clientX,y:ev.clientY,off:gsLed(ev)-t.start};
 	}
 }
 // Snap a moved segment to the strip ends and other segments' edges within about 8 px.
@@ -5291,12 +5334,18 @@ function gsSnap(t,s,len){
 function gsMove(ev){
 	let pr=gs.press;
 	if(pr&&!gs.drag){
-		if(Math.abs(ev.clientX-pr.x)<5)return;
+		let dx=Math.abs(ev.clientX-pr.x),dy=Math.abs(ev.clientY-pr.y),lay=gsLayered();
+		if(Math.max(dx,dy)<5)return;
 		let t=pr.t;gs.press=null;
-		gs.drag={mv:t,len:t.stop-t.start,off:pr.off,cur:t.start,p:t.start,snap:gsClone(gs.draft),lay:gsLayered()};
+		gs.drag=lay&&dy>dx?{rz:t,cur:t.z,p:t.z,snap:gsClone(gs.draft),lay}:{mv:t,len:t.stop-t.start,off:pr.off,cur:t.start,p:t.start,snap:gsClone(gs.draft),lay};
 		gId('gsView').setPointerCapture(ev.pointerId);
 	}
 	let g=gs.drag;if(!g)return;
+	if(g.rz){ // up and down through the lanes changes the layer
+		let L=gs.lane,r=gId('gsTrack').getBoundingClientRect(),i=gsC(Math.floor((ev.clientY-r.top-L.top+L.step/2)/L.step),0,L.n-1);
+		if(gsRestack(g.rz,L.n-1-i)){g.cur=g.rz.z;gsTrack()}
+		return;
+	}
 	if(g.mv){
 		let s=gsC(Math.round(gsSnap(g.mv,Math.round(gsLed(ev)-g.off),g.len)),0,gsN()-g.len);
 		if(s===g.cur)return;
@@ -5315,6 +5364,7 @@ function gsUp(){
 	if(g.cur!==g.p){gs.hist.push(g.snap);gs.fut=[];gsSort()}
 	gsRender();
 	if(g.mv)gId('gsTrack').querySelector(`.gsBlk[data-k="${g.mv.k}"]`)?.focus({preventScroll:true});
+	if(g.rz&&g.cur!==g.p)gsToast(`${gsName(g.rz)}: ${gsLayerName(g.rz).toLowerCase()}. Tap Apply to keep.`);
 }
 function gsKeys(ev){
 	if(!['ArrowLeft','ArrowRight'].includes(ev.key))return;
@@ -5371,6 +5421,7 @@ function gsClick(ev){
 		case 'tpl':return gsTplOpen();
 		case 'tools':return gsMenu('Segment tools',[['Split',gsSplit],['Auto setup',gsAuto],['Layouts',gsTplOpen],['Start over…',gsReset]]);
 		case 'up':case 'down':return gsLayer(k,a);
+		case 'grip':return;
 		case 'bulk':
 			gs.bulk=!gs.bulk;
 			if(gs.bulk){gs.pick=new Set(gs.draft.filter(t=>gsLiveSeg(t)?.sel).map(t=>t.k))}
@@ -5397,6 +5448,8 @@ function gsMoreMenu(keys){
 		['Turn off',()=>gsSegReq(keys,{on:false})],
 		one&&gs.draft.length>1&&['Bring to front',()=>gsLayer(keys[0],'top')],
 		one&&gs.draft.length>1&&['Send to back',()=>gsLayer(keys[0],'bottom')],
+		one&&gsLayered()&&t.z<gs.draft.length-1&&['Up a layer',()=>gsLayer(keys[0],'up')],
+		one&&gsLayered()&&t.z>0&&['Down a layer',()=>gsLayer(keys[0],'down')],
 		one&&['Move to start',()=>gsPlace(keys[0],'start')],
 		one&&['Center on strip',()=>gsPlace(keys[0],'center')],
 		one&&['Move to end',()=>gsPlace(keys[0],'end')],
@@ -5724,6 +5777,12 @@ function gsInit(){
 	});
 	r.addEventListener('pointerdown',e=>{if(e.target.dataset.a==='bri')gs.hold=1});
 	r.addEventListener('pointerup',()=>{if(gs.hold){gs.hold=0;setTimeout(gsRender,400)}});
+	let c=gId('gsCards');
+	c.addEventListener('pointerdown',gsCardDown);
+	c.addEventListener('pointermove',gsCardMove);
+	c.addEventListener('pointerup',gsCardUp);
+	c.addEventListener('pointercancel',gsCardUp);
+	c.addEventListener('keydown',gsCardKey);
 	let v=gId('gsView');
 	v.addEventListener('pointerdown',gsDown);
 	v.addEventListener('pointermove',gsMove);
