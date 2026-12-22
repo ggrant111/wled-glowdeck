@@ -371,6 +371,52 @@ assert(save&&save.n==='Layered test'&&save.sb===true,'saves with the segment lay
 await p.click('#gsSaveP');await p.locator('#gdSave[open]').waitFor();
 await p.click('#gdSave [data-x]');
 
+// Effects from Segments: the picker changes only the chosen segments and stays on this tab.
+dev.state.seg=[solid(0,0,15,'Left',[255,0,0],{sel:true}),solid(1,15,30,'Middle',[0,255,0],{sel:false}),solid(2,30,45,'Right',[0,0,255],{sel:false})];
+dev.state.mainseg=0;
+await p.evaluate(()=>requestJson());await p.waitForTimeout(400);
+await p.click('.gsC[data-k="L1"] .gsFxB');
+await p.locator('#gsFx[open]').waitFor();
+assert.match(await p.textContent('#gsFx .sheeth span'),/Effect · Middle/);
+assert.equal(await p.textContent('#gsFxNm'),'Solid');
+assert.equal(await p.locator('#gsFxList [aria-selected=true]').getAttribute('data-fx'),'0');
+await p.fill('#gsFxQ','rainb');
+const found=await p.locator('#gsFxList .gsFxI > span:not(.gdBadges)').allTextContents();
+assert(found.length>=2&&found.every(n=>/rainb/i.test(n)),'search: '+found);
+assert((await p.locator('#gsFxList .gsFxI').count())>=2);
+dev.log.length=0;
+await p.locator('#gsFxList .gsFxI',{hasText:/^Rainbow$/}).first().click();await p.waitForTimeout(300);
+assert.deepEqual(dev.state.seg.map(s=>s.fx),[0,9,0],'only the middle segment changes');
+assert.deepEqual(dev.state.seg.map(s=>s.sel),[true,false,false],'WLED selection is untouched');
+assert.equal(dev.log.at(-1).seg[0].id,1);
+assert.equal(await p.textContent('#gsFxNm'),'Rainbow');
+assert(await p.locator('#Segments').isVisible(),'still on Segments');
+// Speed and the palette apply to that segment too.
+await p.locator('#gsFx_sx').fill('200');await p.locator('#gsFx_sx').dispatchEvent('change');await p.waitForTimeout(200);
+assert.equal(dev.state.seg[1].sx,200);
+await p.selectOption('#gsFxAdj select','2');await p.waitForTimeout(200);
+assert.equal(dev.state.seg[1].pal,2);
+assert.deepEqual([dev.state.seg[0].sx,dev.state.seg[0].pal],[128,0]);
+await p.click('#gsFx [data-x]');
+assert.match(await p.textContent('.gsC[data-k="L1"] .gsFxB'),/Rainbow/);
+// From Edit, the Effect button opens the same picker.
+await p.click('.gsC[data-k="L2"] [data-a=edit]');await p.click('#gsEdit [data-e=fx]');
+await p.locator('#gsFx[open]').waitFor();
+assert.match(await p.textContent('#gsFx .sheeth span'),/Right/);
+await p.click('#gsFx [data-x]');await p.click('#gsEdit [data-x]');
+// Bulk: one effect for every selected segment.
+await p.click('#gsTools [data-a=bulk]');await p.click('[data-a="s:odd"]');await p.click('[data-a="b:fx"]');
+await p.locator('#gsFx[open]').waitFor();
+assert.match(await p.textContent('#gsFx .sheeth span'),/2 segments/);
+await p.click('#gsFxCats [data-c=""]');
+await p.locator('#gsFxList .gsFxI',{hasText:/^Breathe$/}).click();await p.waitForTimeout(300);
+assert.deepEqual(dev.state.seg.map(s=>s.fx),[2,9,2],'Left and Right get Breathe');
+await p.click('#gsFx [data-x]');await p.click('#gsTools [data-a=bulk]');
+// A segment that isn't applied yet can't take an effect.
+await p.click('#gsTools [data-a=add]').catch(()=>{});
+const fresh=await p.evaluate(()=>{let t=gs.draft.find(t=>t.id==null);return t&&t.k});
+if(fresh){await p.evaluate(k=>gsFxOpen([k]),fresh);assert.equal(await p.locator('#gsFx[open]').count(),0);await p.click('[data-a=discard]')}
+
 // A matrix keeps the classic 2D editor.
 dev.info.leds.matrix={w:5,h:9};await p.evaluate(()=>requestJson());await p.waitForTimeout(300);
 assert.equal(await p.locator('#gsb').isVisible(),false);

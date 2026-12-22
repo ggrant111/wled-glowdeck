@@ -4819,6 +4819,7 @@ function gsSync(s){
 	gs.base=gsKey(L);
 	if(!gs.sel&&s.mainseg!=null)gs.sel='L'+s.mainseg;
 	gsRender();
+	gsFxFill();
 }
 // Record an undo step, change the draft and redraw.
 function gsDo(fn){
@@ -4927,6 +4928,115 @@ function gsSaveP(){
 		['Save without my changes',gdSaveSheet,'','Saves the layout on the controller now; your changes stay unapplied'],
 		['Cancel',()=>{}]]);
 }
+
+// ---------- effect picker ----------
+// Choose an effect for one or more segments without leaving Segments. It applies to those
+// segments only (not WLED's selection), with their speed, intensity and palette.
+let gsFxK=[],gsFxCat='',gsFxSeen=new Set();
+const gsFxObs=new IntersectionObserver(es=>{for(let e of es)e.isIntersecting?gsFxSeen.add(e.target):gsFxSeen.delete(e.target)});
+function gsFxSegs(){return gsFxK.map(k=>gsLiveSeg(gsItem(k))).filter(Boolean)}
+function gsFxAll(){
+	let out=[];
+	for(let r of gId('fxlist').querySelectorAll('.lstI[data-id]')){
+		let id=+r.dataset.id,name=r.querySelector('.lstIname')?.textContent.replace(/[🎨•⋮▦♪♫]/gu,'').trim();
+		if(!name||name==='-'||name.includes('RSVD'))continue;
+		out.push({id,name,caps:gdCaps(id),cat:gdFamily(name,(r.dataset.opt||'').split(';')[3]||'')});
+	}
+	return out;
+}
+function gsFxOpen(keys){
+	keys=keys.filter(k=>gsLiveSeg(gsItem(k)));
+	if(!keys.length)return gsToast('Apply your changes first',true);
+	gsFxK=keys;gsFxCat='';
+	let s=gsSheet('gsFx','Effect');
+	if(!s.dataset.w){
+		s.dataset.w=1;
+		s.querySelector('.gsBody').innerHTML=
+		`<div class="gsFxNow"><canvas id="gsFxPv" width="200" height="40" aria-hidden="true"></canvas><div><b id="gsFxNm"></b><small id="gsFxFor"></small></div></div>`+
+		`<div id="gsFxAdj"></div>`+
+		`<input id="gsFxQ" type="search" placeholder="Search effects" aria-label="Search effects" autocomplete="off">`+
+		`<div id="gsFxCats" class="gsChips" role="toolbar" aria-label="Effect families"></div><div id="gsFxList" role="listbox" aria-label="Effects"></div>`;
+		gId('gsFxQ').oninput=()=>gsFxList();
+		gId('gsFxCats').onclick=e=>{let b=e.target.closest('[data-c]');if(b){gsFxCat=b.dataset.c;gsFxList()}};
+		gId('gsFxList').onclick=e=>{let b=e.target.closest('[data-fx]');if(b)gsFxSet(+b.dataset.fx)};
+		gId('gsFxAdj').addEventListener('change',e=>{
+			let el=e.target,k=el.dataset.s;if(!k)return;
+			requestJson({seg:gsFxSegs().map(g=>({id:g.id,[k]:+el.value}))});
+		});
+		gId('gsFxAdj').addEventListener('input',e=>{let o=e.target.dataset.s&&gId('gsFxAdj').querySelector(`output[for="${e.target.id}"]`);if(o)o.value=Math.round(e.target.value/2.55)+'%'});
+		s.addEventListener('close',()=>{gsFxK=[];gsFxObs.disconnect();gsFxSeen.clear()});
+	}
+	gId('gsFxQ').value='';
+	s.showModal();
+	gsFxFill(true);
+	gsFxList();
+	let box=gId('gsFxList'),cur=box.querySelector('[aria-selected=true]');
+	box.scrollTop=cur?cur.offsetTop-box.clientHeight/2+cur.offsetHeight/2:0;
+}
+function gsFxSet(fx){
+	let segs=gsFxSegs();if(!segs.length)return;
+	requestJson({seg:segs.map(g=>({id:g.id,fx,fxdef:cfg.comp.fxdef}))});
+	for(let g of segs)g.fx=fx; // show the choice before the controller answers
+	gdStore('recent',[fx,...gdList('recent').filter(x=>x!==fx)].slice(0,10));
+	gsFxFill(true);gsFxList();gsRender();
+}
+// The chosen segments' effect, preview and the sliders it uses, labelled as the effect names them.
+function gsFxFill(force){
+	let s=gId('gsFx');if(!s||!s.open)return;
+	let segs=gsFxSegs();if(!segs.length)return s.close();
+	let g=segs[0],t=gsItem(gsFxK[0]);
+	gId('gsFxNm').textContent=gsFx(g.fx);
+	gId('gsFx').querySelector('.sheeth span').textContent=segs.length>1?`Effect · ${segs.length} segments`:`Effect · ${gsName(t)}`;
+	gId('gsFxFor').textContent=segs.length>1?segs.map(x=>gsName(gsItem('L'+x.id)||{n:x.n,id:x.id})).join(', '):`LED ${t.start}–${Math.min(t.stop,gsN())-1}`;
+	gId('gsFxList').querySelectorAll('[data-fx]').forEach(b=>b.setAttribute('aria-selected',+b.dataset.fx===g.fx));
+	let adj=gId('gsFxAdj'),key=g.fx+'|'+gsFxK.join();
+	if(!force&&adj.dataset.k===key){ // only follow the values, so a slider being dragged isn't replaced
+		adj.querySelectorAll('[data-s]').forEach(e=>{if(e!==d.activeElement&&g[e.dataset.s]!=null){e.value=g[e.dataset.s];if(e.type==='range')gsFill(e)}});
+		return;
+	}
+	adj.dataset.k=key;
+	let fd=Array.isArray(fxdata)&&fxdata[g.fx]||'',names=fd?(fd.split(';')[0]||'').split(','):['!','!'],caps=gdCaps(g.fx),h='';
+	[['sx','Speed'],['ix','Intensity'],['c1','Custom 1'],['c2','Custom 2'],['c3','Custom 3']].forEach(([k,def],i)=>{
+		let n=fd?names[i]:i<2?'!':'';
+		if(!n||g.fx===0)return;
+		let v=g[k]??128,max=k==='c3'?31:255,id='gsFx_'+k;
+		h+=`<label class="gsLbl" for="${id}">${esc(n==='!'?def:n)} <output for="${id}">${Math.round(v/max*100)}%</output></label><input id="${id}" type="range" class="noslide gsR" min="0" max="${max}" value="${v}" data-s="${k}" style="--p:${v/max*100}%">`;
+	});
+	if(caps.pal){
+		let pals=[...gId('pallist').querySelectorAll('.lstI[data-id]')].map(r=>[+r.dataset.id,r.querySelector('.lstIname')?.textContent.trim()]).filter(x=>x[1]);
+		if(pals.length)h+=`<label class="gsF">Palette<select data-s="pal">${pals.map(([id,n])=>`<option value="${id}"${id===g.pal?' selected':''}>${esc(n)}</option>`).join('')}</select></label>`;
+	}
+	adj.innerHTML=h;
+	adj.hidden=!h;
+}
+function gsFxList(){
+	let all=gsFxAll(),q=gId('gsFxQ').value.trim().toLowerCase(),fav=gdList('fav'),recent=gdList('recent'),cur=gsFxSegs()[0]?.fx;
+	let count=c=>all.some(e=>e.cat===c),chips=[['','All'],...(fav.length?[['fav','♥ Favorites']]:[]),...(recent.length?[['recent','Recent']]:[]),...GD_SECTIONS.filter(count).map(c=>GD_CATS.find(x=>x[0]===c))];
+	if(!chips.some(c=>c[0]===gsFxCat))gsFxCat='';
+	gId('gsFxCats').innerHTML=chips.map(c=>`<button type="button" data-c="${c[0]}" aria-pressed="${!q&&c[0]===gsFxCat}">${c[1]}</button>`).join('');
+	let byId=new Map(all.map(e=>[e.id,e]));
+	let list=q?all.filter(e=>e.name.toLowerCase().includes(q)):gsFxCat==='fav'?fav.map(i=>byId.get(i)).filter(Boolean):gsFxCat==='recent'?recent.map(i=>byId.get(i)).filter(Boolean):gsFxCat?all.filter(e=>e.cat===gsFxCat):all;
+	let box=gId('gsFxList');
+	gsFxObs.disconnect();gsFxSeen.clear();
+	box.replaceChildren(...list.map(e=>{
+		let b=d.createElement('button'),c=d.createElement('canvas'),n=d.createElement('span');
+		b.type='button';b.className='gsFxI';b.dataset.fx=e.id;b.setAttribute('role','option');b.setAttribute('aria-selected',e.id===cur);
+		c.width=200;c.height=40;c.fx=e.id;c.setAttribute('aria-hidden','true');
+		n.textContent=e.name;
+		b.append(c,n);b.insertAdjacentHTML('beforeend',gdBadges(e.caps));
+		gsFxObs.observe(c);
+		return b;
+	}));
+	if(!list.length)box.textContent='No effects match.';
+}
+// Animate the visible rows and the preview in the chosen segment's colors and palette.
+setInterval(()=>{
+	let s=gId('gsFx');if(!s||!s.open||d.hidden)return;
+	let g=gsFxSegs()[0];if(!g)return;
+	let t=gdMotion.matches?.35:performance.now()/1600,pv=gId('gsFxPv');
+	for(let c of gsFxSeen){if(!c.isConnected)continue;c.look=gsLookOf({...g,fx:c.fx});gdPaint(c,t)}
+	if(pv){pv.fx=g.fx;pv.look=gsLookOf(g);if(gdDot(g.fx,0,0))gdPaint(pv,t*(.35+(g.sx??128)/170));else{let x=pv.getContext('2d');x.fillStyle=`rgb(${pv.look.c0})`;x.fillRect(0,0,200,40)}}
+},100);
 
 // ---------- analysis ----------
 function gsGaps(a=gs.draft){
@@ -5063,7 +5173,7 @@ function gsCards(){
 		(lay?`<span class="gsZs"><button class="gsZ" data-a="up" data-k="${t.k}" aria-label="Move ${esc(gsName(t))} up a layer" title="Up a layer"${t.z===n-1?' disabled':''}>↑</button><button class="gsZ" data-a="down" data-k="${t.k}" aria-label="Move ${esc(gsName(t))} down a layer" title="Down a layer"${t.z===0?' disabled':''}>↓</button></span>`:'')+
 		(g?`<button class="gsPw${g.on?' gsOnP':''}" data-a="pwr" data-k="${t.k}" aria-label="Power ${g.on?'off':'on'}" aria-pressed="${!!g.on}"><i class="icons">&#xe08f;</i></button>`:'')+`</div>`+
 		`<div class="gsC2">LED ${t.start}–${e-1} · ${len} LED${len==1?'':'s'} · <span title="${d[0]}">${d[1]} ${d[0]}</span>${lay?` · <b class="gsLy">${gsLayerName(t)}</b>`:''}</div>`+
-		(g?`<div class="gsC3"><span>${esc(gsFx(g.fx))}</span><input type="range" class="noslide gsR" min="1" max="255" value="${g.bri}" style="--p:${(g.bri-1)/2.54}%" data-a="bri" data-k="${t.k}" aria-label="Brightness of ${esc(gsName(t))}"></div>`:`<div class="gsC3"><span class="gsMuted">Effect and brightness available after Apply</span></div>`)+
+		(g?`<div class="gsC3"><button class="gsFxB" data-a="fx" data-k="${t.k}" aria-label="Effect of ${esc(gsName(t))}: ${esc(gsFx(g.fx))}. Change"><span>${esc(gsFx(g.fx))}</span><i aria-hidden="true">›</i></button><input type="range" class="noslide gsR" min="1" max="255" value="${g.bri}" style="--p:${(g.bri-1)/2.54}%" data-a="bri" data-k="${t.k}" aria-label="Brightness of ${esc(gsName(t))}"></div>`:`<div class="gsC3"><span class="gsMuted">Effect and brightness available after Apply</span></div>`)+
 		// Blending only matters for a layer drawn over another one.
 		(lay&&g&&gs.draft.some(u=>u.z<t.z&&u.start<t.stop&&t.start<u.stop)?`<label class="gsBmL">Blend with layers below<select class="gsBm" data-a="bm" data-k="${t.k}">${GS_BM.map((x,i)=>`<option value="${i}"${(g.bm||0)===i?' selected':''}>${x}</option>`).join('')}</select></label>`:'')+
 		`<div class="gsC4"><button class="btn btn-s" data-a="ident" data-k="${t.k}">${gsP&&gsP.k===t.k?'Stop':'Identify'}</button><button class="btn btn-s" data-a="edit" data-k="${t.k}">Edit</button><button class="btn btn-s" data-a="more" data-k="${t.k}" aria-label="More actions">•••</button></div></div>`;
@@ -5525,7 +5635,9 @@ function gsClick(ev){
 		case 'ident':return gsIdent(k);
 		case 'edit':return gsEdit(k);
 		case 'more':return gsMoreMenu([k]);
-		case 'b:col':case 'b:fx':if(gsSelect(keys))openTab(a==='b:col'?0:1);return;
+		case 'fx':return gsFxOpen([k]);
+		case 'b:fx':return gsFxOpen(keys);
+		case 'b:col':if(gsSelect(keys))openTab(0);return;
 		case 'b:dir':return gsMenu('Direction',[...GS_DIR.map((d,i)=>[d[1]+' '+d[0],()=>gsSetDir(keys,i)]),['→ ┃ ← Alternating',()=>gsSetDir(keys,0,true)]]);
 		case 'b:more':return gsMoreMenu(keys);
 	}
@@ -5649,7 +5761,8 @@ function gsEditClick(ev){
 	if(e.startsWith('dir'))return gsSetDir([k],+e[3]);
 	if(e.startsWith('st'))return gsLocSet(p+ +e.slice(2));
 	if(e.startsWith('set'))return gsSegReq([k],{set:+e[3]});
-	if(e==='cmore'||e==='fx'){if(gsSelect([k])){gId('gsEdit').close();openTab(e==='fx'?1:0)}return}
+	if(e==='fx')return gsFxOpen([k]);
+	if(e==='cmore'){if(gsSelect([k])){gId('gsEdit').close();openTab(0)}return}
 	if(e[0]==='c')return gsSegReq([k],{col:[GS_COL[+e[1]]],on:true});
 	switch(e){
 		case 'ident':return gsIdent(k);
