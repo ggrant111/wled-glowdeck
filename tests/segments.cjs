@@ -239,9 +239,48 @@ await p.click('[data-a=undo]');
 assert.deepEqual(await names(),['Stripe','Badge','Background']);
 assert.match(await p.textContent('#gsChg'),/No changes/);
 
+// Card grip: drag the Background card onto the top card; the lanes follow.
+await p.setViewportSize({width:390,height:1600});await p.evaluate(()=>scrollTo(0,0));await p.waitForTimeout(200);
+const grip=async(k)=>p.locator(`.gsC[data-k="${k}"] .gsGrip`).boundingBox();
+const center=b=>[b.x+b.width/2,b.y+b.height/2];
+let [gx,gy]=center(await grip('L0'));
+const topCard=await p.locator('.gsC').first().boundingBox();
+await p.mouse.move(gx,gy);await p.mouse.down();
+await p.mouse.move(gx,gy-20,{steps:3});
+assert.equal(await p.locator('.gsC.gsDrag').count(),1,'the dragged card is lifted');
+await p.mouse.move(topCard.x+topCard.width/2,topCard.y+topCard.height/2,{steps:8});await p.mouse.up();
+assert.deepEqual(await names(),['Background','Stripe','Badge']);
+assert.equal(await p.locator('.gsBlk').first().getAttribute('data-k'),'L0','the top lane follows');
+assert.equal(await p.locator('.gsC.gsDrag').count(),0);
+assert.match(await p.textContent('#gsChg'),/1 change not applied/);
+await p.click('[data-a=undo]');
+assert.deepEqual(await names(),['Stripe','Badge','Background'],'one undo step for the whole drag');
+// The grip also answers the arrow keys.
+await p.locator('.gsC[data-k="L1"] .gsGrip').focus();
+await p.keyboard.press('ArrowUp');
+assert.deepEqual(await names(),['Badge','Stripe','Background']);
+assert.equal(await p.evaluate(()=>document.activeElement.closest('.gsC')?.dataset.k),'L1','focus stays on the grip');
+await p.keyboard.press('ArrowDown');
+assert.deepEqual(await names(),['Stripe','Badge','Background']);
+assert.match(await p.textContent('#gsChg'),/No changes/);
+// A lane dragged up or down changes its layer; sideways still moves it.
+await p.click('.gsC[data-k="L0"]');await p.waitForTimeout(400);
+await p.locator('#gsView').scrollIntoViewIfNeeded();await p.waitForTimeout(500);
+const bg=await p.locator('.gsBlk[data-k="L0"]').boundingBox(),st=await p.locator('.gsBlk[data-k="L2"]').boundingBox();
+await p.mouse.move(bg.x+30,bg.y+bg.height/2);await p.mouse.down();
+await p.mouse.move(bg.x+31,st.y+st.height/2,{steps:6});
+assert.match(await p.evaluate(()=>document.querySelector('#gsTrack .gsBub')?.textContent),/Top layer|Layer 2 of 3/);
+await p.mouse.move(bg.x+31,st.y-10,{steps:4});
+await p.mouse.up();
+assert.deepEqual(await names(),['Background','Stripe','Badge']);
+assert.deepEqual(await p.evaluate(()=>[gsItem('L0').start,gsItem('L0').stop]),[0,45],'a vertical drag does not move it sideways');
+await p.click('[data-a=undo]');
+assert.deepEqual(await names(),['Stripe','Badge','Background']);
+await p.setViewportSize({width:390,height:844});
+
 // Moving: drag the selected segment's middle; it keeps its length and snaps to edges.
 await p.click('.gsC[data-k="L1"]');await p.waitForTimeout(400);
-await p.locator('#gsView').scrollIntoViewIfNeeded();
+await p.locator('#gsView').scrollIntoViewIfNeeded();await p.waitForTimeout(500);
 const lane=await p.locator('.gsBlk[data-k="L1"]').boundingBox(),trk=await p.locator('#gsTrack').boundingBox();
 await p.mouse.move(lane.x+lane.width/2,lane.y+lane.height/2);await p.mouse.down();
 await p.mouse.move(lane.x+lane.width/2+trk.width*8/45,lane.y+lane.height/2,{steps:6});
@@ -298,6 +337,39 @@ await p.click('#gsTools [data-a=tools]');await p.locator('#gsAct .gsMi',{hasText
 await p.locator('#gsAct .gsMi',{hasText:'Keep the layout'}).click();
 await p.locator('#gsAct .gsMi',{hasText:'Reset 2 segments'}).click();await p.waitForTimeout(300);
 assert.deepEqual(dev.state.seg.map(s=>[s.on,s.bm,s.bri,s.fx]),[[true,0,255,dev.state.seg[0].fx],[true,0,255,dev.state.seg[0].fx]]);
+
+// Preview: the layers composed with their own colors, blend modes and opacity.
+const solid=(id,start,stop,n,col,o)=>({...dev.state.seg[0],id,start,stop,len:stop-start,n,fx:0,pal:0,sx:128,on:true,bri:255,bm:0,grp:1,spc:0,rev:false,mi:false,sel:id===0,col:[col,[0,0,0],[0,0,0]],...o});
+dev.state.seg=[solid(0,0,45,'Red',[255,0,0]),solid(1,10,30,'Blue',[0,0,255],{bm:2}),solid(2,20,25,'Green',[0,255,0],{bri:128}),solid(3,40,45,'Hidden',[255,255,255],{on:false})];
+dev.state.mainseg=0;dev.state.on=true;
+await p.evaluate(()=>requestJson());await p.waitForTimeout(400);
+const px=await p.evaluate(()=>gsCompose(0).map(c=>c.map(Math.round)));
+assert.deepEqual(px[5],[255,0,0],'bottom layer alone');
+assert.deepEqual(px[15],[255,0,255],'Add mixes red and blue');
+assert.deepEqual(px[22],[127,128,127],'half opacity green over magenta');
+assert.deepEqual(px[42],[255,0,0],'a segment that is off shows what is below');
+// Changing the blend mode changes the preview at once.
+await p.selectOption('.gsC[data-k="L1"] .gsBm','9');await p.waitForTimeout(300);
+assert.deepEqual(await p.evaluate(()=>gsCompose(0)[15].map(Math.round)),[0,0,0],'Darken of red and blue');
+// Unapplied changes show in the preview: moving the green layer.
+await p.locator('.gsBlk[data-k="L2"]').focus();await p.keyboard.press('Shift+ArrowRight');
+assert.deepEqual(await p.evaluate(()=>[gsCompose(0)[22].map(Math.round),gsCompose(0)[32].map(Math.round)]),[[0,0,0],[127,128,0]]);
+assert.match(await p.textContent('#gsPvN'),/not applied/);
+assert(await p.evaluate(()=>{let c=gId('gsPv'),x=c.getContext('2d').getImageData(0,0,c.width,c.height).data;for(let i=3;i<x.length;i+=4)if(x[i])return true;return false}),'the preview canvas is drawn');
+
+// Save as preset: with changes waiting, apply them first, then the save sheet opens.
+await p.click('#gsSaveP');
+await p.locator('#gsAct .gsMi',{hasText:'Apply changes, then save'}).click();
+await p.locator('#gdSave[open]').waitFor();
+assert.equal(dev.state.seg.find(s=>s.n==='Green').start,30,'applied before saving');
+await p.fill('#gdSaveN','Layered test');
+dev.log.length=0;
+await p.click('#gdSave .gdSaveGo');await p.waitForTimeout(300);
+const save=dev.log.find(b=>b.psave);
+assert(save&&save.n==='Layered test'&&save.sb===true,'saves with the segment layout');
+// Without changes it opens straight away.
+await p.click('#gsSaveP');await p.locator('#gdSave[open]').waitFor();
+await p.click('#gdSave [data-x]');
 
 // A matrix keeps the classic 2D editor.
 dev.info.leds.matrix={w:5,h:9};await p.evaluate(()=>requestJson());await p.waitForTimeout(300);
