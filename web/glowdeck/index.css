@@ -1483,6 +1483,13 @@ dialog.sheet .lstIname { -webkit-filter: none; filter: none; }
 #gsb{display:none;max-width:560px;margin:0 auto;padding:6px 10px 0;text-align:left;font:var(--gd-fs-base) system-ui,sans-serif}
 #Segments.gsOn #gsb{display:block}
 #Segments.gsOn>p,#Segments.gsOn #bsp{max-width:540px;margin-left:auto;margin-right:auto;font-size:var(--gd-fs-base)}
+#gsPrev{background:#06080b;border:1px solid var(--c-4);border-radius:var(--gd-r-l);padding:8px 12px 4px;margin-bottom:8px}
+.gsPvH{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.gsPvH b{display:block;font-size:var(--gd-fs-m);color:#f2f4f7}
+.gsPvH small{display:block;font-size:var(--gd-fs-xs);color:#9aa3ad}
+#gsb #gsSaveP{display:inline-flex;align-items:center;gap:6px;flex:none}
+#gsSaveP svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#gsPv{display:block;width:100%;height:36px;margin-top:4px}
 .gsTop{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:2px 0 10px}
 .gsTop b{display:block;font-size:var(--gd-fs-xl)}
 .gsTop small{color:var(--c-b);font-size:var(--gd-fs-s)}

@@ -3,7 +3,7 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const assert = require('node:assert/strict');
 const source = fs.readFileSync(__dirname+'/../web/glowdeck/index.js','utf8');
-const paint = vm.runInNewContext(source.slice(source.indexOf('function gdPaint('),
+const paint = vm.runInNewContext(source.slice(source.indexOf('function gdDot('),
   source.indexOf('const gdVisible='))+'\ngdPaint');
 function sample(fx,t,look){
   const row=[];
