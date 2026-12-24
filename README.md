@@ -33,7 +33,7 @@ presets or scenes are automatically replaced.
 ## Architectural effects (experimental)
 
 Nine native 1D effects for rooflines and permanent outdoor lights: Accent, Color Bands,
-Comet Trails, Gable Burst, Aurora Drift, Eave Wash, Peak Sweep, Prism Chase and Starfall.
+Comet Trails, Gable Burst, Aurora Drift, Eave Wash, Peak Sweep, Prism Chase and Starfall. **Sonic Boom** launches a rocket that bursts and sends waves out along the strip.
 Find them under **Effects → Architectural**. The four new roofline effects use
 independent layers and can also be customized as Scene Builder templates.
 They support existing WLED segments, palettes, presets and direction controls; no Govee

@@ -16,12 +16,14 @@ function device(){
  dev.fx.push('Layered Custom Scene');
  const roofline=['Eave Wash','Peak Sweep','Prism Chase','Starfall'];
  roofline.forEach(n=>dev.fx.push('Architectural '+n));
+ dev.fx.push('Sonic Boom');
  dev.fx[221]='Legacy alias: Noise 2 to Noise 1';
  dev.info.fxcount=dev.fx.length;
  dev.fxdata=dev.fx.map(()=>'');
  roofline.forEach((n,i)=>dev.fxdata[233+i]='Main motion,Pattern width,Color cycle,Brightness pulse,Overlay motion,Hide overlay,Hide detail,Reverse overlay;Main,Background,Accent;!;1');
  layered.forEach((n,i)=>dev.fxdata[228+i]='Main motion,Pattern width,Color cycle,Brightness pulse,Overlay motion,Hide overlay,Hide detail,Reverse overlay;Main,Background,Accent;!;1');
  dev.fxdata[232]=',,,,Scene slot;;;1;c3=0';
+ dev.fxdata[237]='!,Waves,Wave width,Flash,,Burst in center,Launch from both ends,Zones take turns;Waves,Background,Rocket;!;1';
  architectural.forEach((n,i)=>dev.fxdata[223+i]='Motion speed,Pattern width,Spacing,Background level,Color drift;Main,Background,Accent;!;1');
  Object.assign(dev.fxdata,{1:'!,Duty cycle;!,!;!;01',9:'!,Size;;!',64:'!,# of balls;!,!;!;1v',66:'Cooling,Spark rate;;!;1;pal=35',68:'!,Bin;!,!;!;1f'});
  dev.state.AudioReactive={on:false};
@@ -340,6 +342,12 @@ const PALX={m:0,p:{0:[[0,85,0,171],[128,229,0,27],[255,85,0,171]],1:['r','r'],2:
    assert.equal(dev.state.AudioReactive.on,true,name+': Turn on enables Audio Reactive');
    assert(!(await page.isVisible('.gdArOff')),name+': the note goes once it is on');
 
+   // Sonic Boom has a moving preview and its own controls.
+   await pick('sparkle');
+   const cv=page.locator('#gdGrid [data-fx="237"] canvas'),shot=()=>cv.evaluate(c=>c.toDataURL());await cv.scrollIntoViewIfNeeded();
+   const one=await shot();await page.waitForTimeout(900);assert.notEqual(await shot(),one,name+': the boom moves');
+   await page.locator('#gdGrid [data-fx="237"] button').first().click();await page.waitForTimeout(500);
+   assert.deepEqual(await page.$$eval('#sliders .slider:not(.hide)',a=>a.map(s=>s.dataset.label)),['Speed','Waves','Wave width','Flash']);
    const nature=await pick('nature');
    // Search covers every effect, then returns to the chip.
    await page.fill('#gdSearch','blink');
@@ -360,7 +368,7 @@ const PALX={m:0,p:{0:[[0,85,0,171],[128,229,0,27],[255,85,0,171]],1:['r','r'],2:
    assert.equal(dev.state.seg[0].fx,9);
    assert(await page.$eval('#gdGrid [data-fx="9"]',t=>t.classList.contains('playing')));
    await pick('fav');assert.deepEqual(await page.$$eval('#gdGrid .gdTile',a=>a.map(t=>t.dataset.fx)),['66']);
-   await pick('recent');assert.deepEqual(await page.$$eval('#gdGrid .gdTile',a=>a.map(t=>t.dataset.fx)),['9']);
+   await pick('recent');assert.deepEqual(await page.$$eval('#gdGrid .gdTile',a=>a.map(t=>t.dataset.fx)),['9','237']);
    // Layered effects expose control names and checkboxes via ordinary WLED state.
    await page.locator('#gdCats [data-c=layered]').click();
    await page.waitForTimeout(300);

@@ -79,6 +79,13 @@ for(let id=223;id<228;id++){
 assert.equal(new Set(clipsArch).size,5,'all five architectural effects have distinct previews');
 assert(arch(226,2,18,0.4,variants[0]).join()===arch(226,15,18,0.4,variants[0]).join(),'gable symmetry');
 console.log('Five architectural previews and native sample parity passed');
+const boom=vm.runInNewContext(source.slice(source.indexOf('function gdBoom('),source.indexOf('function gdBoomRGB('))+'\ngdBoom');
+let boomHash=2166136261;
+for(const [sx,ix,c1,c2,o1,o2] of [[128,150,70,170,false,true],[128,255,0,0,true,false],[0,0,255,255,false,false],[255,255,255,255,true,true]])
+ for(const n of [21,250])for(const ms of [0,900,1650,2400,3500,999999,0xfffff])for(let i=0;i<n;i++)
+  for(const v of boom(i,n,ms,{sx,ix,c1,c2,o1,o2}))boomHash=Math.imul(boomHash^v,16777619)>>>0;
+console.log('Sonic boom browser parity='+boomHash.toString(16));
+assert.equal(boomHash.toString(16),'5f486b8d','sonic boom native/browser parity');
 
 // Layered compositing uses the same immutable scene definitions, independent
 // clocks, masks and blend operators on both sides of the WLED API.
