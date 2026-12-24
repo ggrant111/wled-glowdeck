@@ -92,6 +92,16 @@ The WLED settings, update and file pages use the GlowDeck header and colors from
 
 At **/gd**, Install stays disabled until you choose files. For a `.gdu` the page shows its name, size against the free space, the board it was built for and its version. For firmware it shows the name, size and the board in the file name. It refuses `.factory.bin` files, firmware named for another board and firmware while OTA updates are locked. WLED checks the firmware's compatibility data before writing it.
 
+### Files on the controller
+
+**Settings → Advanced → Files** (`/edit`) lists what is stored on the controller, says what each file is, and shows how full the storage is. System files, such as the interface and Scene Builder slots, are folded away at the end.
+
+- Tap a text file to edit it. **Save** stays off while a JSON file has a mistake, and **Show me** jumps to the line. Pictures and sounds open as previews.
+- **Upload** takes one or more files. On a computer you can also drop them on the page. It checks that they fit before anything is overwritten, asks before replacing a file, and offers to restore a presets or settings backup under the right name. Install `.gdu` and firmware files from Updates instead.
+- Deleting asks first and says what stops working. Saving or restoring `cfg.json` restarts the controller.
+
+The page is part of the firmware. It replaces WLED's editor, and works without internet access.
+
 ### Installing both files together
 
 Select the **.ota.bin** and **.gdu** from the same release. Check both **Board** rows before tapping **Install**. Leave the page open through the restart.

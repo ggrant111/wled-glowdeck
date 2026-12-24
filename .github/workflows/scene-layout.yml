@@ -5,6 +5,8 @@ on:
       - 'web/glowdeck/**'
       - 'tests/effects.cjs'
       - 'tests/scene-layout.cjs'
+      - 'tests/files.cjs'
+      - 'web/wled/**'
       - '.github/workflows/scene-layout.yml'
   workflow_dispatch:
 
@@ -39,3 +41,7 @@ jobs:
           GD_BROWSER: ${{ matrix.browser }}
           GD_LAYOUT_ONLY: '1'
         run: node tests/effects.cjs
+      - name: Test the Files page
+        env:
+          GD_BROWSER: ${{ matrix.browser }}
+        run: node tests/files.cjs

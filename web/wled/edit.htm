@@ -1,0 +1,350 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0c0d10">
+<meta name="author" content="GlowDeck. Replaces the WLED editor by DedeHai, based on the editor by Me-No-Dev">
+<title>GlowDeck Files</title>
+<link rel="icon" href="favicon.ico">
+<style>
+/* gd-tokens:start (generated from web/tokens.css by tools/tokens.py) */
+:root{--gd-bg:#0c0d10;--gd-surface:#191a20;--gd-surface-2:#24252c;--gd-surface-3:#303138;--gd-border:#2d2f36;--gd-line:#ffffff10;--gd-text:#fafafc;--gd-muted:#a3a5af;--gd-faint:#92939e;--gd-accent:#bbf763;--gd-brand:#bbf763;--gd-brand-hover:#cdfb88;--gd-on-brand:#121609;--gd-accent-tint:color-mix(in srgb,var(--gd-accent) 16%,transparent);--gd-danger:#ff706b;--gd-warn:#ffcc45;--gd-ok:#8deb99;--gd-fs-xs:12px;--gd-fs-s:13px;--gd-fs-m:14px;--gd-fs-base:16px;--gd-fs-l:18px;--gd-fs-xl:22px;--gd-fs-2xl:28px;--gd-r-xs:4px;--gd-r-s:8px;--gd-r-m:12px;--gd-r-l:16px;--gd-r-xl:24px;--gd-r-pill:999px}
+:root.light{--gd-bg:#f2f2f7;--gd-surface:#fff;--gd-surface-2:#eeeef3;--gd-surface-3:#e2e2e9;--gd-border:#e4e5ea;--gd-line:#171b2f13;--gd-text:#111216;--gd-muted:#646570;--gd-faint:#686974;--gd-accent:#417100;--gd-danger:#c4372c;--gd-warn:#8a5a00;--gd-ok:#137545}
+/* gd-tokens:end */
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{height:100%;margin:0}
+body{display:flex;background:var(--gd-bg);color:var(--gd-text);font:var(--gd-fs-base)/1.4 system-ui,sans-serif;color-scheme:dark;overflow:hidden}
+.light body{color-scheme:light}
+h1,h2,p{margin:0}
+h1{flex:1;font-size:26px;letter-spacing:-.6px}
+h2{font-size:var(--gd-fs-base);margin:22px 0 4px}
+small{display:block;color:var(--gd-muted);font-size:var(--gd-fs-m);font-weight:400}
+button,a{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:pointer;text-decoration:none}
+:focus-visible{outline:2px solid var(--gd-accent);outline-offset:2px}
+svg{width:22px;height:22px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.b{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:0 18px;border-radius:var(--gd-r-l);background:var(--gd-surface-3);font-weight:600}
+.p{background:var(--gd-brand);color:var(--gd-on-brand)}
+.b:disabled{background:var(--gd-surface-2);color:var(--gd-faint);cursor:default}
+.r{color:var(--gd-danger)}
+.i{width:48px;height:48px;flex:none;display:grid;place-items:center}
+header{display:flex;align-items:center;gap:6px;flex:none}
+#list{flex:1;min-width:0;overflow-y:auto;padding:max(14px,env(safe-area-inset-top)) 18px max(24px,env(safe-area-inset-bottom))}
+#list header{margin-left:-12px}
+#fs{margin:12px 0 16px}
+#fs i{display:block;height:8px;margin-bottom:8px;border-radius:4px;background:linear-gradient(90deg,var(--gd-accent) var(--u,0%),var(--gd-surface-3) 0)}
+#fs.full i{background:linear-gradient(90deg,var(--gd-warn) var(--u),var(--gd-surface-3) 0)}
+#act{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+#find{width:100%;height:48px;margin-top:14px;padding:0 16px;border:1px solid var(--gd-border);border-radius:var(--gd-r-l);background:var(--gd-surface);color:inherit;font:inherit}
+.f{display:flex;align-items:center;gap:12px;width:100%;min-height:62px;padding:8px 0;border-bottom:1px solid var(--gd-border);text-align:left}
+.f span{flex:1;min-width:0;overflow-wrap:anywhere;font-weight:600}
+.f>small{flex:none;font-variant-numeric:tabular-nums}
+.f svg{width:18px;color:var(--gd-muted)}
+summary{display:flex;align-items:center;min-height:52px;margin-top:14px;font-weight:700;cursor:pointer;list-style:none}
+summary::-webkit-details-marker{display:none}
+summary:after{content:"";margin:-4px 6px 0 auto;width:8px;height:8px;border:solid var(--gd-muted);border-width:0 2px 2px 0;transform:rotate(45deg)}
+[open]>summary:after{margin-top:4px;transform:rotate(225deg)}
+#view{display:none;flex:1;min-width:0;flex-direction:column;background:var(--gd-surface)}
+#view header{padding:max(10px,env(safe-area-inset-top)) 14px 10px 6px}
+#nm{flex:1;min-width:0}
+#nm b,#nm small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block}
+#ta{flex:1;width:100%;min-height:0;padding:14px 16px;border:0;border-block:1px solid var(--gd-border);border-radius:0;resize:none;outline:0;background:var(--gd-bg);color:inherit;font:16px/1.5 ui-monospace,Menlo,Consolas,monospace;white-space:pre;tab-size:2}
+#med{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:24px;text-align:center;background:var(--gd-bg)}
+#med img{max-width:100%;min-width:min(60%,320px);image-rendering:pixelated;border-radius:var(--gd-r-s)}
+#med p{max-width:420px;color:var(--gd-muted)}
+footer{flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:4px 18px;padding:6px 16px max(8px,env(safe-area-inset-bottom))}
+footer .t{min-height:44px;display:inline-flex;align-items:center;font-weight:600}
+#st{flex:1 1 100%;font-size:var(--gd-fs-m);color:var(--gd-muted);padding-top:6px}
+#st.bad{color:var(--gd-danger)}
+#st button{font-weight:600;text-decoration:underline;min-height:32px;margin-left:6px;color:var(--gd-text)}
+#none{display:none}
+.busy #act button,.busy #save{pointer-events:none;opacity:.6}
+dialog{width:min(440px,100%);max-width:none;margin:auto auto 0;padding:22px 18px max(18px,env(safe-area-inset-bottom));border:0;border-radius:20px 20px 0 0;background:var(--gd-surface);color:inherit}
+dialog::backdrop{background:#000a}
+dialog h2{margin:0 0 8px;font-size:20px;overflow-wrap:anywhere}
+dialog p{color:var(--gd-muted)}
+dialog input{width:100%;height:50px;margin-top:14px;padding:0 14px;border:1px solid var(--gd-surface-3);border-radius:var(--gd-r-m);background:var(--gd-bg);color:inherit;font:inherit}
+dialog .b{width:100%;margin-top:10px}
+dialog #ok{margin-top:20px}
+#ok.r{background:var(--gd-danger);color:#1a0504}
+.light #ok.r{color:#fff}
+#toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);max-width:88vw;padding:12px 18px;border-radius:var(--gd-r-l);background:var(--gd-surface-3);box-shadow:0 6px 24px #0008;font-weight:500;opacity:0;pointer-events:none;transition:opacity .2s}
+#toast.on{opacity:1}
+.drop #list{outline:3px dashed var(--gd-accent);outline-offset:-8px}
+.open #list{display:none}
+.open #view{display:flex}
+#ta:focus{border-color:var(--gd-accent)}
+@media(min-width:820px){
+ #list,.open #list{display:block;flex:0 0 400px;border-right:1px solid var(--gd-border)}
+ #none{display:grid;place-items:center;flex:1;color:var(--gd-muted)}
+ .open #none,#view .i{display:none}
+ #view header{padding-left:18px}
+ .f:hover{background:var(--gd-surface)}
+ .f[aria-current]{background:var(--gd-accent-tint);box-shadow:-18px 0 var(--gd-accent-tint),18px 0 var(--gd-accent-tint)}
+ #ta{font-size:14px}
+ #st{flex:1 1 0;padding:0}
+ dialog{margin:auto;border-radius:20px;padding:24px}
+}
+@media(prefers-reduced-motion:reduce){#toast{transition:none}}
+</style>
+</head>
+<body>
+<section id="list" aria-label="Files">
+<header><a class="i" href="./#Settings" aria-label="Back to GlowDeck"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg></a><h1>Files</h1></header>
+<div id="fs"><i></i><small role="status">Reading files…</small></div>
+<div id="act"><button class="b p" id="up"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m-5 5 5-5 5 5M5 20h14"/></svg>Upload</button><button class="b" id="new"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>New file</button></div>
+<input id="find" type="search" placeholder="Search files" aria-label="Search files" hidden>
+<div id="files"></div>
+<input id="pick" type="file" multiple hidden>
+</section>
+<main id="view">
+<header><button class="i" id="back" aria-label="Back to files"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg></button><div id="nm"><b></b><small></small></div><button class="b p" id="save">Save</button></header>
+<textarea id="ta" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" aria-label="File contents"></textarea>
+<div id="med"></div>
+<footer><div id="st" role="status"></div><a class="t" id="dl" download>Download</a><button class="t r" id="del">Delete</button></footer>
+</main>
+<div id="none">Choose a file to open it, or drop files here to upload</div>
+<dialog id="dlg" aria-labelledby="dt"><form method="dialog"><h2 id="dt"></h2><p id="dp"></p><input id="di" maxlength="31" autocapitalize="off" autocomplete="off" spellcheck="false" aria-labelledby="dt"><button class="b p" id="ok" value="1"></button><button class="b" id="no" value="0" formnovalidate></button></form></dialog>
+<div id="toast" role="status"></div>
+<script>
+const d=document,$=i=>d.getElementById(i),E=encodeURIComponent;
+let files=[],fs={u:0,t:0},cur='',kind='',orig='',tt,busy=0;
+try{d.documentElement.classList.toggle('light',JSON.parse(localStorage.getItem('wledUiCfg')).theme.base==='light')}catch(e){}
+
+// What a file is, in plain words: [group, description, what deleting it does].
+const K=[
+ [/^presets\.json$/,0,'Your presets and playlists','All presets and playlists are deleted. Schedules that use them stop working.'],
+ [/^cfg\.json$/,0,'Controller settings: Wi-Fi, LED outputs and schedules','The controller loses its settings at the next restart, including Wi-Fi and LED outputs.'],
+ [/^bkp\.cfg\.json$/,2,'Automatic copy of the controller settings'],
+ [/^palette(\d+)\.json$/,0,'Custom palette $1'],
+ [/^ledmap(\d*)\.json$/,0,'LED map $1'],
+ [/^ir\.json$/,0,'Infrared remote buttons'],
+ [/^remote\.json$/,0,'Wireless remote buttons'],
+ [/^gdc-\d+\.wav$/,0,'A sound you added for Sports','Game events that use this sound go silent.'],
+ [/^gd-sc(\d)-\d\.bin$/,2,n=>'Scene Builder animation, slot '+(+n+1),'The animation in this slot may be lost.'],
+ [/^gd-.*\.gdu$/,2,'The GlowDeck interface','GlowDeck stops opening until you install the interface again from Updates.'],
+ [/^gd-/,2,'Used by GlowDeck','GlowDeck may need its interface installed again.'],
+ [/\.(png|jpe?g|gif|bmp|webp)$/i,0,'Image'],[/\.(wav|mp3)$/i,0,'Sound'],[/\.json$/i,1,'JSON file'],[/\.(txt|css|js|html?|csv|xml|svg|md|log)$/i,1,'Text file'],[/./,1,'File']];
+function info(n){for(const [re,g,t,x] of K){const m=re.exec(n);if(m)return {g,t:(typeof t==='function'?t(m[1]):t.replace('$1',m[1]||'')).trim(),x:x||'This can’t be undone.'}}}
+const type=n=>/\.(png|jpe?g|gif|bmp|webp)$/i.test(n)?'img':/\.(wav|mp3)$/i.test(n)?'snd':/\.(json|txt|css|js|html?|csv|xml|svg|md|log)$/i.test(n)?'text':'bin';
+const json=n=>/\.json$/i.test(n),kb=b=>b?Math.max(.1,b/1e3).toFixed(1)+' KB':'Empty';
+const dirty=()=>kind==='text'&&$('ta').value!==orig;
+
+function toast(t){$('toast').textContent=t;$('toast').className='on';clearTimeout(tt);tt=setTimeout(()=>$('toast').className='',3000)}
+// One dialog for questions, names and problems. Resolves to true or the typed name, false for the
+// second button and null for Escape.
+function ask(title,text,ok,o={}){
+ $('dt').textContent=title;$('dp').textContent=text;$('ok').textContent=ok;$('ok').className='b '+(o.danger?'r':'p');
+ $('no').textContent=o.no||'Cancel';$('no').hidden=!!o.only;$('di').hidden=!o.input;$('di').value='';
+ const g=$('dlg');g.returnValue='';g.showModal();
+ if(o.input){$('di').focus();$('di').required=true}else{$('di').required=false;(o.danger?$('no'):$('ok')).focus()}
+ return new Promise(r=>g.onclose=()=>r(g.returnValue==='1'?(o.input?$('di').value.trim():true):g.returnValue==='0'?false:null));
+}
+const oops=(t,e)=>ask(t,e.message,'OK',{only:1});
+async function req(u,o){
+ let r;try{r=await fetch(u,{cache:'no-store',...o})}catch(e){throw Error('The controller did not answer. Check that it is on and try again.')}
+ if(r.status===401)throw Error('Settings are locked. Unlock them with your PIN in Controller settings, then try again.');
+ if(!r.ok)throw Error((await r.text()).slice(0,200)||'The controller returned error '+r.status+'.');
+ return r;
+}
+const src=(f,n)=>'edit?func='+f+'&path='+E('/'+n);
+
+async function load(){
+ files=(await(await req('edit?func=list&path=/')).json()).map(f=>({n:f.name.replace(/^\//,''),s:f.size})).filter(f=>f.n!=='wsec.json').sort((a,b)=>a.n.localeCompare(b.n,undefined,{numeric:true}));
+ draw();
+ try{fs=(await(await req('json/info')).json()).fs}catch(e){}
+ const p=fs.t?fs.u/fs.t*100:0;
+ $('fs').firstChild.style.setProperty('--u',p+'%');$('fs').className=p>90?'full':'';
+ $('fs').lastChild.textContent=fs.t?`${fs.u} KB of ${fs.t} KB used${p>90?'. Almost full':''}`:files.length+' files';
+}
+function draw(){
+ const q=$('find').value.toLowerCase(),box=$('files'),open=box.querySelector('details')?.open;
+ $('find').hidden=files.length<9&&!q;
+ box.replaceChildren();
+ ['Your setup','Other files','System files'].forEach((t,g)=>{
+  const L=files.filter(f=>info(f.n).g===g&&(f.n+info(f.n).t).toLowerCase().includes(q));
+  if(!L.length)return;
+  const w=d.createElement(g===2?'details':'div'),h=d.createElement(g===2?'summary':'h2');
+  h.textContent=t+(g===2?` (${L.length})`:'');w.append(h);w.open=open||!!q;
+  for(const f of L){
+   const b=d.createElement('button'),s=d.createElement('span'),m=d.createElement('small'),z=d.createElement('small');
+   b.className='f';b.dataset.n=f.n;if(f.n===cur)b.setAttribute('aria-current','true');
+   m.textContent=info(f.n).t;z.textContent=kb(f.s);s.append(f.n,m);b.append(s,z);
+   b.onclick=()=>go(f.n);w.append(b);
+  }
+  box.append(w);
+ });
+ if(!box.firstChild)box.innerHTML='<p style="padding:24px 0;color:var(--gd-muted)">'+(q?'No files match.':'No files yet. Upload one, or restore a backup.')+'</p>';
+}
+
+// The open file is in the address, so the phone's back button returns to the list.
+const go=n=>{location.hash=E(n)};
+async function route(){
+ let n='';try{n=decodeURIComponent(location.hash.slice(1))}catch(e){}
+ if(n===cur)return;
+ if(dirty()&&!await ask('Leave without saving?',`Your changes to ${cur} will be lost.`,'Leave',{danger:1,no:'Keep editing'})){history.pushState(null,'','#'+E(cur));return}
+ show(n);
+}
+async function show(n){
+ cur=n;kind=n&&type(n);orig=$('ta').value='';
+ d.body.classList.toggle('open',!!n);
+ for(const b of d.querySelectorAll('.f'))b.dataset.n===n?b.setAttribute('aria-current','true'):b.removeAttribute('aria-current');
+ if(!n)return;
+ const f=files.find(f=>f.n===n),m=$('med'),text=kind==='text';
+ $('nm').firstChild.textContent=n;$('nm').lastChild.textContent=f?info(n).t+', '+kb(f.s):'New file';
+ $('ta').hidden=$('save').hidden=!text;m.hidden=text;$('dl').hidden=$('del').hidden=!f;
+ $('dl').href=src('download',n);m.replaceChildren();
+ if(text){
+  if(f)try{
+   $('ta').disabled=true;say('Opening…');
+   const t=await(await req(src('edit',n))).text();
+   if(cur!==n)return;
+   orig=$('ta').value=json(n)?pretty(t,n):t;orig=$('ta').value;
+  }catch(e){if(cur!==n)return;$('ta').disabled=false;await oops('Could not open '+n,e);return go('')}
+  $('ta').disabled=false;$('ta').scrollTop=$('ta').scrollLeft=0;$('ta').setSelectionRange(0,0);
+ }else if(kind==='bin'){const p=d.createElement('p');p.textContent=info(n).t+'. This file isn’t text, so there is nothing to edit here.';m.append(p)}
+ else{const x=d.createElement(kind==='img'?'img':'audio');x.src=src('edit',n);x.alt=n;x.controls=true;m.append(x)}
+ check();
+}
+// Lists of numbers stay on one line, and LED maps keep their rows, so files are readable on a phone.
+function pretty(t,n){
+ try{
+  const o=JSON.parse(t);
+  if(/ledmap/i.test(n)&&Array.isArray(o.map)){
+   const w=o.width||o.map.length,l=Math.max(...o.map.map(x=>String(x).length)),R=[];
+   for(let i=0;i<o.map.length;i+=w)R.push('    '+o.map.slice(i,i+w).map(x=>String(x).padStart(l)).join(', '));
+   const {map,...k}=o;
+   return '{\n'+Object.entries(k).map(([a,b])=>`  ${JSON.stringify(a)}: ${JSON.stringify(b)},\n`).join('')+'  "map": [\n'+R.join(',\n')+'\n  ]\n}';
+  }
+  return JSON.stringify(o,null,2).replace(/\[\n[-\d.,\seE+]+\]/g,x=>x.replace(/\s+/g,'').replace(/,/g,', '));
+ }catch(e){return t}
+}
+// Where JSON goes wrong. Browsers word this differently, and Safari doesn't say.
+function wrong(s){
+ let i=0;
+ const ws=()=>{while(/\s/.test(s[i]||''))i++},eat=re=>{re.lastIndex=i;const m=re.exec(s);if(!m)throw 0;i+=m[0].length},is=c=>{if(s[i]!==c)throw 0;i++},
+ val=()=>{
+  ws();const o=s[i]==='{';
+  if(!o&&s[i]!=='[')return eat(/"(?:[^"\\\x00-\x1f]|\\.)*"|-?\d+(\.\d+)?(e[+-]?\d+)?|true|false|null/yi);
+  const z=o?'}':']';i++;ws();
+  if(s[i]===z)return i++;
+  for(;;){
+   if(o){ws();eat(/"(?:[^"\\\x00-\x1f]|\\.)*"/y);ws();is(':')}
+   val();ws();
+   if(s[i]===z)return i++;
+   is(',');
+  }
+ };
+ try{val();ws();return i<s.length?i:-1}catch(e){return i}
+}
+function say(t,bad){$('st').textContent=t;$('st').className=bad?'bad':''}
+function check(){
+ if(kind!=='text'){say('');return}
+ const v=$('ta').value,f=files.some(x=>x.n===cur);let at=-1,bad='';
+ if(json(cur)&&v.trim())try{JSON.parse(v)}catch(e){bad=1;at=wrong(v)}
+ else if(json(cur))bad=1;
+ $('save').disabled=!!bad||f&&!dirty();
+ if(!bad)return say(f&&!dirty()?'Saved on the controller':'Not saved yet');
+ say(v.trim()?'There is a mistake in this file'+(at<0?'.':' on line '+v.slice(0,at).split('\n').length+'.'):'This file needs some JSON.',!!v.trim());
+ if(at<0)return;
+ const b=d.createElement('button');b.textContent='Show me';
+ b.onclick=()=>{const t=$('ta'),L=v.slice(0,at).split('\n').length,s=v.lastIndexOf('\n',at-1)+1,e=v.indexOf('\n',at);t.focus();t.setSelectionRange(s,e<0?v.length:e);t.scrollTop=(L-3)*parseFloat(getComputedStyle(t).lineHeight)};
+ $('st').append(b);
+}
+
+// ---------- writing ----------
+// The controller empties a file before it writes the new one, so make sure it fits first.
+function room(n,size){
+ const old=files.find(f=>f.n===n)?.s||0,free=(fs.t-fs.u)*1e3;
+ if(fs.t&&size-old+4096>free)throw Error(`It needs ${kb(size-old+4096)} and only ${kb(Math.max(0,free))} is free. Delete files you don’t use, then try again.`);
+}
+async function put(n,blob){
+ room(n,blob.size);
+ const b=new FormData();b.append('file',blob,'/'+n);
+ await req('upload',{method:'POST',body:b});
+ if(/cfg\.json/.test(n))await restart();
+}
+// Saving the settings file restarts the controller.
+async function restart(){
+ toast('Restarting the controller…');
+ for(let i=0;i<30;i++){
+  await new Promise(r=>setTimeout(r,2000));
+  try{if((await fetch('json/info',{cache:'no-store',signal:AbortSignal.timeout?.(3000)})).ok)return}catch(e){}
+ }
+ throw Error('The controller restarted but hasn’t come back. Its address or Wi-Fi may have changed.');
+}
+const CFG=['Restart the controller?','Changing the settings file restarts the controller. A mistake in it can take the controller off your Wi-Fi.'];
+async function work(f){if(busy)return;busy=1;d.body.classList.add('busy');try{return await f()}finally{busy=0;d.body.classList.remove('busy')}}
+const save=()=>work(async()=>{
+ if(!cur||$('save').hidden||$('save').disabled)return;
+ const n=cur,v=$('ta').value;
+ if(/cfg\.json/.test(n)&&!await ask(...CFG,'Save and restart'))return;
+ try{
+  say('Saving…');
+  await put(n,new Blob([json(n)?JSON.stringify(JSON.parse(v)):v],{type:'text/plain'}));
+  if(cur===n)orig=v;
+  await load();toast('Saved '+n);
+  if(cur===n){const f=files.find(f=>f.n===n);$('nm').lastChild.textContent=info(n).t+(f?', '+kb(f.s):'');$('dl').hidden=$('del').hidden=false}
+ }catch(e){await oops('Could not save '+n,e)}
+ check();
+});
+const upload=L=>work(async()=>{
+ let done=[];
+ for(const f of L){
+  let n=f.name;
+  // A backup downloaded earlier has the controller's name in it, or (1) after a second download.
+  const as=!files.some(x=>x.n===n)&&/^(?!bkp\.).*(presets|cfg).*\.json$/i.exec(n)?.[1].toLowerCase()+'.json';
+  if(/^(presets|cfg)\.json$/.test(as)&&n!==as){
+   const a=await ask(as==='cfg.json'?'Is this a settings backup?':'Is this a presets backup?',`Restoring ${n} replaces ${as} on the controller.`,'Restore it',{no:'Upload as a separate file'});
+   if(a===null)continue;
+   if(a)n=as;
+  }
+  if(/\.gdu$|\.(ota|factory)\.bin$|^gd_.*\.bin$/i.test(n)){
+   if(await ask('Install this from Updates',n+' is an update, not a file to store here.','Open Updates'))location.href='gd';
+   return;
+  }
+  try{
+   if(!okName(n))throw Error('Use a name of up to 31 letters, digits, dots, dashes or underscores.');
+   room(n,f.size);
+   if(json(n))try{JSON.parse(await f.text())}catch(e){throw Error('The file isn’t valid JSON, so the controller could not read it.')}
+   if(n===f.name&&files.some(x=>x.n===n)&&!await ask('Replace '+n+'?',info(n).t+'. The copy on the controller will be overwritten.','Replace',{danger:1}))continue;
+   if(/cfg\.json/.test(n)&&!await ask(...CFG,'Upload and restart'))continue;
+   toast('Uploading '+n+'…');await put(n,f);done.push(n);await load();
+  }catch(e){await oops('Could not upload '+n,e)}
+ }
+ if(!done.length)return;
+ toast(done.length>1?'Uploaded '+done.length+' files':'Uploaded '+done[0]);
+ if(done.includes(cur)&&!dirty())show(cur);
+});
+const okName=n=>/^[\w. -]{1,31}$/.test(n)&&!/^\.+$/.test(n)&&n!=='wsec.json';
+$('new').onclick=async()=>{
+ const n=await ask('New file','Include the ending, for example notes.txt or ledmap1.json.','Create',{input:1});if(!n)return;
+ if(!okName(n))return oops('That name won’t work',Error('Use up to 31 letters, digits, dots, dashes or underscores.'));
+ if(type(n)!=='text')return oops('That name won’t work',Error('Only text files can be written here. End the name in .json, .txt or .css, or upload the file instead.'));
+ go(n);
+};
+$('del').onclick=()=>work(async()=>{
+ const n=cur;
+ if(!await ask('Delete '+n+'?',info(n).x,'Delete',{danger:1}))return;
+ try{await req(src('delete',n));orig=$('ta').value;await load();toast('Deleted '+n);go('')}catch(e){await oops('Could not delete '+n,e)}
+});
+$('save').onclick=save;$('ta').oninput=check;$('find').oninput=draw;$('back').onclick=()=>go('');
+$('up').onclick=()=>$('pick').click();
+$('pick').onchange=e=>{const L=[...e.target.files];e.target.value='';upload(L)};
+$('ta').onkeydown=e=>{if(e.key==='Tab'&&!e.shiftKey&&!e.altKey&&!e.ctrlKey){e.preventDefault();$('ta').setRangeText('  ',$('ta').selectionStart,$('ta').selectionEnd,'end');check()}else if(e.key==='Escape')$('ta').blur()};
+d.onkeydown=e=>{if((e.ctrlKey||e.metaKey)&&e.key==='s'){e.preventDefault();save()}};
+let over=0;
+d.ondragover=e=>{e.preventDefault();d.body.classList.add('drop');clearTimeout(over);over=setTimeout(()=>d.body.classList.remove('drop'),200)};
+d.ondrop=e=>{e.preventDefault();upload([...e.dataTransfer.files])};
+onbeforeunload=e=>{if(dirty())e.preventDefault()};
+onhashchange=route;
+(async()=>{
+ try{await load()}catch(e){$('fs').lastChild.textContent='Files could not be read.';await oops('Could not read the files',e);return}
+ const q=new URLSearchParams(location.search).get('file');
+ if(q&&!location.hash)history.replaceState(null,'','#'+E(q.replace(/^\//,'')));
+ route();
+})();
+</script>
+</body>
+</html>
