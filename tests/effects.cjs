@@ -407,6 +407,7 @@ const PALX={m:0,p:{0:[[0,85,0,171],[128,229,0,27],[255,85,0,171]],1:['r','r'],2:
    await page.locator('#opt0').click();
    await page.waitForTimeout(350);
    assert.equal(dev.state.seg[0].o1,true);
+   await page.evaluate(()=>gId('gdAdjust').close()); // the docked sheet covers the lower half, as Done would clear it
    await page.locator('#gdCats [data-c=architectural]').click();
    await page.waitForTimeout(300);
    for(const id of [233,234,235,236])assert.equal(await page.locator('#gdGrid [data-fx="'+id+'"]').count(),1);

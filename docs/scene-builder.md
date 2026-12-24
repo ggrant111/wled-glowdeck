@@ -61,6 +61,9 @@ The download example button provides a working file. Try
 [Christmas Spectacular](examples/Christmas-Spectacular.json), a 44-second
 show with three layers and eight keyframes.
 
+More scenes to paste into **Import scene**: [Rudolphs Flight](examples/Rudolphs-Flight.json),
+[Jingle Bells](examples/Jingle-Bells.json) and [Mammoth Gameday](examples/Mammoth-Gameday.json).
+
 Portable scene JSON has its own format version, independent of firmware
 wire formats. For example:
 
