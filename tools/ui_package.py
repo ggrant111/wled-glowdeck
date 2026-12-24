@@ -1,6 +1,6 @@
 """Create and validate GlowDeck filesystem bundles and the embedded recovery page."""
 from pathlib import Path
-import gzip,hashlib,json,os,re,struct
+import gzip,hashlib,json,os,re,struct,subprocess
 ROOT=Path(__file__).resolve().parents[1]
 HEADER=struct.Struct('<8s24s24sII')
 MAGIC=b'GDU2501!'
@@ -39,7 +39,9 @@ def recovery():
 def main_page(wled):
     src=wled/'wled00'
     header=(src/'html_ui.h').read_text().split('PAGE_index[]',1)[1].split('}',1)[0]
-    return bytes(int(n,16) for n in re.findall(r'0x([0-9a-fA-F]{2})',header))
+    page=bytes(int(n,16) for n in re.findall(r'0x([0-9a-fA-F]{2})',header))
+    # Both pages share a 160 KB package, so shorten the script further than WLED's bundler does.
+    return subprocess.run(['node',str(ROOT/'tools/pack_main.cjs')],cwd=wled,input=page,check=True,capture_output=True).stdout
 
 def prepare(wled,board):
     src=wled/'wled00'

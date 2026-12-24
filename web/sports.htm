@@ -38,17 +38,12 @@ select{flex:1;appearance:none;-webkit-appearance:none;padding-right:32px;text-ov
 #start,#stop{width:100%;min-height:50px;font-size:var(--gd-fs-base);border-radius:var(--gd-r-l)}
 #start svg,#stop svg{fill:currentColor;stroke:none;width:17px;height:17px;margin-right:8px;vertical-align:-3px}
 #stop{background:var(--danger);color:var(--bad)}
-#match{padding:14px}
 #league{flex:none;font-weight:650}
 #team{font-weight:600}
 #match select:disabled{opacity:.75}
-.score{position:relative;display:grid;grid-template-columns:1fr 1.28fr 1fr;align-items:center;text-align:center;font-variant-numeric:tabular-nums;padding:22px 0 8px;margin-top:14px;border-radius:var(--gd-r-l) var(--gd-r-l) 0 0;overflow:hidden;color:#fff;
- background:radial-gradient(ellipse 55% 115% at 0 15%,var(--a,#353640),transparent),radial-gradient(ellipse 55% 115% at 100% 15%,var(--h,#353640),transparent),#0d0e14}
-.score:before,.score:after{content:"";position:absolute;left:0;top:0;width:28%;height:100%;background:repeating-linear-gradient(110deg,#ffffff0a 0 8px,transparent 8px 19px);mask-image:linear-gradient(90deg,#000,transparent);-webkit-mask-image:linear-gradient(90deg,#000,transparent)}
-.score:after{left:auto;right:0;transform:scale(-1,1)}
+.score{position:relative;display:grid;grid-template-columns:1fr 1.28fr 1fr;align-items:center;text-align:center;font-variant-numeric:tabular-nums;padding:22px 0 8px;margin-top:14px;border-radius:var(--gd-r-l) var(--gd-r-l) 0 0;overflow:hidden;color:#fff}
 .score>div{z-index:1}
 .score small{color:#ccd0db}
-.club>span{display:grid;place-items:center;width:60px;height:64px;margin:auto;background:linear-gradient(168deg,transparent 63%,var(--y) 64% 70%,var(--z) 71% 75%,transparent 76%),linear-gradient(#0004,#0007),var(--x);clip-path:polygon(50% 0,100% 14%,95% 75%,50% 100%,5% 75%,0 14%);text-shadow:0 1px 3px #000;font-size:var(--gd-fs-l);font-weight:850;letter-spacing:-.8px;padding-bottom:8px}
 .club b{display:block;line-height:1.15;font-size:clamp(34px,11vw,48px);letter-spacing:-2px;margin-top:6px}
 .club small{display:block;font-size:var(--gd-fs-xs);margin-top:8px}
 #clock{font-size:var(--gd-fs-2xl);font-weight:700;letter-spacing:-.9px;line-height:1.25}
@@ -180,7 +175,6 @@ footer{text-align:center;padding-top:18px}
 #retry{flex:none}
 @media(max-width:849px){
  article>div{display:contents}
- #events{grid-row:3}
 }
 @media(min-width:850px){
  main{max-width:1160px;padding-inline:28px}
@@ -189,9 +183,6 @@ footer{text-align:center;padding-top:18px}
  article>div{gap:18px}
  section,#match{padding:20px}
  article>div>details{padding-inline:20px}
- .score{margin-top:18px;padding:30px 0 16px}
- .club>span{width:74px;height:78px;font-size:var(--gd-fs-xl)}
- .club b{font-size:58px}
  #clock{font-size:34px}
  #clock.scheduled{font-size:var(--gd-fs-2xl)}
  #eventlog{max-height:360px}
@@ -199,21 +190,61 @@ footer{text-align:center;padding-top:18px}
 @media(max-width:370px){
  main{padding-inline:12px}
  section,#match{padding:12px}
- .club>span{width:54px;height:57px;font-size:var(--gd-fs-base)}
  #clock.scheduled{font-size:var(--gd-fs-l)}
  #league{padding-left:8px;width:90px}
  .meta small{font-size:var(--gd-fs-xs)}
 }
+/* one flat page: the game first, then tests, then rows that open in place */
+.title>div{flex:1;min-width:0}
+h1{font-size:26px;line-height:1.15;overflow:hidden;text-overflow:ellipsis}
+h2{margin:0;font-size:var(--gd-fs-base)}
+#change,#refresh{border:0;background:var(--gd-surface-3)}
+#change{border-radius:var(--gd-r-pill);padding-inline:18px}
+#match,section{padding:0;border:0;background:none;border-radius:0}
+#pick{margin-bottom:12px}
+.score{margin:0;padding:0;grid-template-columns:1fr minmax(118px,1.1fr) 1fr;align-items:stretch;background:var(--card);color:var(--ink)}
+.score>div{padding:18px 6px;align-self:center}
+.score small{color:var(--soft)}
+.score>.club{align-self:stretch;background:linear-gradient(var(--a,#0000),var(--a,#0000)),#1c1d23;color:#fff}
+.score>.club:last-child{background-image:linear-gradient(var(--h,#0000),var(--h,#0000))}
+.score .club small{color:#fff;font-size:var(--gd-fs-m);margin-top:2px}
+.club>span{display:block;font-size:30px;font-weight:700;letter-spacing:-1px}
+.club b{margin-top:0}
+.club b:empty{display:none}
+#clock,#clock.scheduled{font-size:20px}
+#strength:not(:empty){background:var(--control);color:var(--ink)}
+#live:not(:empty){color:var(--bad)}
+#start,#stop{min-height:56px;margin-top:12px;font-size:17px;font-weight:700}
+.note{margin-top:10px}
+#feed{display:block;margin-top:6px}
+#feed:empty{display:none}
+#chips{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 4px}
+#lightstatus{white-space:nowrap}
+#chips button{background:var(--gd-surface-3);border-radius:var(--gd-r-pill);padding-inline:16px;font-size:15px}
+#chips [aria-pressed=true]{background:var(--lime);color:var(--gd-on-brand)}
+#tests,#rows>details,article>div>details{border:0;background:none;padding:0;border-radius:0}
+#tests>summary{color:var(--soft);font-size:var(--gd-fs-m);min-height:44px}
+#rows{border-top:1px solid var(--line)}
+#rows>details{border-bottom:1px solid var(--line)}
+#rows>details>summary{font-size:var(--gd-fs-base);font-weight:500;min-height:56px;letter-spacing:0}
+#rows>details>summary small{margin-left:auto;font-size:var(--gd-fs-m);text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+#rows>details>summary{white-space:nowrap}
+#rows>details>summary:after{margin-left:0}
+#rows>details:not([open])>summary:not(:has(small:not(:empty))):after{margin-left:auto}
+#savebar{position:sticky;bottom:0;margin:16px -18px 0;padding:12px 18px calc(14px + env(safe-area-inset-bottom));background:var(--card);border-top:1px solid var(--line)}
+#savebar .row{margin-top:8px}
+@media(max-width:370px){section,#match{padding:0}#savebar{margin-inline:-12px;padding-inline:12px}}
+@media(min-width:850px){section,#match{padding:0}article{gap:36px}#savebar{border:1px solid var(--line);border-radius:var(--gd-r-l);margin-inline:0}}
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{transition:none!important;animation:none!important}}
 </style>
 <main>
 <header><a href="/" aria-label="GlowDeck home"><b>GLOW<span>DECK</span></b></a><a href="/">Back to lights</a></header>
-<div class="row title"><h1>Sports</h1><button id="refresh" aria-label="Refresh status" title="Refresh status"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10a8 8 0 1 0-.6 5M20 4v6h-6"/></svg></button></div>
+<div class="row title"><div><h1 id="teamname">Sports</h1><small id="leaguename"></small></div><button id="change" aria-expanded="false" aria-controls="pick">Change</button><button id="refresh" aria-label="Refresh status" title="Refresh status"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10a8 8 0 1 0-.6 5M20 4v6h-6"/></svg></button></div>
 <div class="row" id="offline" role="alert" hidden><div><b>Can't reach game lights</b><small id="offmsg"></small></div><button id="retry" class="primary">Try again</button></div>
 <article>
 <div>
 <section id="match">
-<div class="row"><select id="league" disabled aria-label="League"></select><select id="team" disabled required aria-label="Favorite team"></select></div>
+<div class="row" id="pick" hidden><select id="league" disabled aria-label="League"></select><select id="team" disabled required aria-label="Favorite team"></select></div>
 <div class="score" id="ice">
 <div id="empty">Loading schedule…</div>
 <div class="club"><span id="away">AWAY</span><b id="as"></b><small>Away</small></div>
@@ -221,33 +252,63 @@ footer{text-align:center;padding-top:18px}
 <div class="club"><span id="home">HOME</span><b id="hs"></b><small>Home</small></div>
 </div>
 <div id="strip" aria-hidden="true"><div></div></div>
-<div class="row meta"><small id="feed" role="status">Connecting to WLED…</small><small id="lag"></small></div>
 <button id="start" disabled class="primary"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3Q5 1 7 2L21 11Q22 12 21 13L7 22Q5 23 5 21Z"/></svg>Start game lights</button><button id="stop" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4H20V20H4Z"/></svg>Stop &amp; restore</button>
+<div class="row note"><small id="more">Your lights follow the game, then go back to normal.</small><small id="lightstatus">Checking…</small></div>
+<small id="hold"></small><small id="action" role="status"></small><small id="sharing" role="status"></small><small id="error" class="bad" role="alert"></small>
+<small id="sync" hidden>Live scores need the correct time. Turn on “Get time from NTP server” in <a href="/settings/time">Time &amp; Macros</a>.</small>
+<small id="feed" role="status">Connecting to WLED…</small>
 </section>
-<section id="events">
+<section id="events" hidden>
 <div class="row"><strong><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12h5l3-9 4 18 3-9h5"/></svg>Game events</strong><small>Latest first</small></div>
 <div id="eventlog">Scores and lighting changes appear here during the game.</div>
 </section>
 </div>
 <div>
-<section>
-<div class="row"><strong><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18c0-4-4-4-4-9a7 7 0 1 1 14 0c0 5-4 5-4 9zM10 22h4"/></svg>Game lights</strong><small id="lightstatus">Checking…</small></div>
-<small id="hold"></small><small id="action" role="status"></small><small id="sharing" role="status"></small><small id="error" class="bad" role="alert"></small>
-<div class="item row"><b id="device">WLED</b><small id="link"></small></div>
-<div class="item row"><b>Other WLED lights</b><small id="mode"></small></div>
-<div id="lineup"></div>
-<label class="row" id="sharerow">Team colors on other lights<input id="share" type="checkbox" disabled></label>
-<small id="more">Once monitoring starts, you can close GlowDeck.</small>
-<small id="sync" hidden>Live scores need the correct time. Turn on “Get time from NTP server” in <a href="/settings/time">Time &amp; Macros</a>.</small>
-</section>
+<section id="try">
+<h2>Try an effect</h2>
+<div id="chips"></div>
 <details id="tests">
-<summary><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2 3 14h8l-1 8 11-12h-8z"/></svg>Test lights</summary>
+<summary>All effects</summary>
 <div class="row"><select id="event" aria-label="Test event"></select><button id="test" class="primary" disabled>Test</button></div>
 <div id="look" hidden><div id="leds" aria-hidden="true"><i></i><i></i></div><small id="looktext" role="status"></small></div>
 <small>Runs one effect on your lights for 5 seconds, then restores them.</small>
 </details>
+</section>
+<div id="rows">
+<details id="lights">
+<summary>Lights to include<small id="lightsum"></small></summary>
+<div class="row"><b id="device">WLED</b><small id="link"></small></div>
+<div class="item row"><b>Other lights</b><small id="mode"></small></div>
+<div id="lineup"></div>
+<label class="row" id="sharerow">Team colors on other lights<input id="share" type="checkbox" disabled></label>
+<details id="peers">
+<summary>Add or change lights <small id="count">0/4</small></summary>
+<small>Each light uses its own zones. Keep port 80 reachable. LED counts are optional. If the primary loses power, reselect your normal scenes in WLED.</small>
+<div class="row">
+<select id="found" aria-label="Add a WLED light" disabled><option value="">Add a WLED light…</option><option value="manual">Enter IP manually</option></select>
+<button id="scan" aria-label="Refresh WLED lights" title="Refresh WLED lights">↻</button>
+</div>
+<small id="peerHelp" hidden>For receiver setup and address checks, open /sports directly on your primary controller over HTTP.</small>
+<small id="discovery" role="status"></small>
+<div id="targets"></div>
+<template id="target"><div class="item">
+<div class="row"><b></b><button class="remove" aria-label="Remove light">×</button></div>
+<input aria-label="Receiver IPv4 address" inputmode="decimal" placeholder="192.168.1.23" maxlength="15" required>
+<label class="row">LED count<input type="number" inputmode="numeric" min="1" max="65534" placeholder="Optional"></label>
+<small class="hint" role="status"></small>
+<button class="use" hidden></button>
+<div class="row"><button class="check">Detect</button><button class="identify">Test 5s</button></div>
+</div></template>
+</details>
+</details>
+<details id="delaybox">
+<summary>TV delay<small id="lag"></small></summary>
+<small>Raise this if your lights react before you see the play on TV.</small>
+<label for="delay">TV delay in seconds</label>
+<input id="delay" type="number" inputmode="numeric" min="0" max="180" required disabled>
+</details>
 <details id="sound" hidden>
-<summary><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4zM16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/></svg>Sound<small id="sndstate"></small></summary>
+<summary>Sound<small id="sndstate"></small></summary>
 <small>Plays a sound with each game event through an I2S speaker amplifier, in sync with the lights and your TV delay. Sound settings save on their own, even while monitoring.</small>
 <label class="row">Game sounds<input id="sndon" type="checkbox"></label>
 <label for="sndvol">Volume <output id="sndvolout" for="sndvol"></output></label>
@@ -287,8 +348,7 @@ footer{text-align:center;padding-top:18px}
 <input id="sndfile" type="file" accept="audio/*,.mp3,.wav,.m4a,.ogg,.aac" hidden>
 </details>
 <details id="settings">
-<summary><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h3m6 0h9M3 17h9m6 0h3M9 4a3 3 0 1 0 .01 0M15 14a3 3 0 1 0 .01 0"/></svg>Settings</summary>
-<small>Start and Test use your changes until restart. Save to keep them, or tap Revert to restore the last save.</small>
+<summary>Effects and alerts</summary>
 <label class="row">Team colors<input id="colors" type="checkbox" disabled></label>
 <fieldset id="order" hidden><legend>Strip order</legend>
 <label><input type="radio" name="order" value="0"><span class="mini"><i></i><i></i></span><span><b>Away team first</b><small>Scoreboard order</small></span></label>
@@ -296,35 +356,14 @@ footer{text-align:center;padding-top:18px}
 <label><input type="radio" name="order" value="2"><span class="mini"><i></i><i></i></span><span><b>Your team first</b><small>Same side every game</small></span></label>
 <label><input type="radio" name="order" value="3"><span class="mini"><i></i><i></i></span><span><b>Your team last</b><small>Same side every game</small></span></label>
 </fieldset>
-<small id="orderhelp">The first half of your strip shows one team's colors and the second half the other's. The strip starts at the end where its data wire connects; <a href="/#Segments" target="_top">Segments → Identify</a> lights that first LED green. Game events take priority. To match other strips, turn on <b>Team colors on other lights</b> under Game lights.</small>
-<label for="delay">TV delay in seconds</label>
-<input id="delay" type="number" inputmode="numeric" min="0" max="180" required disabled>
+<small id="orderhelp">The first half of your strip shows one team's colors and the second half the other's. The strip starts at the end where its data wire connects; <a href="/#Zones" target="_top">Zones → Flash this zone</a> lights that first LED green. Game events take priority. To match other strips, turn on <b>Team colors on other lights</b> under Lights to include.</small>
 <label for="limit">Built-in brightness limit (1–255)</label>
 <input id="limit" type="number" inputmode="numeric" min="1" max="255" required disabled>
-<fieldset id="segs" hidden><legend>Game effect segments</legend>
-<label class="row">All segments<input id="segall" type="checkbox" checked disabled></label>
+<fieldset id="segs" hidden><legend>Zones for game effects</legend>
+<label class="row">All zones<input id="segall" type="checkbox" checked disabled></label>
 <div id="seglist" hidden></div>
-<small>Built-in game effects and team colors use these WLED segments on this controller. A preset chosen for an event uses its own segments.</small>
+<small>Built-in game effects and team colors use these zones. A preset chosen for an event uses its own zones.</small>
 </fieldset>
-<details id="peers">
-<summary>Other WLED lights <small id="count">0/4</small></summary>
-<small>Each light uses its own segments. Keep port 80 reachable. LED counts are optional. If the primary loses power, reselect your normal scenes in WLED.</small>
-<div class="row">
-<select id="found" aria-label="Add a WLED light" disabled><option value="">Add a WLED light…</option><option value="manual">Enter IP manually</option></select>
-<button id="scan" aria-label="Refresh WLED lights" title="Refresh WLED lights">↻</button>
-</div>
-<small id="peerHelp" hidden>For receiver setup and address checks, open /sports directly on your primary controller over HTTP.</small>
-<small id="discovery" role="status"></small>
-<div id="targets"></div>
-<template id="target"><div class="item">
-<div class="row"><b></b><button class="remove" aria-label="Remove light">×</button></div>
-<input aria-label="Receiver IPv4 address" inputmode="decimal" placeholder="192.168.1.23" maxlength="15" required>
-<label class="row">LED count<input type="number" inputmode="numeric" min="1" max="65534" placeholder="Optional"></label>
-<small class="hint" role="status"></small>
-<button class="use" hidden></button>
-<div class="row"><button class="check">Detect</button><button class="identify">Test 5s</button></div>
-</div></template>
-</details>
 <details id="overrides">
 <summary>WLED presets</summary>
 <small>Use 0 for a built-in effect or enter a saved preset ID. Presets apply to the primary only. Receivers use the built-in event colors and effects.</small>
@@ -339,11 +378,13 @@ footer{text-align:center;padding-top:18px}
 <div id="alertset"></div>
 <div class="row"><button id="testalert" disabled>Send test alert</button><small id="alertstate" role="status"></small></div>
 </details>
-<div class="row"><button id="save" class="primary" disabled>Save to controller</button><button id="revert" disabled>Revert</button></div>
-<small id="notice" role="status"></small>
 </details>
 </div>
+</div>
 </article>
+<div id="savebar" hidden><small id="notice" role="status"></small>
+<div class="row"><button id="save" class="primary" disabled>Save changes</button><button id="revert" disabled>Revert</button></div>
+</div>
 <footer>GlowDeck Sports for WLED</footer>
 </main>
 <script>
@@ -486,7 +527,9 @@ function lineup(){
     }
     box.append(line);
   }
-  if(!box.firstChild)box.append(Object.assign(document.createElement('small'),{textContent:'Primary only'}));
+  if(!box.firstChild)box.append(Object.assign(document.createElement('small'),{textContent:'None yet'}));
+  text('lightsum',[$('device').textContent,...rows().map(r=>r.node().name||r.node().ip)].filter(Boolean).join(', '));
+  $('savebar').hidden=!($('notice').textContent||!locked()&&(dirty||state?.temporary));
   text('mode',dirty?'Unsaved':state?.temporary?'Temporary':'Saved');
   $('mode').className=dirty||state?.temporary?'bad':'good';
   $('revert').disabled=busy||!!locked()||!online||!(dirty||state?.temporary);
@@ -499,7 +542,7 @@ async function loadSegments(){
     if(!r.ok)return;
     const st=await r.json();
     segList=(st.seg||[]).filter(g=>g.id>=0&&g.id<32&&g.stop>g.start)
-      .map(g=>({id:g.id,name:g.n||'Segment '+g.id,leds:'LEDs '+g.start+'–'+(g.stop-1)}));
+      .map(g=>({id:g.id,name:g.n||'Zone '+(g.id+1),leds:'LEDs '+g.start+'–'+(g.stop-1)}));
   }catch(e){return}
   renderSegs();
 }
@@ -515,7 +558,7 @@ function renderSegs(){
     label.append(box,name);
     list.append(label);
   }
-  if(!segList.length)list.append(Object.assign(document.createElement('small'),{textContent:'No segments found on this controller.'}));
+  if(!segList.length)list.append(Object.assign(document.createElement('small'),{textContent:'No zones found on this controller.'}));
 }
 $('segall').onchange=()=>{
   // Start from every segment, then untick the ones to leave alone.
@@ -532,7 +575,7 @@ let sideColor={},wantLight=null,added='';
 function offerLight(){
   if(!wantLight||!state)return;
   const {ip,name}=wantLight;wantLight=null;
-  $('settings').open=true;$('peers').open=true;
+  $('lights').open=true;$('peers').open=true;
   const why=rows().some(r=>r.node().ip===ip)?ip+' is already one of your lights.':
     locked()?'Stop the game first, then add '+ip+'.':
     targets.childElementCount>=4?'Remove a light first. GlowDeck sends to at most 4.':busy||!online?'Try again once connected.':'';
@@ -720,6 +763,14 @@ async function discover(){
 peers.ontoggle=()=>{if(peers.open)discover()};
 $('settings').addEventListener('toggle',()=>{if($('settings').open&&state&&'segs' in state)loadSegments()});
 $('scan').onclick=discover;
+// The quick tests: the moments that matter most, named for the league.
+const QUICK=['goal','against','power','period','win'];
+for(const k of QUICK){
+  const b=document.createElement('button');
+  b.dataset.k=k;b.onclick=()=>{$('event').value=k;renderLook();command('test')};
+  $('chips').append(b);
+}
+$('change').onclick=()=>{const p=$('pick');p.hidden=!p.hidden;$('change').setAttribute('aria-expanded',!p.hidden);if(!p.hidden)$('team').focus()};
 function controls(){
   const running=!!locked(),disabled=running||busy||!online;
   for(const e of [...fields,...alertBoxes,$('ntfy'),$('newtopic'),$('colors'),$('segall'),$('league'),$('team'),$('save'),$('event'),$('start')])e.disabled=disabled;
@@ -727,6 +778,10 @@ function controls(){
   // Test also works while monitoring, unless a game effect is playing.
   const quiet=state?.armed&&!state.testing&&!state.recovering&&(!state.active||state.active==='matchup');
   $('test').disabled=$('event').disabled=busy||!online||(running&&!quiet);
+  for(const b of $('chips').children){
+    b.disabled=$('test').disabled;b.textContent=labels[b.dataset.k]||'';b.hidden=!b.textContent;
+    b.setAttribute('aria-pressed',!!state?.testing&&state.active===b.dataset.k);
+  }
   $('testalert').disabled=busy||!online||!$('ntfy').value||!$('ntfy').checkValidity();
   lineup();
   $('scan').disabled=scanning||busy||!online;
@@ -749,21 +804,21 @@ function controls(){
 function readSettings(single){
   for(const field of single?[$('limit')]:fields){
     if(field.checkValidity())continue;
-    $('settings').open=true;
+    (field===$('delay')?$('delaybox'):$('settings')).open=true;
     if(field.id.startsWith('r_'))$('overrides').open=true;
     field.reportValidity();
     return;
   }
   if(!single&&!$('team').value){$('team').focus();text('error','Choose a team first.');return}
   if(!single&&!$('ntfy').checkValidity()){$('settings').open=$('phone').open=true;$('ntfy').reportValidity();return}
-  if(!single&&!$('segall').checked&&!segMask){$('settings').open=true;text('error','Choose at least one segment for game effects, or turn on All segments.');return}
+  if(!single&&!$('segall').checked&&!segMask){$('settings').open=true;text('error','Choose at least one zone for game effects, or turn on All zones.');return}
   const [delay,limit,...presets]=fields.map(e=>e.valueAsNumber);
   const nodes=[];
   for(const row of single?[single]:rows()){
     const [address,size]=row.querySelectorAll('input'),ip=address.value.trim();
     address.setCustomValidity(!validIP(ip)?'Enter another WLED controller’s IPv4 address.':nodes.some(n=>n.ip===ip)?'Already selected.':'');
     for(const e of [address,size])if(!e.checkValidity()){
-      $('settings').open=peers.open=true;
+      $('lights').open=peers.open=true;
       e.reportValidity();return;
     }
     nodes.push(row.node());
@@ -828,7 +883,10 @@ function renderScore(g){
   const feed=g.http>=300?(g.league==='nhl'?'NHL':'ESPN')+' HTTP '+g.http:g.feed;
   text('feed',changed?$('team').value?'Updating '+source:'Choose a team':[feed,ago(g.age)].filter(Boolean).join(' · '));
   $('feed').className=!changed&&!loading&&(g.http>=300||(!g.state&&g.age<0))?'bad':'';
-  text('lag',($('delay').value||0)+'s TV delay');
+  text('lag',($('delay').value||0)+' seconds');
+  text('teamname',$('team').selectedOptions[0]?.value?$('team').selectedOptions[0].text:'Choose a team');
+  text('leaguename',LEAGUES[$('league').value]);
+  if(!$('team').value&&$('pick').hidden)$('change').click();
 }
 function render(info){
   const g=state=info.glowdeck;
@@ -874,6 +932,7 @@ function render(info){
   $('strip').className=g.active?g.active==='matchup'?'on':'on event':'';
   text('lightstatus',g.recovering?'Restoring receivers':g.testing?'Testing':g.armed?'Monitoring':g.active?'Active':'Stopped');
   $('lightstatus').className=locked()?'good':'';
+  text('more',g.armed?'You can close GlowDeck. The controller watches the game.':'Your lights follow the game, then go back to normal.');
   const preset=g.presets[keys.indexOf(g.active)];
   $('order').hidden=!('order' in g);
   $('segs').hidden=!('segs' in g);
@@ -896,6 +955,7 @@ function render(info){
     row.append(what,when);
     log.append(row);
   }
+  $('events').hidden=!log.childElementCount&&!g.armed;
   if(!log.childElementCount)log.textContent='Scores and lighting changes appear here during the game.';
   offerLight();
 }
@@ -966,8 +1026,8 @@ async function command(cmd,single){
       const ok=await Promise.all(check.map(r=>r.check(false)));
       text('action','');
       if(ok.includes(false)){
-        text('error','Check receiver addresses in Settings before continuing.');
-        $('settings').open=peers.open=true;
+        text('error','Check the addresses under Lights to include before continuing.');
+        $('lights').open=peers.open=true;
         return;
       }
       Object.assign(data,readSettings(single));
@@ -979,6 +1039,7 @@ async function command(cmd,single){
     if((cmd==='revert'||(data.team&&cmd!=='refresh'))&&!info.glowdeck.error)dirty=false;
     render(info);
     if(cmd==='order'&&!state.error)text('notice','Strip order changed for this game. Save after the game to keep it.');
+    if(cmd==='save'||cmd==='revert')setTimeout(()=>{if(!dirty&&!state?.temporary){text('notice','');controls()}},4000);
     if(cmd==='save'||cmd==='revert')text('notice',state.error||(cmd==='save'?'Saved to controller.':'Loaded saved settings.'));
   }catch(e){
     offline('Command unconfirmed. Check the controller status before trying again.');

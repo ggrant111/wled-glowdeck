@@ -105,6 +105,57 @@ async function run() {
     assert.ok(!infoButtons.some(t => /Instance|Reboot/.test(t)));
     assert.equal(await p.evaluate(() => typeof checkVersionUpgrade), 'undefined');
     assert.deepEqual(errors,[]);
+    // The default layout from the same package. Its script has shortened names, so walk every
+    // screen and the dialogs that inline handlers and generated markup open.
+    const q = await browser.newPage({viewport:{width:390,height:844}});
+    q.setDefaultTimeout(6000);
+    q.on('pageerror', error => errors.push(error.message));
+    const easy = makeDevice(90);
+    easy.easy = true;
+    easy.info.vid = 2605010;
+    easy.presets = {0:{},1:{n:'Aurora',seg:[{id:0,start:0,stop:90,fx:9,pal:0,col:[[255,0,0]]}]},2:{n:'Mix',playlist:{ps:[1],dur:[100]}}};
+    await attach(q, easy);
+    await q.route('http://wled.local/', route => route.fulfill({contentType:'text/html', body:gunzipSync(data.subarray(64,split))}));
+    await q.route('**/sports*', route => route.fulfill({contentType:'text/html', body:gunzipSync(data.subarray(split,-32))}));
+    await q.goto('http://wled.local/');
+    await q.locator('#ezPre [data-p="1"]').click();
+    await q.waitForTimeout(400);
+    assert.match(await q.innerText('#ezNow'), /Aurora/);
+    await q.click('[data-z=edit]');
+    await q.click('#ezStrip button >> nth=1');
+    await q.click('#gdGrid [data-fx="2"] button');
+    await q.waitForTimeout(400);
+    assert.deepEqual(easy.state.seg.map(x => x.fx).filter(x => x===2).length, 1);
+    await q.click('#ezTabs [data-t=color]');
+    await q.click('#ezSw [aria-label=Red]');
+    await q.click('#palpick');
+    await q.click('dialog[open] .sheeth button');
+    await q.click('[data-z=themes]');
+    await q.click('#gdThemeClose');
+    await q.click('#ezUndo');
+    await q.click('#ezSave');
+    await q.click('#gdSave .sheeth button');
+    await q.click('#ezBack');
+    await q.click('[data-z=presets]');
+    await q.click('#pcont .e-icon');
+    await q.locator('#pcont .expanded, #pcont .presin input').first().waitFor();
+    await q.click('#putil button >> nth=0');
+    await q.click('#ezBack');
+    await q.click('#ezNav [data-go=schedule]');
+    await q.click('#scPane [data-e=add], #scPane [data-tpl]');
+    await q.click('#scEdit [data-x]');
+    await q.click('#ezNav [data-go=sports]');
+    await q.frameLocator('#gdPanel iframe').locator('#rows').waitFor();
+    await q.click('#ezNav [data-go=settings]');
+    await q.click('#ezRows [data-z=zones]');
+    await q.click('#ezSplit [data-n="2"]');
+    await q.click('[data-z=apply]');
+    await q.waitForTimeout(400);
+    assert.deepEqual(easy.state.seg.map(x => [x.start,x.stop]), [[0,45],[45,90]]);
+    await q.click('[data-z=segments]');
+    await q.click('.gsC [data-a=edit]');
+    await q.click('#gsEdit [data-x]');
+    assert.deepEqual(errors,[]);
     console.log('Packaged touch controls, Sports integration and responsive layouts passed');
   } finally { await browser.close(); }
 }

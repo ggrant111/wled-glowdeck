@@ -13,9 +13,11 @@ var currentPreset = -1;
 var lastUpdate = 0;
 var segCount = 0, ledCount = 0, lowestUnused = 0, maxSeg = 0, lSeg = 0;
 var pcMode = false, pcModeA = false, lastw = 0, wW;
-var simplifiedUI = false;
 var tr = 7;
 var d = document;
+// The default layout is in easy.js; 'classic' keeps the tabbed one below.
+const ezOn = (()=>{try {return localStorage.getItem('gdLayout') !== 'classic'} catch(e) {return true}})();
+d.body.classList.toggle('ez', ezOn);
 const ranges = RangeTouch.setup('input[type="range"]', {});
 var palettesData;
 var fxdata = [];
@@ -225,6 +227,7 @@ function onLoad()
 		loadBg();
 
 	initPickers();
+	if (ezOn) ezInit();
 	selectSlot(0);
 	updateTablinks(0);
 	handleLocationHash();
@@ -282,6 +285,7 @@ function updateTablinks(tabI) {
 }
 
 function openTab(tabI) {
+	if (ezOn) return ezOpenTab(tabI);
 	const panel = gId('gdPanel');
 	if ((tabI!==1 && !pcMode) || tabI===4) gId('gdAdjust')?.close();
 	if (isInfo) toggleInfo();
@@ -291,7 +295,7 @@ function openTab(tabI) {
 	} else {
 		if(panel.firstChild) {panel.replaceChildren(); delete panel.dataset.host;}
 		_C.inert = false;
-		iSlide = simplifiedUI ? 0 : tabI;
+		iSlide = tabI;
 		_C.style.setProperty('--i',pcMode ? 0 : iSlide);
 	}
 	updateTablinks(tabI===4 ? 4 : iSlide);
@@ -304,6 +308,7 @@ function openTab(tabI) {
 }
 
 function handleLocationHash() {
+	if (ezOn) return ezRoute();
 	switch (window.location.hash) {
 		case "#Sports": openTab(4); break;
 		case "": case "#Colors": openTab(0); break;
@@ -599,7 +604,7 @@ function gdSegsLook(segs) {
 	const looks = segs.map(s=>gdSegPal(s) || (gdRGBok(s.col?.[0]) ? 'rgb('+s.col[0].slice(0,3)+')' : '')).filter(Boolean).slice(0,8);
 	const fx = segs.find(s=>Number.isFinite(s.fx));
 	const name = fx && Array.isArray(eJson) ? eJson.find(o=>o.id==fx.fx)?.name : '';
-	const info = [name, segs.length>1 ? segs.length+' segments' : ''].filter(Boolean).join(' · ');
+	const info = [name, segs.length>1 ? segs.length+(ezOn?' zones':' segments') : ''].filter(Boolean).join(' · ');
 	if(!looks.length && !info) return '';
 	const n = looks.length;
 	const stops = looks.map((l,i)=>typeof l==='string' ? `${l} ${i/n*100}% ${(i+1)/n*100}%` : gdStops(l,i/n*100,(i+1)/n*100)).join(',');
@@ -677,7 +682,6 @@ function parseInfo(i) {
 	if (i.live) name = "(Live) " + name;
 	if (loc && !gdRemote) name = "(L) " + name;
 	d.title = 'GlowDeck · ' + name;
-	simplifiedUI = i.simplifiedui;
 	ledCount     = i.leds.count;
 	//syncTglRecv   = i.str;
 	maxSeg       = i.leds.maxseg;
@@ -838,7 +842,6 @@ function populateSegments(s)
 		let rvXck = `<label class="check revchkl">Reverse ${isM?'':'direction'}<input type="checkbox" id="seg${i}rev" onchange="setRev(${i})" ${inst.rev?"checked":""}><span class="checkmark"></span></label>`;
 		let miXck = `<label class="check revchkl">Mirror<input type="checkbox" id="seg${i}mi" onchange="setMi(${i})" ${inst.mi?"checked":""}><span class="checkmark"></span></label>`;
 		let rvYck = "", miYck ="";
-		let smpl = simplifiedUI ? 'hide' : '';
 		if (isMSeg) {
 			rvYck = `<label class="check revchkl">Reverse<input type="checkbox" id="seg${i}rY" onchange="setRevY(${i})" ${inst.rY?"checked":""}><span class="checkmark"></span></label>`;
 			miYck = `<label class="check revchkl">Mirror<input type="checkbox" id="seg${i}mY" onchange="setMiY(${i})" ${inst.mY?"checked":""}><span class="checkmark"></span></label>`;
@@ -881,23 +884,23 @@ function populateSegments(s)
 							`<option value="3" ${inst.si==3?' selected':''}>14/3</option>`+
 						`</select></div>`+
 					`</div>`;
-		cn += `<div class="seg lstI ${i==s.mainseg && !simplifiedUI ? 'selected' : ''} ${exp ? "expanded":""}" id="seg${i}" data-set="${inst.set}">`+
-				`<label class="check schkl ${smpl}">`+
+		cn += `<div class="seg lstI ${i==s.mainseg ? 'selected' : ''} ${exp ? "expanded":""}" id="seg${i}" data-set="${inst.set}">`+
+				`<label class="check schkl">`+
 					`<input type="checkbox" id="seg${i}sel" onchange="selSeg(${i})" ${inst.sel ? "checked":""}>`+
 					`<span class="checkmark" title="Select"></span>`+
 				`</label>`+
-				`<div class="segname ${smpl}" onclick="selSegEx(${i})">`+
+				`<div class="segname" onclick="selSegEx(${i})">`+
 					`<i class="icons e-icon frz" id="seg${i}frz" title="(un)Freeze" onclick="event.preventDefault();tglFreeze(${i});">&#x${inst.frz ? (li.live && li.liveseg==i?'e410':'e0e8') : 'e325'};</i>`+
 					(inst.n ? esc(inst.n) : "Segment "+i) +
 					`<div class="pop hide" onclick="event.preventDefault();event.stopPropagation();">`+
 						`<i class="icons g-icon" title="Set group" style="color:${cG};" onclick="this.nextElementSibling.classList.toggle('hide');">&#x278${String.fromCharCode(inst.set+"A".charCodeAt(0))};</i>`+
 						`<div class="pop-c hide"><span style="color:var(--c-f);" onclick="setGrp(${i},0);">&#x278A;</span><span style="color:var(--c-r);" onclick="setGrp(${i},1);">&#x278B;</span><span style="color:var(--c-g);" onclick="setGrp(${i},2);">&#x278C;</span><span style="color:var(--c-l);" onclick="setGrp(${i},3);">&#x278D;</span></div>`+
 					`</div> `+
-					`<i class="icons edit-icon flr ${smpl}" id="seg${i}nedit" title="Edit" onclick="tglSegn(${i})">&#xe2c6;</i>`+
+					`<i class="icons edit-icon flr" id="seg${i}nedit" title="Edit" onclick="tglSegn(${i})">&#xe2c6;</i>`+
 				`</div>`+
-				`<i class="icons e-icon flr ${smpl}" id="sege${i}" onclick="expand(${i})">&#xe395;</i>`+
+				`<i class="icons e-icon flr" id="sege${i}" onclick="expand(${i})">&#xe395;</i>`+
 				(cfg.comp.segpwr ? segp : '') +
-				`<div class="segin ${smpl}" id="seg${i}in">`+
+				`<div class="segin" id="seg${i}in">`+
 					`<input type="text" class="ptxt" id="seg${i}t" autocomplete="off" maxlength=${li.arch=="esp8266"?32:64} value="${inst.n?esc(inst.n):""}" placeholder="Enter name..."/>`+
 					`<table class="infot segt">`+
 					`<tr>`+
@@ -962,7 +965,6 @@ function populateSegments(s)
 		gId(`segd${lSeg}`).classList.add("hide"); // hide delete if only one segment
 		if (parseInt(gId("seg0bri").value)==255 && gId("seg0pwr").classList.contains("act")) gId(`segp0`).classList.add("hide");
 		// hide segment controls if there is only one segment in simplified UI
-		if (simplifiedUI) gId("segcont").classList.add("hide");
 	}
 	if (!isM && !noNewSegs && (cfg.comp.seglen?parseInt(gId(`seg${lSeg}s`).value):0)+parseInt(gId(`seg${lSeg}e`).value)<ledCount) gId(`segr${lSeg}`).classList.remove("hide");
 	gId('segutil2').style.display = (segCount > 1) ? "block":"none"; // rsbtn parent
@@ -1184,7 +1186,7 @@ const SC_TZ = [0,0,0,60,60,120,120,180,-300,-240,-360,-300,-420,-360,-420,-420,-
 	540,540,330,330,-360,-360,570,570,630,570,-600,-600,420,420,-540,-480,-360,-360,300,300,-180,-180,480,480];
 var sc = {cfg:null, list:[], base:'', ok:false, err:'', loading:null, legacy:false, edit:-1, draft:null};
 
-function scOn() {return gId('Presets').classList.contains('sched');}
+function scOn() {return ezOn ? ez.at === 'schedule' : gId('Presets').classList.contains('sched');}
 function scMax() {return lastinfo.arch === 'esp8266' ? 16 : 64;}
 function scReset() {sc = {cfg:null, list:[], base:'', ok:false, err:'', loading:null, legacy:false, edit:-1, draft:null}; gId('scEdit')?.close(); gId('scLoc')?.close(); scRender();}
 function scLegacy() {return (lastinfo.vid||0) < 2605010;} // WLED before 16.0 keeps 8 fixed time slots plus one sunrise and one sunset slot
@@ -1497,7 +1499,7 @@ function scRender() {
 		const warn = t.en && (scMissing(t.p) || (t.h >= SC_SUNSET && !scHasLoc()) || dup);
 		const season = scSeason(t);
 		return `<div class="scC${t.en ? '' : ' off'}"><button type="button" class="scMain" data-e="edit" data-i="${i}"${sc.legacy ? ' disabled' : ''}>`+
-			`<b>${esc(scWhen(t))}</b><span>${esc(scDays(t.dow))}${season ? ' · ' + esc(season) : ''} → ${scWhat(t.p)}</span>${note ? `<em${warn ? ' class="w"' : ''}>${esc(note)}</em>` : ''}</button>`+
+			`<b>${esc(scWhen(t))}</b><span>${ezOn ? `${scWhat(t.p)}, ${esc(scDays(t.dow).replace(/^(Every|Week|No)/, x => x.toLowerCase()))}${season ? ', ' + esc(season) : ''}` : `${esc(scDays(t.dow))}${season ? ' · ' + esc(season) : ''} → ${scWhat(t.p)}`}</span>${note ? `<em${warn ? ' class="w"' : ''}>${esc(note)}</em>` : ''}</button>`+
 			(sc.legacy ? '' : `<label class="scSw" title="${t.en ? 'On' : 'Off'}"><input type="checkbox" data-e="tgl" data-i="${i}"${t.en ? ' checked' : ''} aria-label="${esc(scWhen(t))} on"><span></span></label>`)+
 			`</div>`;
 	}).join('');
@@ -1518,7 +1520,7 @@ function scMode(m) {
 	if (s && !sc.ok && !sc.loading && lastinfo.ver && !gdBusy) scLoad(); // otherwise scAfterLoad() reads them
 	scRender();
 }
-function scOpen() {openTab(3); scMode('s');}
+function scOpen() {if (ezOn) return ezGo('schedule'); openTab(3); scMode('s');}
 async function scToggle(i, on) {
 	const list = sc.list.map(t => ({...t}));
 	list[i].en = on;
@@ -1763,6 +1765,7 @@ function gdReset() {
 	pmt = 1; pmtLS = 0; currentPreset = -1; pQL = []; gdKey = undefined;
 	Object.assign(gs, {live:[],draft:[],base:'[]',hist:[],fut:[],sel:'',bulk:false,pick:new Set(),nk:0,clip:null,applied:false,raw:-1,edit:'',drag:null,hold:0});
 	gsIns = null;
+	if (ezOn) ezReset();
 	scReset();
 	gId('namelabel').textContent = '…';
 	gId('leds').textContent = '';
@@ -2135,6 +2138,7 @@ function updateUI()
 	gdThemeRenderCurrent();
 	updatePA();
 	updatePSliders();
+	if (ezOn) ezDraw();
 }
 
 function updateSelectedPalette(s)
@@ -2150,7 +2154,6 @@ function updateSelectedPalette(s)
 	if (!selectedPalette) return; // palette not yet loaded (custom palette on initial load)
 	selectedPalette.classList.add('selected');
 
-	// Display selected palette name on button in simplified UI
 	let selectedName = selectedPalette.querySelector(".lstIname").innerText;
  const nativeColors=gdArch(selectedFx)||gdLayered(selectedFx);
  const defaultRow=parent.querySelector('.lstI[data-id="0"] .lstIname');
@@ -2158,9 +2161,6 @@ function updateSelectedPalette(s)
  if(s===0&&nativeColors)selectedName='Your colors';
 	setPick('palpick', selectedName, s===0&&(gdArch(selectedFx)||gdLayered(selectedFx))?
  'background:linear-gradient(90deg,'+[0,2].map(i=>'rgb('+(gdRGB(i)||[0,0,0]).join(',')+')').join(',')+')':selectedPalette.querySelector('.lstIprev')?.getAttribute('style'));
-	if (simplifiedUI) {
-		gId("palwbtn").innerText = "Palette: " + selectedName;
-	}
 
 	// in case of special palettes (* Colors...), force show color selectors (if hidden by effect data)
 	let cd = gId('csl').children; // color selectors
@@ -2205,14 +2205,9 @@ function updateSelectedFx()
 		});
 		var selectedName = selectedEffect.querySelector(".lstIname").innerText;
 
-		// Display selected effect name on button in simplified UI
-		let selectedNameOnlyAscii = selectedName.replace(/[^\x00-\x7F]/g, "");
 		gId('fxName').textContent = gsFx(selectedFx);
 		if (gId('gdAdjust')?.classList.contains('gdModal')) gdFxSheet();
-		if (!simplifiedUI) gdRender();
-		if (simplifiedUI) {
-			gId("fxbtn").innerText = "Effect: " + selectedNameOnlyAscii;
-		}
+		gdRender();
 
 		// hide 2D mapping and/or sound simulation options
 		gId("segcont").querySelectorAll(`div[data-map="map2D"]`).forEach((seg)=>{
@@ -2307,6 +2302,7 @@ function readState(s,command=false)
 	else gId('bsp').classList.remove('hide')
 
 	populateSegments(s);
+	if (ezOn) ezState(s);
 	hasRGB = hasWhite = hasCCT = has2D = false;
 	segLmax = 0; // reset max selected segment length
 	let i = {};
@@ -2471,7 +2467,7 @@ function setEffectParameters(idx)
 			if (i<2 && slOnOff[i]==="!") text = i==0 ? "Effect speed" : "Effect intensity";
 			slider.setAttribute("title", text);
 			slider.querySelector('input').setAttribute('aria-label',text);
-			slider.parentElement.dataset.label=text;
+			slider.parentElement.dataset.label=ezOn?text.replace(/^Effect (.)/,(m,c)=>c.toUpperCase()):text;
 			slider.parentElement.classList.remove('hide');
 		} else
 			slider.parentElement.classList.add('hide');
@@ -2506,7 +2502,7 @@ function setEffectParameters(idx)
 		btn.dataset.hide = used ? 0 : 1;
 		// Short default labels fit three buttons on a phone; the title keeps the full name.
 		const own = coOnOff[i] && !/^[!123]$/.test(coOnOff[i]) ? coOnOff[i] : '';
-		btn.dataset.name = own || ['Main','BG','Accent'][i];
+		btn.dataset.name = own || ['Main',ezOn?'Second':'BG','Accent'][i];
 		btn.textContent = '';
 		btn.title = (own || ['Main','Background','Accent'][i]) + ' color';
 		if (used) {
@@ -2556,6 +2552,7 @@ var jsonTimeout;
 var reqsLegal = false;
 async function requestJson(command=null, retry=0) {
 	const gen = gdGen;
+	if (ezOn && command && reqsLegal) ezNote(command);
 	return new Promise((resolve, reject) => {
 		gdConn('y');
 		if (command && !reqsLegal) {resolve(); return;}
@@ -2602,7 +2599,6 @@ async function requestJson(command=null, retry=0) {
 			if (json.info) {
 				parseInfo(json.info);
 				if (isInfo) populateInfo(json.info);
-				if (simplifiedUI) simplifyUI();
 			}
 			var s = json.state ? json.state : json;
 			readState(s);
@@ -3251,10 +3247,6 @@ function setFX(ind = null)
 	}
 
 	closePicks();
-	// Close effect dialog in simplified UI
-	if (simplifiedUI) {
-		gId("fx").lastElementChild.close();
-	}
 
 	const target=+ind;
  var obj = {seg:gdSceneTargetSegs().map(g=>({id:g.id,...gdEffectChange(g,target)}))}; // retain color source, even with slider defaults
@@ -3270,10 +3262,6 @@ function setPalette(paletteId = null)
 	}
 
 	closePicks();
-	// Close palette dialog in simplified UI
-	if (simplifiedUI) {
-		gId("palw").lastElementChild.close();
-	}
 
 	var obj = {"seg": {"pal": paletteId}};
 	requestJson(obj);
@@ -3931,14 +3919,14 @@ function unify(e) {	return e.changedTouches ? e.changedTouches[0] : e; }
 
 function lock(e) {
 	locked = false;
-	if(pcMode || simplifiedUI || e.target.closest('.noslide, input, button, select, #gsView, #gsCards')) return;
+	if(pcMode || e.target.closest('.noslide, input, button, select, #gsView, #gsCards')) return;
 	x0 = unify(e).clientX;
 	scrollS = gEBCN('tabcontent')[iSlide].scrollTop;
 	locked = true;
 }
 
 function move(e) {
-	if(!locked) return;
+	if(!locked || ezOn) return;
 	locked = false;
 	const delta = x0 - unify(e).clientX;
 	const to = iSlide + Math.sign(delta);
@@ -3948,21 +3936,21 @@ function move(e) {
 
 function size() {
 	wW = window.innerWidth;
-	pcMode = wW>=1200 && pcModeA && !simplifiedUI;
+	pcMode = wW>=1200 && pcModeA;
 	if(!gdCompactOK()) d.body.classList.remove('gdCompact');
 	d.body.classList.toggle('gdWide',pcMode);
-	d.body.classList.toggle('simple',simplifiedUI);
-	_C.style.setProperty('--n',pcMode || simplifiedUI ? 1 : N);
-	_C.style.setProperty('--i',pcMode || simplifiedUI ? 0 : iSlide);
+	_C.style.setProperty('--n',pcMode ? 1 : N);
+	_C.style.setProperty('--i',pcMode ? 0 : iSlide);
 	const h = gId('top').offsetHeight + gId('devBanner').offsetHeight;
 	sCol('--th',h+'px');
-	sCol('--bh',wW>=900 || simplifiedUI ? '0px':gId('bot').offsetHeight+'px');
+	sCol('--bh',wW>=900 ? '0px':gId('bot').offsetHeight+'px');
 	if(cpick) {
 		const width = gId('wheelCard').clientWidth;
 		const wheel = Math.min(width-(pcMode || wW<800 ? 42 : 68), wW<800 ? 274 : 320, Math.max(215,window.innerHeight*.355));
 		if(wheel>0 && Math.round(wheel)!==lastw) cpick.resize(lastw=Math.round(wheel));
 	}
 	updateTablinks(gId('gdPanel').firstChild?4:iSlide);
+	if(ezOn && typeof ezSize==='function') ezSize(); // easy.js loads after this file
 }
 
 // Shrink the controller card to one row as soon as the open tab's content starts moving under it,
@@ -3970,7 +3958,7 @@ function size() {
 // is hidden behind the card before it collapses. Only when the tab still scrolls with the smaller
 // card: otherwise the scroll position would drop back to the top and the card flip back and forth.
 function gdCompactOK() {
-	return !simplifiedUI && !gId('gdPanel').firstChild;
+	return !ezOn && !gId('gdPanel').firstChild;
 }
 function gdCompact(e) {
 	const t = e && e.target, b = d.body.classList;
@@ -4097,15 +4085,6 @@ function initPickers() {
 	scInit();
 	makePicker('palpick', gId('palw'), [...gId('palw').children], 'Palettes');
 }
-// put the lists back in place, used before switching to the simple UI
-function dropPickers() {
-	for (const [wrap, els, btn, dlg] of pickers) {
-		wrap.append(...els);
-		btn.remove();
-		dlg.remove();
-	}
-	pickers = [];
-}
 function setPick(id, name, preview = '') {
 	const b = gId(id);
 	if (!b) return;
@@ -4117,97 +4096,6 @@ function closePicks() {
 }
 // AI: end
 
-// Transforms the default UI into the simple UI
-function simplifyUI() {
-	// Create dropdown dialog
-	function createDropdown(id, buttonText, dialogElements = null) {
-		// Create dropdown dialog
-		const dialog = d.createElement("dialog");
-		// Move every dialogElement to the dropdown dialog or if none are given, move all children of the element with the given id
-		if (dialogElements) {
-			dialogElements.forEach((e) => {
-				dialog.appendChild(e);
-			});
-		} else {
-			while (gId(id).firstChild) {
-				dialog.appendChild(gId(id).firstChild);
-			}
-		}
-
-		// Create button for the dropdown
-		const btn = d.createElement("button");
-		btn.id = id + "btn";
-		btn.classList.add("btn");
-		btn.innerText = buttonText;
-		function toggleDialog(e) {
-			if (e.target != btn && e.target != dialog) return;
-			if (dialog.open) {
-				dialog.close();
-				return;
-			}
-			// Prevent autofocus on dialog open
-			dialog.inert = true;
-			dialog.showModal();
-			dialog.inert = false;
-			clean(dialog.firstElementChild.children[1]);
-			dialog.scrollTop = 0;
-		};
-		btn.addEventListener("click", toggleDialog);
-		dialog.addEventListener("click", toggleDialog);
-
-		// Add the dialog and button to the element with the given id
-		gId(id).append(btn);
-		gId(id).append(dialog);
-	}
-
-	// Check if the UI was already simplified
-	if (gId("Colors").classList.contains("simplified")) return;
-	gdSimple();
-	dropPickers(); // the simple UI builds its own dialogs from the same lists
-
-	// Disable PC Mode as it does not exist in simple UI
-	if (pcMode) size();
-	_C.style.width = '100%'
-	_C.style.setProperty('--n', 1);
-
-	gId("Colors").classList.add("simplified");
-	// Keep the device's compact selectors below the color card.
-	gId("Colors").append(gId("segcont"));
-	gId("Colors").append(gId("pql"));
-
-	// Create dropdown for palette list
-	createDropdown("palw", "Change palette");
-	createDropdown("fx", "Change effect", [gId("fxFind"), gId("fxlist")]);
-
-	// Hide palette label
-	gId("pall").style.display = "none";
-	gId("Colors").append(gId("palw"),gId("fx"),gId("sliders"));
-	// Hide effect label
-	gId("modeLabel").style.display = "none";
-
-	// Hide buttons in top bar
-	gId("buttonNl").style.display = "none";
-	gId("buttonSync").style.display = "none";
-	gId("buttonSr").style.display = "none";
-
-
-	// Hide bottom bar
-	gId("bot").style.display = "none";
-    gId("gdJump").style.display = "block";
-	d.documentElement.style.setProperty('--bh', '0px');
-
-	// Hide other tabs
-	gId("Effects").style.display = "none";
-	gId("Segments").style.display = "none";
-	gId("Presets").style.display = "none";
-
-	// Hide filter options
-	gId("filters").style.display = "none";
-
-	// Hide buttons for pixel art and custom palettes (add / delete)
-	gId("btns").style.display = "none";
-	size();
-}
 
 size();
 
@@ -4253,6 +4141,7 @@ function gdInit(){
 }
 // AI: quick preset row under brightness (quick-load presets, otherwise the first 12)
 function gdQP(ids){
+ if(ezOn){ez.ids=ids;ezDraw()}
  let r=gId('gdQP'),more=ids.length>12;ids=ids.slice(0,12);
  r.innerHTML=ids.map(i=>`<button data-p="${i}" onclick="setPreset(${i})">${gdPresetSwatch(i)}${pName(i)}</button>`).join('')+
   (more?'<button class="gdQPmore" onclick="openTab(3)">All presets</button>':'');
@@ -4380,11 +4269,24 @@ function gdSaveSheet(){
  if(cur)dlg.querySelector('#gdSaveMode b').textContent=pName(cur);
  gId('gdSaveLook').innerHTML=gdSegsLook(gdSegLive())||'';
  gdSaveMode(true);
+ if(ezOn)gdSaveEz(dlg,cur);
  dlg.showModal();
  const n=gId('gdSaveN');n.focus();n.select();
 }
+// The default layout offers both outcomes as buttons instead of a mode switch.
+function gdSaveEz(dlg,cur){
+ let b=dlg.querySelector('.ezRep');
+ if(!b){
+  b=d.createElement('button');b.type='button';b.className='btn ezRep';
+  dlg.querySelector('.gdSegFoot').append(b);
+  gId('gdSaveT').textContent='Save this look';
+  b.onclick=()=>{dlg.querySelector('[value=update]').checked=true;gId('gdSaveN').value=pJson[gdSaveCur()].n||'';gdSavePreset()};
+ }
+ b.hidden=!cur;
+ if(cur)b.textContent='Replace '+(pJson[cur].n||'Preset '+cur);
+}
 // The loaded preset, if it is a plain preset that can be updated.
-function gdSaveCur(){return currentPreset>0&&isObj(pJson[currentPreset])&&!isPlaylist(currentPreset)?currentPreset:0}
+function gdSaveCur(){const id=ezOn?ezLoaded():currentPreset;return id>0&&isObj(pJson[id])&&!isPlaylist(id)?id:0}
 function gdSaveUpd(){return !!gId('gdSave')?.querySelector('[value=update]:checked')&&gdSaveCur()}
 function gdSaveMode(reset){
  const id=gdSaveUpd(),n=gId('gdSaveN');
@@ -4411,7 +4313,7 @@ function gdSaveCheck(){
  if(!id&&!gdFreeP())msg='All 250 preset slots are in use. Update a preset or delete one on the Presets tab.';
  else if(same)msg='You already have a preset named “'+name+'”. This saves another one.';
  w.textContent=msg;w.hidden=!msg;
- go.textContent=id?'Update':'Save';
+ go.textContent=ezOn?'Save as new preset':id?'Update':'Save';
  go.disabled=!id&&!gdFreeP();
 }
 async function gdSavePreset(){
@@ -4430,6 +4332,7 @@ async function gdSavePreset(){
  // Show it right away; the reload below replaces this with what the controller saved.
  pJson[id]={n:name,...(obj.ql?{ql:obj.ql}:{}),on:isOn,bri:gId('sliderBri').value,seg:gdSegLive().map(s=>({...s}))};
  gId('gdSave').close();
+ if(ezOn){ezSaved(id,ezKey());ez.edited=false}
  showToast((upd?'Updated “':'Saved “')+esc(name)+'”');
  populatePresets();
  setTimeout(loadPresets,750);
@@ -4465,11 +4368,6 @@ function gdSegRender(){
   list.append(row);
  }
  if(!segs.length)list.textContent='No segments on this controller.';
-}
-function gdSimple(){
- gId('fx').classList.remove('library');
- gId('Effects').append(gId('sliders'));
- gId('gdAdjust')?.remove();
 }
 let gdKey,gdCat='',gdSound;
 // Effect families. An effect goes in the first family that matches its flags or name; sections
@@ -4513,7 +4411,7 @@ function gdBadges(c){
  if(c.d2)b.push('<span class="gdB">'+GD_ICON.d2+'</span>');
  return '<span class="gdBadges" aria-hidden="true">'+b.join('')+'</span>';
 }
-function gdPick(c){gdCat=c;gId('gdSearch').value='';gdRender();gId('gdCats').querySelector('[aria-pressed=true]')?.scrollIntoView({block:'nearest',inline:'center'});gId('Effects').scrollTop=0}
+function gdPick(c){gdCat=c;gId('gdSearch').value='';gdRender();gId('gdCats').querySelector('[aria-pressed=true]')?.scrollIntoView({block:'nearest',inline:'center'});gId(ezOn?'ezFx':'Effects').scrollTop=0}
 function gdRender(){
  gId('gdSceneLaunch').hidden=!gdSceneSupported();
  const importLaunch=gId('gdSceneImportLaunch');if(importLaunch)importLaunch.hidden=!gdSceneSupported();
@@ -4556,6 +4454,7 @@ function gdRender(){
    if(e.id!==selectedFx)setFX(e.id);
    gdStore('recent',[e.id,...gdList('recent').filter(x=>x!==e.id)].slice(0,10));
    gdRender();
+   if(ezOn)return;
    if(e.id&&(!fxdata[e.id]||fxdata[e.id].split(";")[0])){gId('gdAdjustT').textContent=e.name;if(!sheet.open)sheet.show();gdDock()}else if(sheet.open)sheet.close();
   };
   heart.textContent=saved?'♥':'♡';
@@ -4566,11 +4465,11 @@ function gdRender(){
   return t;
  };
  const paint=root=>root.querySelectorAll('canvas').forEach(c=>{c.look=gdLook(c.fx);gdPaint(c,.35);gdObserver.observe(c)});
- grid.classList.toggle('gdFlat',!!(gdCat||q));
- if(gdCat||q){
+ grid.classList.toggle('gdFlat',!!(gdCat||q||ezOn));
+ if(gdCat||q||ezOn){
   // One list: search results across everything, or one chip's effects.
   // A search covers every effect; clearing it returns to the chosen chip.
-  let list=q?all.filter(e=>e.name.toLowerCase().includes(q)):gdCat==='fav'?favs:gdCat==='recent'?recents:all.filter(e=>e.cat===gdCat);
+  let list=q?all.filter(e=>e.name.toLowerCase().includes(q)):!gdCat?all:gdCat==='fav'?favs:gdCat==='recent'?recents:all.filter(e=>e.cat===gdCat);
   if(!q&&gdCat==='audio'&&gdSound===false)grid.insertAdjacentHTML('beforeend','<p class="gdNote gdArOff">Audio Reactive is off, so these effects move to simulated sound.'+'<button type="button" class="gdNoteBtn" data-ar>Turn on</button></p>');
   for(let e of list)grid.append(tile(e));
   if(!list.length)grid.insertAdjacentHTML('beforeend','<p class="gdNote">'+(q?'No effects match “'+esc(q)+'”':gdCat==='fav'?'Tap a heart to save an effect.':gdCat==='recent'?'Choose an effect to see it here.':'No available effects')+'</p>');
@@ -5305,7 +5204,7 @@ const gdObserver=new IntersectionObserver(entries=>{
  }
 });
 setInterval(()=>{
- if(d.hidden || gId('gdPanel').firstChild || (!pcMode && iSlide!==1))return;
+ if(d.hidden || gId('gdPanel').firstChild || (ezOn ? ez.at!=='look' : !pcMode && iSlide!==1))return;
  let still=gdMotion.matches;
  for(let el of gdVisible){el.look=gdLook(el.fx);if(!still||gdPainted!==gdLookKey)gdPaint(el,still?.35:performance.now()/1600)}
  gdPainted=gdLookKey;
@@ -5642,8 +5541,9 @@ function gsIssues(){
 }
 
 // ---------- rendering ----------
-function gsOn(){return !simplifiedUI&&!isM}
+function gsOn(){return !isM}
 function gsRender(){
+	if(ezOn)ezDraw();
 	let root=gId('gsb');
 	if(!root)return;
 	gId('Segments').classList.toggle('gsOn',gsOn());
@@ -6583,7 +6483,7 @@ function gdNavInit(){
 	const menu=gId('gdMenu'), dlg=d.createElement('dialog');
 
 	dlg.id='gdNav';dlg.setAttribute('aria-label','Menu');
-	dlg.innerHTML='<div class="gdNavH"><b>GLOW<span>DECK</span></b><button type="button" class="gdNavX" aria-label="Close menu">✕</button></div><p class="gdNavL">Quick toggles</p><div id="gdNavList"></div><p class="gdNavL">Manage</p><div id="gdNavManage"></div><p class="gdNavL" id="gdNavToolsL">Tools</p><div id="gdNavTools"></div><p class="gdNavL">Display</p><div id="gdNavPrefs"><button type="button" id="gdTheme" role="switch" aria-checked="false" onclick="gdTheme()"><i class="icons">&#xe2a6;</i><span class="tab-label">Light theme</span></button><button type="button" id="gdWideSw" role="switch" aria-checked="false" onclick="togglePcMode(true)"><i class="icons">&#xe23d;</i><span class="tab-label">Wide layout</span></button></div>';
+	dlg.innerHTML='<div class="gdNavH"><b>GLOW<span>DECK</span></b><button type="button" class="gdNavX" aria-label="Close menu">✕</button></div><p class="gdNavL">Quick toggles</p><div id="gdNavList"></div><p class="gdNavL">Manage</p><div id="gdNavManage"></div><p class="gdNavL" id="gdNavToolsL">Tools</p><div id="gdNavTools"></div><p class="gdNavL">Display</p><div id="gdNavPrefs"><button type="button" id="gdTheme" role="switch" aria-checked="false" onclick="gdTheme()"><i class="icons">&#xe2a6;</i><span class="tab-label">Light theme</span></button><button type="button" id="gdWideSw" role="switch" aria-checked="false" onclick="togglePcMode(true)"><i class="icons">&#xe23d;</i><span class="tab-label">Wide layout</span></button><button type="button" onclick="ezLayout(\'\')"><i class="icons">&#xe410;</i><span class="tab-label">New layout</span></button></div>';
 	d.body.append(dlg);
 	// Switches first, then places to go. Live preview stays on the header's eye button only.
 	gId('gdNavList').append(...['buttonNl','buttonSync'].map(gId));
@@ -6622,6 +6522,7 @@ function gdConn(c){
 	if(c==='y' && e.dataset.s) return;
 	e.dataset.s=c;
 	e.textContent = c==='r' ? 'Reconnecting…' : c==='y' ? 'Connecting…' : 'Connected';
+	if (ezOn) ezDraw();
 }
 
 function gdBriPct(v){
@@ -6951,7 +6852,7 @@ async function gdFlushLive(){
  }
 }
 async function gdApplyTheme(index){
- const theme=gdColorTheme(index),gen=gdGen,state=await gdGetState(gen),targets=gdSceneTargetSegs(null,state.seg.filter(g=>g.stop>g.start),state.mainseg);
+ const theme=isObj(index)?index:gdColorTheme(index),gen=gdGen,state=await gdGetState(gen),targets=gdSceneTargetSegs(null,state.seg.filter(g=>g.stop>g.start),state.mainseg);
  if(!targets.length)throw Error('Select at least one segment first.');
  const native=targets.filter(g=>g.fx!==232);
  if(native.some(g=>!gdCaps(g.fx).cols&&!gdCaps(g.fx).pal))throw Error('Choose a color-compatible animation for these segments.');

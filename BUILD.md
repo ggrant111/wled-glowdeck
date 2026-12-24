@@ -28,7 +28,7 @@ The two tightest targets, `gd_c3_4m` and `gd_esp32_4m`, use link-time optimizati
 
 ## Interface-only builds
 
-For compatible changes confined to `web/sports.htm` or `web/glowdeck/index.htm`, `index.css` and `index.js`, select **ui-only** in the manual workflow or run
+For compatible changes confined to `web/sports.htm` or `web/glowdeck/index.htm`, `index.css`, `index.js`, `easy.css` and `easy.js`, select **ui-only** in the manual workflow or run
 
 ```sh
 python3 tools/build.py --ui-only
@@ -53,6 +53,7 @@ With Playwright and Chromium available, use these checks after the UI build. Set
 ```sh
 node tests/gdu.cjs dist/ui/gd_esp32_4m.gdu
 node tests/gdu.cjs dist/ui/gd_c3_4m.gdu
+node tests/easy.cjs
 node tests/segments.cjs
 node tests/compact.cjs
 node tests/drawers.cjs
@@ -66,6 +67,8 @@ node tests/sound.cjs
 node tests/recovery.cjs dist/ui/gd_c3_4m.gdu
 node --test pwa/test.cjs
 ```
+
+`easy.js` and `easy.css` hold the default layout, a second view over the state and handlers in `index.js`. The other tests set `gdLayout` to `classic` and cover the tabbed layout. A package can hold at most 160 KB on every board, so `tools/pack_main.cjs` shortens the main screen's top-level names after WLED's bundler runs. Names used in strings, HTML or as `window.name` are kept. Check the package, not only the source files, after adding inline handlers.
 
 The package tests exercise both compressed pages using simulated controller responses. Set `WEBKIT=1` for `tests/gdu.cjs` to run the touch checks in Playwright WebKit. The [HTTPS companion](pwa/README.md) runs separately from the firmware. Its test uses OpenSSL to create a temporary certificate.
 

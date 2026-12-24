@@ -79,7 +79,7 @@ def wled_pages():
 def stage_web():
     # WLED's bundler checks input mtimes. Leave unchanged inputs alone.
     pages={name:(ROOT/'web/glowdeck'/name).read_bytes()
-           for name in ('index.htm','index.css','index.js','common.js','style.css')}
+           for name in ('index.htm','index.css','index.js','easy.css','easy.js','common.js','style.css')}
     # The settings pages' header shows the same version as the firmware and .gdu.
     stamp=b"var GD_VER = 'dev';"
     if pages['common.js'].count(stamp)!=1:sys.exit('Version line missing from common.js')

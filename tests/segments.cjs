@@ -51,8 +51,18 @@ function post(dev,body){
     else if(body.seg.id===undefined){for(const s of st.seg.filter(s=>s.sel))applySeg(dev,{...body.seg,id:s.id})}
     else applySeg(dev,body.seg);
   }
+  if(dev.easy){ // the loaded preset is forgotten on the first change, as in WLED
+    if(body.pd||body.ps)st.ps=body.pd||body.ps;
+    else if(body.psave)st.ps=body.psave;
+    else if(body.seg&&JSON.stringify(body.seg)!==JSON.stringify([].concat(body.seg).map(({id,sel})=>({id,sel}))))st.ps=-1;
+    if(body.nl)Object.assign(st.nl,body.nl,{rem:body.nl.on?body.nl.dur*60:-1});
+    if(body.udpn)Object.assign(st.udpn,body.udpn);
+  }
   if(body.rSeg){st.seg=[{...st.seg[0],id:0,start:0,stop:dev.info.leds.count,len:dev.info.leds.count}]}
 }
+// Most tests cover the classic layout. tests/easy.cjs sets dev.easy for the default one.
+const CLASSIC=`try{localStorage.setItem('gdLayout','classic')}catch(e){}`;
+const layout=dev=>{const page=fs.readFileSync(ROOT+'/index.htm','utf8');return dev.easy?page:page.replace('<head>','<head><script>'+CLASSIC+'</script>')};
 // Answer one request as the simulated controller. WLED allows any origin, so
 // another controller's page can use it too.
 function serve(route,dev){
@@ -61,8 +71,8 @@ function serve(route,dev){
     const headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Methods':'*','Access-Control-Allow-Headers':'*'};
     const json=o=>route.fulfill({contentType:'application/json',headers,body:JSON.stringify(o)});
     if(route.request().method()==='OPTIONS')return route.fulfill({status:200,headers});
-    if(p==='/'||p==='/index.htm')return route.fulfill({contentType:'text/html',body:fs.readFileSync(ROOT+'/index.htm')});
-    if(['/index.js','/index.css','/common.js'].includes(p))return route.fulfill({path:ROOT+p});
+    if(p==='/'||p==='/index.htm')return route.fulfill({contentType:'text/html',body:layout(dev)});
+    if(['/index.js','/index.css','/easy.js','/easy.css','/common.js'].includes(p))return route.fulfill({path:ROOT+p});
     if(['/iro.js','/rangetouch.js'].includes(p))return route.fulfill({path:LIB+p});
     if(p==='/json/si'||p==='/json/state'||p==='/json'){
       if(route.request().method()==='POST'){post(dev,route.request().postDataJSON());return json(p==='/json/state'?dev.state:{state:dev.state,info:dev.info})}
@@ -95,6 +105,7 @@ function serve(route,dev){
     return route.fulfill({status:404,headers,body:''});
 }
 async function attach(page,dev){
+  if(!dev.easy)await page.addInitScript(CLASSIC);
   await page.route('**/*',route=>new URL(route.request().url()).hostname==='wled.local'?serve(route,dev):route.abort());
 }
 
