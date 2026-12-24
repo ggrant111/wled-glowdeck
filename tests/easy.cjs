@@ -208,6 +208,11 @@ function device(leds=150){
   assert.equal(await p.locator('#gdPanel iframe').count(),0,'leaving Sports stops its polling');
   await p.click('[data-z=presets]');await settle(p);
   assert.equal(await p.locator('#pcont .pres').count(),4);
+  // A new preset or playlist is not the startup preset unless you say so, even when there is none (bootps 0).
+  assert.equal(dev.info.leds.bootps,0);
+  await p.evaluate(()=>makePUtil());assert.equal(await p.isChecked('#p0bps'),false);
+  await p.evaluate(()=>makePlUtil());assert.equal(await p.isChecked('#p0bps'),false);
+  await p.evaluate(()=>resetPUtil());
   await p.evaluate(()=>{location.hash='#Segments'});await settle(p);
   assert.equal(await p.locator('#gsb').isVisible(),true);
   await p.evaluate(()=>{location.hash='#Colors'});await settle(p);

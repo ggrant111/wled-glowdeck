@@ -2717,7 +2717,7 @@ ${makePlSel(i, plJson[i].end?plJson[i].end:0)}
 <div class="po1" id="p${i}o1">${content}</div>
 <label class="check revchkl">
 	<span class="lstIname">Apply at boot</span>
-	<input type="checkbox" id="p${i}bps" ${i==bps?"checked":""}>
+	<input type="checkbox" id="p${i}bps" ${i>0&&i==bps?"checked":""}>
 	<span class="checkmark"></span>
 </label>
 <div class="c m6">Save to ID <input id="p${i}id" type="number" oninput="checkUsed(${i})" max=250 min=1 value=${(i>0)?i:getLowestUnusedP()}></div>
