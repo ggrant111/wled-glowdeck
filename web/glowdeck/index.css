@@ -2231,3 +2231,12 @@ dialog.sheet {color:var(--c-f);padding-bottom:max(env(safe-area-inset-bottom),16
  #gdQPw[data-l] .gdQPa[data-d="-1"],#gdQPw[data-r] .gdQPa[data-d="1"]{display:flex}
 }
 #top #gdQP .gdQPmore{color:var(--accent);border-style:dashed}
+
+/* Native layered effect switches: explicit names in the main and segment drawers. */
+.gdLayerOptionName{display:none}
+.option.gdLayerOptions{height:auto;max-width:none;border-radius:var(--gd-r-m);padding:4px 6px}
+.option.gdLayerOptions .ochkl:not(.hide){display:block;line-height:30px}
+.option.gdLayerOptions .ochkl .icons{display:none}
+.option.gdLayerOptions .gdLayerOptionName{display:inline;font-size:var(--gd-fs-s);color:var(--c-f)}
+.gsLayerToggle{display:flex;gap:8px;align-items:center;min-height:34px;color:var(--c-f);font:var(--gd-fs-m) system-ui}
+.gsLayerToggle input{accent-color:var(--accent);width:16px;height:16px}

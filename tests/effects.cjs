@@ -11,7 +11,11 @@ function device(){
  while(dev.fx.length<223)dev.fx.push('RSVD');
  const architectural=['Accent','Color Bands','Comet Trails','Gable Burst','Aurora Drift'];
  architectural.forEach(n=>dev.fx.push('Architectural '+n));
+ const layered=['Ribbon','Skyline','Aurora','Celebration'];
+ layered.forEach(n=>dev.fx.push('Layered '+n));
+ dev.info.fxcount=dev.fx.length;
  dev.fxdata=dev.fx.map(()=>'');
+ layered.forEach((n,i)=>dev.fxdata[228+i]='Main motion,Pattern width,Color cycle,Brightness pulse,Overlay motion,Hide overlay,Hide detail,Reverse overlay;Main,Background,Accent;!;1');
  architectural.forEach((n,i)=>dev.fxdata[223+i]='Motion speed,Pattern width,Spacing,Background level,Color drift;Main,Background,Accent;!;1');
  Object.assign(dev.fxdata,{1:'!,Duty cycle;!,!;!;01',9:'!,Size;;!',64:'!,# of balls;!,!;!;1v',66:'Cooling,Spark rate;;!;1;pal=35',68:'!,Bin;!,!;!;1f'});
  dev.state.AudioReactive={on:false};
@@ -63,6 +67,8 @@ const PALX={m:0,p:{0:[[0,85,0,171],[128,229,0,27],[255,85,0,171]],1:['r','r'],2:
    assert(secs.some(x=>x.id==='audio'&&x.n===2),name+': sound-reactive effects grouped by their flags');
    assert(secs.some(x=>x.id==='architectural'&&x.n===5),name+': five native architectural effects');
    assert(await page.isVisible('#gdCats [data-c=architectural]'));
+   assert(secs.some(x=>x.id==='layered'&&x.n===4),name+': four layered effects');
+   assert(await page.isVisible('#gdCats [data-c=layered]'));
    // Rows scroll sideways.
    const row=await page.$eval('#gdGrid .gdSec .gdRow',r=>({o:getComputedStyle(r).overflowX,w:r.scrollWidth>r.clientWidth}));
    assert(row.o==='auto'&&row.w,name+': rows scroll sideways');
@@ -117,6 +123,18 @@ const PALX={m:0,p:{0:[[0,85,0,171],[128,229,0,27],[255,85,0,171]],1:['r','r'],2:
    assert.deepEqual(await page.$$eval('#gdGrid .gdSec',a=>a.slice(0,2).map(s=>s.dataset.sec)),['fav','recent']);
    assert.equal(dev.state.seg[0].fx,9);
    assert(await page.$eval('#gdGrid .gdSec[data-sec=recent] [data-fx="9"]',t=>t.classList.contains('playing')));
+   // Layered effects expose control names and checkboxes via ordinary WLED state.
+   await page.locator('#gdCats [data-c=layered]').click();
+   await page.waitForTimeout(300);
+   assert.equal(await page.locator('#gdGrid .gdTile').count(),4);
+   await page.locator('#gdGrid [data-fx="228"] button').first().click();
+   await page.waitForTimeout(500);
+   assert.equal(dev.state.seg[0].fx,228);
+   assert.equal(await page.locator('#sliderC3').getAttribute('aria-label'),'Overlay motion');
+   assert.equal(await page.locator('#opt0 .gdLayerOptionName').textContent(),'Hide overlay');
+   await page.locator('#opt0').click();
+   await page.waitForTimeout(350);
+   assert.equal(dev.state.seg[0].o1,true);
    assert.deepEqual(errors,[]);
    await ctx.close();
   }
