@@ -19,8 +19,9 @@ struct WS2812FX {
   void (*modes[255])()={};
   const char* meta[255]={};
   uint8_t addEffect(uint8_t i,void(*fn)(),const char* text) {
-    assert(i>=223&&i<237&&!modes[i]);modes[i]=fn;meta[i]=text;return i;
+    assert(i>=223&&i<238&&!modes[i]);modes[i]=fn;meta[i]=text;return i;
   }
+  uint8_t getCurrSegmentId() const {return 1;}
 } strip;
 static uint32_t color_blend(uint32_t a,uint32_t b,uint8_t k) {
   uint32_t out=0;
@@ -82,6 +83,15 @@ int main(){
    segment.check1=true;segment.check2=true;segment.check3=true;
    segment.calls=0;strip.modes[id]();assert(segment.calls==20);
    segment.check1=segment.check2=segment.check3=false;
+ }
+ // Sonic Boom: dark ahead of the rocket, waves in the chosen palette, and the rocket's own color.
+ assert(strip.modes[237]&&strstr(strip.meta[237],"Sonic Boom@")==strip.meta[237]&&!strstr(strip.meta[237],"pal="));
+ {
+  const MockSegment saved=segment;segment.speed=128;segment.intensity=150;segment.custom1=70;segment.custom2=170;segment.check1=true;
+  strip.now=700;segment.calls=0;strip.modes[237]();assert(segment.calls==20&&segment.pixels[19]==segment.colors[1]&&segment.pixels[1]!=segment.colors[1]);
+  strip.now=2600;segment.palette=1;segment.paletteCalls=0;strip.modes[237]();assert(segment.paletteCalls>0);
+  uint32_t turn[20];memcpy(turn,segment.pixels,sizeof(turn));segment.check3=true;strip.modes[237]();assert(memcmp(turn,segment.pixels,sizeof(turn)));
+  strip.now=0;segment=saved;
  }
  segment.custom3=2;segment.calls=0;strip.modes[232]();assert(segment.calls==20&&segment.pixels[0]==0x44332211);
  segment.custom3=7;segment.calls=0;strip.modes[232]();assert(segment.calls==20&&segment.pixels[0]==segment.colors[0]);

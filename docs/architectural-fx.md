@@ -10,6 +10,7 @@ and registers these fixed IDs in the pinned WLED revision:
 | 225 | Architectural Comet Trails | Traveling, graded tails |
 | 226 | Architectural Gable Burst | Matching patterns moving from the logical segment center |
 | 227 | Architectural Aurora Drift | Two moving triangular brightness waves |
+| 237 | Sonic Boom | A rocket speeds up and bursts, then shock waves spread from that spot |
 
 The registered modes use WLED's segment pixel API (including mapping, grouping,
 brightness, reverse, and mirroring), RGBW colors, palette selection and native
@@ -69,3 +70,21 @@ download, reproduce, or claim exact playback of its proprietary catalog.
 Future: independently timed layer compositor, user-authored versioned scene
 format, bounded LittleFS storage, and direct Govee LAN compatibility as a
 separate experimental transport (not part of this branch).
+
+## Sonic Boom
+
+Effect 237 runs one show per zone: a rocket launches from an end, bursts 30-70 % of the way along, and one to six waves spread outward from the burst. Each wave has a sharp front and a fainter second edge, like the double crack of a real sonic boom. Times and distances scale with the zone, so zones of different lengths burst and finish together.
+
+| Control | What it does |
+| --- | --- |
+| Speed (`sx`) | One launch every 12 to 2.6 seconds |
+| Waves (`ix`) | 1 to 6 |
+| Wave width (`c1`) | Thin to broad rings |
+| Flash (`c2`) | Brightness of the white burst. 0 turns it off |
+| Burst in center (`o1`) | Always bursts in the middle |
+| Launch from both ends (`o2`) | Alternates the launch side |
+| Zones take turns (`o3`) | Each zone launches later than the one before, with its own burst spot |
+
+Color 1 is the waves, color 2 the background and color 3 the rocket. A palette replaces color 1, one color per wave. The flash stays small and happens once per launch, but use a low speed or Flash 0 where people may be sensitive to flashing light.
+
+`src/SonicBoom.h` holds the integer math and `gdBoom` in `index.js` repeats it for the previews. `tests/boom.cpp` and `tests/preview.cjs` check that both give the same result. The effect needs firmware that includes it. Older controllers do not list it.

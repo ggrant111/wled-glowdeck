@@ -1,0 +1,11 @@
+--- a/wled00/FX.h
++++ b/wled00/FX.h
+@@ -372,7 +372,7 @@
+ #define FX_MODE_XMASTWINKLE            222
+ 
+ #ifdef GD_ARCHITECTURAL_FX
+-#define MODE_COUNT                     237 // GlowDeck IDs 223-236
++#define MODE_COUNT                     238 // GlowDeck IDs 223-237
+ #else
+ #define MODE_COUNT                     223
+ #endif

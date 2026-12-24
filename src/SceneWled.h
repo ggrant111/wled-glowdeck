@@ -1,5 +1,6 @@
 #pragma once
 #include "SceneFX.h"
+#include "SonicBoomWled.h"
 namespace gd { namespace scenes {
 // Implemented by the usermod; snapshots isolate HTTP and renderer access.
 bool snapshot(uint8_t slot,Custom& out,uint32_t* revision=nullptr);
@@ -25,5 +26,5 @@ static void modeCustom(){
   for(uint16_t i=0;i<n;i++)SEGMENT.setPixelColor(unsigned(i),ready?pixel(c,f,i,n):SEGCOLOR(0));
 }
 static const char customMeta[] PROGMEM="Layered Custom Scene@,,,,Scene slot;;;1;c3=0";
-static inline void registerEffects(WS2812FX& fx){fx.addEffect(EffectId,modeCustom,customMeta);}
+static inline void registerEffects(WS2812FX& fx){fx.addEffect(EffectId,modeCustom,customMeta);boom::registerEffects(fx);}
 } }

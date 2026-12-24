@@ -3879,7 +3879,7 @@ const GD_CATS=[
  ['audio','Sound reactive',(n,f)=>/[vf]/.test(f)],
  ['matrix','Matrix',(n,f)=>f.includes('2')&&!f.includes('1')],
  ['rainbow','Rainbow & palette',n=>/rainbow|colorloop|pride|palette|colorwaves|colorful|bpm|gradient/i.test(n)],
- ['sparkle','Sparkle',n=>/twinkl|spark|glitter|star|fairy|shimmer|popcorn|firework|ripple|dissolve/i.test(n)],
+ ['sparkle','Sparkle',n=>/twinkl|spark|glitter|star|fairy|shimmer|popcorn|firework|sonic boom|ripple|dissolve/i.test(n)],
  ['nature','Fire & nature',n=>/fire|lake|ocean|aurora|pacifica|meteor|sunrise|rain|lightning|candle|drip|cloud|plasma|flow|noise|perlin|lava/i.test(n)],
  ['flash','Flash & signal',n=>/blink|strobe|heartbeat|police|traffic|morse|halloween|tv sim/i.test(n)],
  ['motion','Motion',n=>/chase|scan|wipe|run|sweep|comet|wave|railway|ball|sinelon|juggle|tetrix|loading|percent|dots|stream|lighthouse|android|pacman|icu|spots|hourglass|spray|balance|washing|saw|theater|chunchun|oscillate|phased|sine|shadows|bounc/i.test(n)],
@@ -4070,14 +4070,14 @@ function gdDot(id,i,t){
    case 214:b=.2+.8*max(0,sin(i*.9-t*12))*abs(s);c=i*15+h;break;
    case 215:b=max(0,1-abs(d-a*10)/1.5);c=h+d*20;break;
    case 216:b=0;for(let n=0;n<5;n++)if(abs(i-n*4-2-1.5*sin(t*5+n))<.8){b=1;c=n*72;break}break;
-   case 223:case 224:case 225:case 226:case 227:case 228:case 229:case 230:case 231:case 233:case 234:case 235:case 236:return [174,1]; // rendered by gdArchRGB below
+   case 223:case 224:case 225:case 226:case 227:case 228:case 229:case 230:case 231:case 233:case 234:case 235:case 236:case 237:return [174,1]; // rendered by gdArchRGB below
    default:return null
  }
  return [c,Number(b)];
 }
 // Original GlowDeck architectural sampling: integer math mirrors ArchitecturalFX.h.
 // Time is seconds in the UI; parameters match WLED sx/ix/c1/c2/c3.
-function gdArch(id){return id>=223&&id<=227}
+function gdArch(id){return id>=223&&id<=227||id===237}
 function gdArchSample(id,i,n,t,k={}){
  const floor=Math.floor,clamp=(v,max)=>Math.max(0,Math.min(max,floor(v)));
  const sx=clamp(k.sx??88,255),ix=clamp(k.ix??48,255),c1=clamp(k.c1??56,255),c3=clamp(k.c3??0,31);
@@ -4095,7 +4095,39 @@ function gdArchSample(id,i,n,t,k={}){
  else if(id===227)level=floor((2*tri(floor(phase*256/period))+tri(floor(((q+floor(motion/2))%(2*period))*128/period)))/3);
  return [color,level];
 }
+// Sonic Boom: the same integer math as src/SonicBoom.h, for one LED. Returns [color, level, white, rocket].
+function gdBoom(i,n,ms,k={}){
+ const F=Math.floor,U=65535,hash=x=>{x^=x>>>16;x=Math.imul(x,0x7feb352d);x^=x>>>15;x=Math.imul(x,0x846ca68b);return (x^x>>>16)>>>0};
+ const cycle=12000-(k.sx??128)*37,round=F(ms/cycle),p=F(ms%cycle*U/cycle),ix=k.ix??150,flash=k.c2??170,px=n>1?F(U/(n-1)):U;
+ const burst=k.o1?32768:19661+F((hash(round)&U)*26214/U),W=Math.max(1200+(k.c1??90)*22,px*3);
+ let x=n>1?F(i*U/(n-1)):burst;if((k.o2??true)&&round&1&&n>1)x=U-x;
+ if(p<14418){
+  const a=F(p*U/14418),at=F(burst*F((a+F(a*a/65536))/2)/65536),tail=Math.max(1500+F(a*7000/65536),px*4),d=at-x;
+  if(d<0||d>=tail)return [0,0,0,0];
+  const l=255-F(d*255/tail),spark=d*4<tail?0:hash(i*31+(p>>8))&63;
+  return [255,F(F(l*l/255)*(255-spark)/255),d*4<tail?255-F(d*1020/tail):0,1];
+ }
+ const q=p-14418,d=Math.abs(x-burst),total=1+F(ix*6/256),reach=Math.max(burst,U-burst)+W*2;let out=[0,0,0,0];
+ for(let j=0;j<total&&q>=j*3932;j++){
+  const e=q-j*3932;if(e>=29490)continue;
+  const a=F(e*U/29490),r=F(reach*(a+F(a*((U-a)>>1)/65536))/65536),b=r-d;if(b<0)continue;
+  let l=b<W?255-F(b*255/W):0;l=b<W?F(l*l/255):b>=F(W*3/2)&&b<W*2?F((b-F(W*3/2))*200/W):0;
+  l=F(l*(255-j*26-F(a*110/65536))/255);
+  if(l>out[1])out=[total>1?F(j*255/(total-1)):0,l,b*4<W?180-F(b*720/W):0,0];
+ }
+ if(q<3000&&flash){
+  const f=flash-F(flash*q/3000),r=Math.max(2500+q*2,px*2);
+  if(f&&d<r){const l=f-F(f*d/r);if(l>out[1]){out[1]=l;out[2]=255}}
+ }
+ return out;
+}
+function gdBoomRGB(i,n,t,k){
+ const [c,l,w,r]=gdBoom(i,n,Math.floor(t*1000)>>>0,k.arch),main=k.c1||[55,180,255],bg=k.bg||[0,0,0];
+ const fg=r?k.accent?.some(x=>x>0)?k.accent:main:k.pal?k.pal(c/255):main;
+ return fg.map((x,j)=>{x+=(255-x)*w/255;return Math.round(bg[j]+(x-bg[j])*l/255)});
+}
 function gdArchRGB(id,i,n,t,k={}){
+ if(id===237)return gdBoomRGB(i,n,t,k);
  const [color,level]=gdArchSample(id,i,n,t,k.arch),main=k.c1||[55,180,255],accent=k.accent?.some(x=>x>0)?k.accent:main;
  const bg=k.bg||[0,0,0],background=(k.arch?.c2??48)/255;
  const fg=k.pal?k.pal(color/255):main.map((x,j)=>x+(accent[j]-x)*color/255);
