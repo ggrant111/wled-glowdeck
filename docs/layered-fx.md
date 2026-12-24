@@ -100,8 +100,8 @@ calibration. Realtime input overrides effects as usual. A 32-bit clock
 rollover may cause a phase discontinuity, not invalid indexing.
 
 The preset scene table is compiled into the firmware in this phase.
-There is not yet an arbitrary per-layer scene editor, user-scene import,
-or persistent custom scene store. A future schema/UI can populate the same
+The Scene Builder now provides an arbitrary per-layer scene editor, persistent
+custom scenes, and an optional eight-keyframe timeline. It populates the same
 validated `Scene` data model; no change to the compositor is required.
 The firmware does not download or reproduce Govee's proprietary scenes.
 

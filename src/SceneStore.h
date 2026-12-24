@@ -18,29 +18,30 @@ static const char* resultName(Result r){
 static void status(uint32_t id,Result r){
   portENTER_CRITICAL(&mux);lastId=id;lastResult=r;portEXIT_CRITICAL(&mux);
 }
-bool snapshot(uint8_t slot,Custom& out){
+bool snapshot(uint8_t slot,Custom& out,uint32_t* revision){
   if(slot>=SlotCount)return false;
-  portENTER_CRITICAL(&mux);out=bank[slot].custom;portEXIT_CRITICAL(&mux);return out.scene.count!=0;
+  portENTER_CRITICAL(&mux);out=bank[slot].custom;if(revision)*revision=bank[slot].revision;portEXIT_CRITICAL(&mux);return out.scene.count!=0;
 }
 static void filename(char* p,uint8_t slot,int copy){snprintf(p,20,"/gd-sc%u-%d.bin",unsigned(slot),copy);}
 static bool readCopy(uint8_t slot,int copy,Entry& e){
   char path[20];filename(path,slot,copy);
   File file=WLED_FS.open(path,"r");if(!file)return false;
-  uint8_t data[FileBytes];const bool read=file.size()==FileBytes&&file.read(data,sizeof(data))==sizeof(data);file.close();
-  if(!read||!unpack(data,e.custom,e.revision))return false;
+  uint8_t data[TimelineFileBytes];const unsigned len=file.size();
+  const bool read=(len==FileBytes||len==TimelineFileBytes)&&file.read(data,len)==len;file.close();
+  if(!read||!unpackRecord(data,len,e.custom,e.revision))return false;
   e.copy=copy;return true;
 }
 static bool persist(const Command& cmd){
   Entry current=bank[cmd.slot];const int next=current.copy==0?1:0;
   char path[20];filename(path,cmd.slot,next);
   const uint32_t revision=current.revision+1;
-  uint8_t data[FileBytes];pack(cmd.custom,revision,data);
+  uint8_t data[TimelineFileBytes];const unsigned len=packRecord(cmd.custom,revision,data);
   File file=WLED_FS.open(path,"w");if(!file)return false;
-  const bool wrote=file.write(data,sizeof(data))==sizeof(data);file.close();
+  const bool wrote=file.write(data,len)==len;file.close();
   Entry verified={};
   if(!wrote||!readCopy(cmd.slot,next,verified)||verified.revision!=revision)return false;
-  uint8_t verify[FileBytes];pack(verified.custom,verified.revision,verify);
-  if(memcmp(data,verify,FileBytes))return false;
+  uint8_t verify[TimelineFileBytes];
+  if(packRecord(verified.custom,verified.revision,verify)!=len||memcmp(data,verify,len))return false;
   portENTER_CRITICAL(&mux);bank[cmd.slot]=verified;portEXIT_CRITICAL(&mux);return true;
 }
 static int nibble(char c){return c>='0'&&c<='9'?c-'0':c>='a'&&c<='f'?c-'a'+10:c>='A'&&c<='F'?c-'A'+10:-1;}
@@ -51,14 +52,15 @@ static void readCommand(JsonObject& root){
   if(!commands||!obj["expected"].is<uint32_t>()||!obj["slot"].is<uint8_t>()||obj["slot"].as<uint8_t>()>=SlotCount){status(id,Invalid);return;}
   Command cmd={};cmd.id=id;cmd.slot=obj["slot"];cmd.expected=obj["expected"];
   const char* hex=obj["data"]|"";
-  uint8_t data[PayloadBytes];
-  if(strlen(hex)!=sizeof(data)*2){status(id,Invalid);return;}
-  for(unsigned i=0;i<sizeof(data);i++){
+  uint8_t data[TimelinePayloadBytes];const unsigned length=strlen(hex);
+  if(length!=PayloadBytes*2&&length!=TimelinePayloadBytes*2){status(id,Invalid);return;}
+  const unsigned len=length/2;
+  for(unsigned i=0;i<len;i++){
     const int a=nibble(hex[i*2]),b=nibble(hex[i*2+1]);
     if(a<0||b<0){status(id,Invalid);return;}
     data[i]=uint8_t(a*16+b);
   }
-  if(!decode(data,cmd.custom)){status(id,Invalid);return;}
+  if(!decodeRecord(data,len,cmd.custom)){status(id,Invalid);return;}
   // Publish Pending before the main loop can finish processing.
   status(id,Pending);
   if(xQueueSend(commands,&cmd,0)!=pdTRUE)status(id,Busy);
@@ -75,11 +77,11 @@ static void setup(){
     res->addHeader("Cache-Control","no-store");
     uint32_t id;Result r;
     portENTER_CRITICAL(&mux);id=lastId;r=lastResult;portEXIT_CRITICAL(&mux);
-    res->printf("{\"version\":1,\"id\":%lu,\"result\":\"%s\",\"slots\":[",(unsigned long)id,resultName(r));
+    res->printf("{\"version\":2,\"timelineMax\":8,\"id\":%lu,\"result\":\"%s\",\"slots\":[",(unsigned long)id,resultName(r));
     const char chars[]="0123456789abcdef";
     for(uint8_t s=0;s<SlotCount;s++){
-      Custom c={};snapshot(s,c);uint8_t data[PayloadBytes];encode(c,data);
-      char hex[PayloadBytes*2+1];for(unsigned i=0;i<PayloadBytes;i++){hex[i*2]=chars[data[i]>>4];hex[i*2+1]=chars[data[i]&15];}hex[PayloadBytes*2]=0;
+      Custom c={};snapshot(s,c,nullptr);uint8_t data[TimelinePayloadBytes];const unsigned len=encodeRecord(c,data);
+      char hex[TimelinePayloadBytes*2+1];for(unsigned i=0;i<len;i++){hex[i*2]=chars[data[i]>>4];hex[i*2+1]=chars[data[i]&15];}hex[len*2]=0;
       res->printf("%s\"%s\"",s?",":"",hex);
     }
     res->print("]}");req->send(res);
@@ -88,8 +90,8 @@ static void setup(){
 static void loop(){
   Command cmd;
   if(commands&&xQueueReceive(commands,&cmd,0)==pdTRUE){
-    uint8_t current[PayloadBytes];encode(bank[cmd.slot].custom,current);
-    status(cmd.id,crc(current,PayloadBytes)!=cmd.expected?Conflict:persist(cmd)?Saved:StorageError);
+    uint8_t current[TimelinePayloadBytes];const unsigned len=encodeRecord(bank[cmd.slot].custom,current);
+    status(cmd.id,crc(current,len)!=cmd.expected?Conflict:persist(cmd)?Saved:StorageError);
   }
 }
 } }

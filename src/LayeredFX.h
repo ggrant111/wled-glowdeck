@@ -90,23 +90,26 @@ inline bool valid(const Scene& scene) {
   }
   return true;
 }
+// Resolve a layer from already integrated clocks. Native presets supply a
+// constant rate; custom timelines integrate changing rates per interval.
+inline void prepareLayer(const Layer& l,uint64_t travel,uint64_t color,uint64_t pulse,LayerFrame& f) {
+  f.layer=l;
+  f.width=uint16_t(l.width)*256u;
+  f.period=uint16_t(l.width+l.gap)*256u;
+  f.shift=uint16_t((travel+uint32_t(l.phase)*f.period/256u)%f.period);
+  f.hue=uint8_t(l.colorPhase+color);
+  f.envelope=l.pulseRate?lerp8(l.pulseMin,l.pulseMax,tri(uint8_t(l.pulsePhase+pulse))):l.pulseMax;
+  f.sparkleTick=uint32_t(travel/256u);
+  f.sparkleGlow=l.motionRate?tri(uint8_t(travel)):255;
+}
 inline bool prepare(const Scene& scene,uint32_t ms,Frame& out) {
   out.count=0;
   if(!valid(scene)) return false;
   out.background=scene.background;
   for(unsigned i=0;i<scene.count;i++) {
     const Layer& l=scene.layers[i];
-    LayerFrame& f=out.layers[i];
-    f.layer=l;
-    f.width=uint16_t(l.width)*256u;
-    f.period=uint16_t(l.width+l.gap)*256u;
-    const uint64_t travel=uint64_t(ms)*l.motionRate/1000u;
-    f.shift=uint16_t((travel+uint32_t(l.phase)*f.period/256u)%f.period);
-    f.hue=uint8_t(l.colorPhase+uint64_t(ms)*l.colorRate/1000u);
-    const uint8_t pulse=uint8_t(l.pulsePhase+uint64_t(ms)*l.pulseRate/1000u);
-    f.envelope=l.pulseRate?lerp8(l.pulseMin,l.pulseMax,tri(pulse)):l.pulseMax;
-    f.sparkleTick=uint32_t(travel/256u);
-    f.sparkleGlow=l.motionRate?tri(uint8_t(travel)):255;
+    prepareLayer(l,uint64_t(ms)*l.motionRate/1000u,uint64_t(ms)*l.colorRate/1000u,
+      uint64_t(ms)*l.pulseRate/1000u,out.layers[i]);
   }
   out.count=scene.count;
   return true;

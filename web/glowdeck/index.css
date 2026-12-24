@@ -2298,3 +2298,25 @@ dialog.sheet.gdSceneDialog{box-sizing:border-box;width:min(720px,100%);max-width
 
 /* Legacy aliases are available to saved presets but not offered as new choices. */
 #fxlist .gdLegacyAlias:not(.selected){display:none!important}
+
+/* Timeline is a compact scene editor, not a pixel-frame buffer. Lanes and
+   marker selection stay within the dialog; vertical scrolling only. */
+.gdTimeline{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;min-width:0;border:1px solid var(--line);border-radius:var(--gd-r-l);background:var(--c-2);padding:12px}
+.gdTimeline header,#gdTimelineEdit header{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;min-width:0}
+#gdTimelineBody,#gdTimelineEdit{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;min-width:0}
+#gdTimelineEdit{border-top:1px solid var(--line);padding-top:12px}
+.gdTimelineTransport{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.gdTimelineTransport .btn,.gdTimeline .gdTimelinePrimary{width:100%}
+.gdTimeline .gdTimelinePrimary{background:var(--accent);color:var(--gd-on-brand)}
+.gdTimelineScrub,.gdTimelineKeyLabel{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px;align-items:center;min-width:0;color:var(--c-c);font:600 var(--gd-fs-s) system-ui;text-align:left}
+.gdTimelineScrub input,.gdTimelineKeyLabel select{grid-column:1/-1}
+.gdTimelineTracks{display:grid;gap:5px;min-width:0}
+.gdTimelineLane{display:grid;grid-template-columns:52px minmax(0,1fr);gap:6px;align-items:center;min-width:0;color:var(--c-c);font:600 var(--gd-fs-xs) system-ui}
+.gdTimelineTrack{position:relative;height:32px;min-width:0;border-radius:8px;background:var(--c-3);border:1px solid var(--line)}
+.gdTimelineMarker{position:absolute;top:50%;left:clamp(12px,var(--position),calc(100% - 12px));transform:translate(-50%,-50%);width:24px;height:28px;min-width:0;padding:0;margin:0;border:0;background:transparent;cursor:pointer}
+.gdTimelineMarker::after{content:'';display:block;width:10px;height:10px;margin:auto;transform:rotate(45deg);border:1px solid var(--accent);border-radius:2px;background:var(--c-2)}
+.gdTimelineMarker[aria-pressed=true]{z-index:1}
+.gdTimelineMarker[aria-pressed=true]::after{background:var(--accent);box-shadow:0 0 6px var(--accent)}
+.gdTimelineAxis{display:flex;justify-content:space-between;margin-left:58px;gap:4px;color:var(--c-b);font:var(--gd-fs-xs) system-ui}
+
+.gdTimelineTrack::before{content:"";position:absolute;top:0;bottom:0;width:1px;left:clamp(0px,var(--playhead,0%),calc(100% - 1px));background:var(--accent);opacity:.65;pointer-events:none}

@@ -19,7 +19,10 @@ See [layered FX engine and controls](docs/layered-fx.md).
 
 **Scene Builder** lets you create and preview your own animations using up to four
 independently colored layers. Save up to eight scenes on each controller and
-play them natively, even with the browser closed. See [the Scene Builder guide](docs/scene-builder.md).
+play them natively, even with the browser closed. **Timeline** adds up to eight
+keyframes across the layers, a 1–120 second duration, loop/ping-pong/play-once
+playback, smooth color/opacity/rate transitions and a scrubbable preview.
+Existing scenes continue to work. See [the Scene Builder guide](docs/scene-builder.md).
 
 ## Architectural effects (experimental)
 

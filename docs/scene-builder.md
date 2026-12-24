@@ -1,4 +1,4 @@
-# Custom Scene Builder — experimental phase 3
+# Custom Scene Builder and Timeline — experimental
 
 Open **Effects → Scene Builder** (or choose **Layered Custom Scene** in the
 Effects library or a segment's effect picker). This is an original GlowDeck
@@ -25,6 +25,45 @@ compositor, not a Govee protocol or animation decoder.
    scene slot. Editing/clearing that slot consequently changes any presets
    referencing it. An empty or invalid slot renders the segment's primary color.
 
+## Animate with keyframes
+
+1. Open a scene and configure the starting values for each layer. These
+   are the implicit keyframes at time 0.
+2. Select **Enable timeline**. Choose a duration from 1–120 seconds in
+   0.1-second increments and **Loop**, **Ping-pong** or **Play once**.
+3. Drag the playhead to the desired time, select a target layer, and press
+   **+ Keyframe**. Select a diamond on a layer track (or choose it from the
+   keyframe list) to edit that keyframe's time and settings.
+4. Set Color A and Color B (if the layer uses gradients), RGBW white,
+   opacity, motion speed, color cycle, pulse rate, pattern and direction.
+   Colors, opacity and rates interpolate smoothly; pattern and direction
+   switch at the keyframe. Width, gap, blend mode, source, pulse bounds,
+   offsets, sparkle density and background remain base scene settings.
+5. Add up to **eight keyframes total** across the four possible layers.
+   Each layer can have an independent schedule. For a delayed fade-in,
+   set the base opacity to zero, add a zero-opacity key at the desired
+   start time, and a higher-opacity key at the end of the fade.
+6. **Play preview**, **Pause**, **Restart** or scrub manually. Save the scene
+   when happy, then **Play saved** to run on the controller.
+
+Playback uses the native segment effect 232, not streaming from the
+browser. A timeline begins on activation, a slot change, or a saved edit;
+select another effect then reselect the scene to restart the same unchanged
+native slot. For Play once the last frame holds. Ping-pong reverses the
+entire timeline including spatial clocks. Loop restarts the local timeline
+at zero; a visible reset is possible if the endpoints do not match.
+For seamless loops, align initial and final colors, opacity, direction and
+pattern and choose motion rates that return to the initial spatial phase.
+The base scene can be previewed at the exact final time using the scrubber.
+
+The initial limit is eight keyframes on every board to preserve 4 MB
+controller headroom. Keyframes follow their layer when reordered; deleting
+a layer deletes its keys. Existing scenes without timelines retain their
+previous timing and file bytes. Colors only recolors keyframe endpoints,
+preserving their timing and RGBW white values; Randomize scene replaces the
+layer identities and clears the timeline (Undo restores the draft).
+The new dashboard also supports v1 firmware, with the Timeline panel hidden.
+
 ## Randomize a scene
 
 Select a **Color harmony**: Surprise me, Complementary, Split complementary,
@@ -38,9 +77,7 @@ until another manual edit, a slot change or a save.
 
 Both actions update only the local preview; they never save or start playback
 automatically. Repeated randomization is possible without flash writes. The
-randomizer runs in the browser and uses the existing scene v1 format, so it
-does not add firmware code, runtime buffers, or bytes to each saved scene.
-Only the filesystem interface package grows slightly.
+randomizer runs in the browser; it does not itself add runtime buffers or bytes to each saved scene.
 
 ## Firmware contract
 
@@ -52,15 +89,15 @@ Only the filesystem interface package grows slightly.
   or gradient colors; no per-pixel allocations, extra full-strip buffers,
   cloud access, external palette dependencies or continuous DDP streaming.
 - `GET /gd-scenes` returns eight canonical hex payloads, the format version,
-  and the most recent save command status. `POST /json/state` with
-  `gdScene:{id,slot,data,expected}` (positive request ID, 0–7 slot, 258
+  and the most recent save command status. Version 2 adds `timelineMax:8` and accepts both V1 and V2 payloads. `POST /json/state` with
+  `gdScene:{id,slot,data,expected}` (positive request ID, 0–7 slot, 258 (V1) or 554 (V2)
   lowercase hex characters, CRC32 of the previously read slot) submits a
   save to the main loop. A conflicting write is rejected. The UI polls for
   confirmed persistence before enabling playback. All-zero payload clears
   a slot. Reads do not mutate state; writes respect the WLED settings PIN.
-- Each slot has two alternating 141-byte files, `/gd-scN-0.bin` and
-  `/gd-scN-1.bin`: magic GDS1, little-endian sequence, 129-byte canonical
-  payload and CRC32. Load selects the newest valid copy, including a
+- Each slot has two alternating files, `/gd-scN-0.bin` and
+  `/gd-scN-1.bin`: magic GDS1 (141 bytes) or GDS2 (289 bytes), little-endian
+  sequence, 129- or 277-byte canonical payload and CRC32. Load selects the newest valid copy, including a
   deliberate clear. The preceding valid copy is retained if a new write
   fails or is interrupted. Flash is written only on explicit save/clear;
   scenes do not change the existing WLED presets/config format.
@@ -69,7 +106,21 @@ Only the filesystem interface package grows slightly.
   blend, source (0 solid, 3 gradient), width, gap, 16-bit motion Q8
   pixels/second, color rate, pulse rate, pulse min/max, opacity, position,
   color and pulse offsets, density, 4-byte from and 4-byte to colors.
-  Unused records are zeroed. A zero count is an all-zero payload.
+  Unused records are zeroed. A zero count is an all-zero V1 payload.
+- V2 appends duration (16-bit 100 ms ticks), playback mode (0 loop, 1
+  ping-pong, 2 once), key count and eight 18-byte key records. Each record
+  stores 16-bit tick, layer, pattern, direction, opacity, 16-bit motion,
+  color rate, pulse rate, and 4-byte from/to RGBW colors. Keys are sorted by
+  tick and layer, unique per layer/time; unused bytes must be zero.
+  The controller loads both versions, retaining dual-copy CRC and revision
+  semantics. Back up scenes before firmware downgrade: older firmware cannot
+  read GDS2 timelines and may load a previous V1 copy or an empty slot.
+- The timeline integrates motion/color/pulse rates once per layer per frame
+  instead of multiplying changing rates against elapsed time. It uses a
+  bounded 300-byte host scene structure and the existing 132-byte prepared
+  frame. A timeline adds 148 bytes to the canonical scene payload; no
+  per-pixel frame allocation or write during playback. Actual firmware
+  flash, RAM and frame-rate depend on the board and build.
 
 ## Verification
 
@@ -78,7 +129,7 @@ sequence wrap, and RGBW samples at five times. Browser parity exercises the
 same 129-byte fixture and four-channel composite hash; the randomizer tests
 500 full and 500 color-only suggestions for hue relationships, valid wire
 encoding, bounded parameters and preservation of the original draft; the mock WLED adapter
-checks native ID, slot selection, and empty-slot fallback. Browser UI tests
+checks native ID, slot selection, timeline restart and empty-slot fallback. V2 codec, keyframe validation, all three playback modes and native/browser RGBW parity are tested at boundaries and extreme elapsed times. Browser UI tests
 use the mocked controller, not real LEDs.
 
 Test on a spare controller before merging or releasing: save/clear/reboot,

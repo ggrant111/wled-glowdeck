@@ -141,7 +141,7 @@ console.log('Four roofline previews, motion, palette and symmetry passed');
 
 // Custom scene codec and native RGBW parity (same fixture as tests/scenes.cpp).
 const custom=vm.runInNewContext(source.slice(source.indexOf('function gdDot('),source.indexOf('const gdVisible='))+
- '\n({encode:gdSceneEncode,decode:gdSceneDecode,crc:gdSceneCRC,prepare:gdLayerPrepareScene,rgba:gdSceneRGBA,color:gdSceneColor,preset:gdLayerPreset,randomize:gdSceneRandomize,hsl:gdSceneHsl})');
+ '\n({encode:gdSceneEncode,decode:gdSceneDecode,crc:gdSceneCRC,prepare:gdLayerPrepareScene,rgba:gdSceneRGBA,color:gdSceneColor,preset:gdLayerPreset,randomize:gdSceneRandomize,hsl:gdSceneHsl,timeline:gdSceneFrame,timelineTime:gdTimelineTime})');
 const fixture=custom.preset(228,layeredControls[0]);
 fixture.name='Roofline Test';fixture.base=custom.color(0x07030509);fixture.background=255;
 fixture.layers[2][3]=0;fixture.layers.push([2,3,3,3,64,63,65535,255,255,0,255,120,255,255,255,255]);
@@ -160,6 +160,50 @@ for(const ms of [0,400,1000,999999,0xffffffff]){
 assert.equal(customHash,0xb5dd877e);
 assert.equal(sample(232,.3,{custom:fixture}).length,20);
 console.log('Custom scene wire codec and native RGBW sample parity passed');
+
+// V2 wire format, native RGBW parity, all playback modes and keyframe ramps.
+const tf=JSON.parse(JSON.stringify(fixture));
+const key=(from,to,tick,motion,layer,pattern,direction,opacity,color,pulse)=>({from:custom.color(from),to:custom.color(to),tick,motion,layer,pattern,direction,opacity,color,pulse});
+tf.timeline={duration:100,mode:0,keys:[
+ key(0xff007700,0x114499ff,20,5120,0,2,1,125,66,20),
+ key(0x220000ff,0x55ffaa00,20,0,1,3,2,255,0,0),
+ key(0x10991122,0x000033ff,50,0,0,4,3,0,0,0),
+ key(0x330088ff,0x99004422,80,65535,3,5,0,220,255,255),
+ key(0x7700ffff,0x01020304,100,1024,1,0,1,80,100,23)]};
+const th=custom.encode(tf);
+assert.equal(th.length,554);assert.equal(custom.crc(th),0xeed4f0be);
+assert.equal(custom.encode(custom.decode(th)),th);
+assert.throws(()=>custom.decode(th.slice(0,-2)+'01'),'reject nonzero padding');
+assert.throws(()=>custom.decode(th.slice(0,264)+'09'+th.slice(266)),'reject excess key count');
+assert.throws(()=>custom.encode({...tf,timeline:{...tf.timeline,keys:[tf.timeline.keys[0],tf.timeline.keys[0]]}}),'reject duplicate keyframes');
+assert.throws(()=>custom.encode({...tf,timeline:{...tf.timeline,duration:9}}),'reject short duration');
+let timelineHash=2166136261;
+for(let mode=0;mode<3;mode++){
+ tf.timeline.mode=mode;
+ for(const ms of [0,1,999,1000,1001,1999,2000,2001,4999,5000,8000,9999,10000,10001,19999,20000,0xffffffff]){
+  const frame=custom.timeline(tf,ms/1000);
+  for(let i=0;i<31;i++)for(const x of custom.rgba(tf,frame,i,31))timelineHash=Math.imul(timelineHash^x,16777619)>>>0;
+ }
+}
+assert.equal(timelineHash,0x1d20248f,'timeline C++/JS RGBW parity');
+tf.timeline.mode=0;
+assert.equal(custom.timelineTime(tf.timeline,10000),0);
+assert.equal(custom.timelineTime({...tf.timeline,mode:1},12000),8000);
+assert.equal(custom.timelineTime({...tf.timeline,mode:2},12000),10000);
+const one=JSON.parse(JSON.stringify(fixture));
+one.layers=one.layers.slice(0,1);one.from=[[0,0,0,0]];one.to=one.to.slice(0,1);
+one.layers[0][0]=0;one.layers[0][6]=0;one.layers[0][7]=0;one.layers[0][8]=0;one.layers[0][11]=50;one.layers[0][12]=0;one.layers[0][13]=0;
+one.timeline={duration:20,mode:2,keys:[key(0xffaa5500,0,20,2560,0,1,1,250,100,0)]};
+const middle=custom.timeline(one,1);
+assert.equal(String(middle.from[0]),'85,42,0,127');
+assert.equal(middle.layers[0].l[11],150);assert.equal(middle.layers[0].l[6],1280);
+assert.equal(middle.layers[0].shift,640%middle.layers[0].period);assert.equal(middle.layers[0].hue,25);
+assert.equal(middle.layers[0].l[0],0);
+assert.equal(custom.timeline(one,2).layers[0].l[0],1);
+assert.equal(JSON.stringify(custom.timeline(one,2)),JSON.stringify(custom.timeline(one,9)));
+assert.equal(custom.encode(tf),th,'preview never mutates the draft');
+assert.equal(sample(232,1.2,{custom:tf}).length,20);
+console.log('Timeline v2 codec and all playback modes: parity '+timelineHash.toString(16));
 
 // Random suggestions are valid native scene records, use the requested hue
 // relationships, and never mutate or alter timing in the original draft.
@@ -205,3 +249,13 @@ for(let k=1;k<=100;k++){
 assert.equal(autoModes.size,5);
 assert(randomScenes.size>480);
 console.log('Scene randomizer: 500 generated and 500 recolored scenes, harmony, bounds and immutability verified');
+
+// Colors only recolors timeline endpoints and preserves all non-color fields.
+const timelineOriginal=custom.encode(tf),recolor=custom.randomize(tf,'triadic',true,rng(42)).scene;
+assert.equal(custom.encode(tf),timelineOriginal);
+const timing=t=>JSON.stringify(t.keys.map(({from,to,...k})=>k));
+assert.equal(timing(tf.timeline),timing(recolor.timeline));
+assert.equal(String(tf.timeline.keys.map(k=>k.from[3])),String(recolor.timeline.keys.map(k=>k.from[3])));
+assert.notEqual(custom.encode(recolor),timelineOriginal);
+assert.equal(custom.randomize(tf,'triadic',false,rng(42)).scene.timeline,undefined);
+console.log('Timeline randomizer compatibility passed');

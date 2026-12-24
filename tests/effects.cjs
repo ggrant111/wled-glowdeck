@@ -43,7 +43,7 @@ const PALX={m:0,p:{0:[[0,85,0,171],[128,229,0,27],[255,85,0,171]],1:['r','r'],2:
    const errors=[];page.on('pageerror',e=>errors.push(e.message));
    const dev=device();
    await attach(page,dev);
-   const scenes={version:1,id:0,result:'idle',slots:Array(8).fill('00'.repeat(129))};
+   const scenes={version:2,timelineMax:8,id:0,result:'idle',slots:Array(8).fill('00'.repeat(129))};
    let sceneLocked=false;
    await page.route('**/gd-scenes',r=>r.fulfill({contentType:'application/json',body:JSON.stringify(scenes)}));
    await page.route('**/json/state',r=>{
@@ -64,6 +64,70 @@ const PALX={m:0,p:{0:[[0,85,0,171],[128,229,0,27],[255,85,0,171]],1:['r','r'],2:
     await page.locator('#gdSceneAdd').click();
     assert.equal(await page.locator('.gdSceneLayer').count(),4);
     await assertSceneFits(page,name);
+    // Enable a timeline, create keys using the playhead, edit rate and
+    // direction, exercise lane targeting, then save/reopen on the mock.
+    await page.locator('#gdTimelineToggle').click();
+    await page.locator('#gdTimelineMode').selectOption('1');
+    await page.locator('#gdTimelineDuration').fill('12');
+    await page.locator('#gdTimelineDuration').evaluate(e=>e.dispatchEvent(new Event('change',{bubbles:true})));
+    await page.locator('#gdTimelineScrub').evaluate(e=>{e.value=40;e.dispatchEvent(new Event('input',{bubbles:true}))});
+    await page.locator('#gdTimelineAdd').click();
+    assert.equal(await page.locator('.gdTimelineMarker').count(),1);
+    assert.equal(await page.inputValue('#gdTimelineKeyTime'),'4');
+    await page.locator('#gdTimelineEdit [data-tk="direction"]').selectOption('3');
+    await page.locator('#gdTimelineEdit [data-tk="opacity"]').evaluate(e=>{e.value=80;e.dispatchEvent(new Event('input',{bubbles:true}))});
+    await page.locator('#gdTimelineLayer').selectOption('1');
+    await page.locator('#gdTimelineAdd').click();
+    assert.equal(await page.locator('.gdTimelineMarker').count(),2);
+    const keys=await page.evaluate(()=>gdSceneDraft.timeline.keys.map(k=>[k.tick,k.layer,k.direction,k.opacity]));
+    assert.deepEqual(keys[0],[40,0,3,80]);
+    assert.equal(keys[1][1],1);
+    // Moving layers remaps their keys; removing layers removes orphan keys.
+    await page.locator('.gdSceneLayer[data-layer="0"] [data-op="down"]').click();
+    assert.equal(await page.evaluate(()=>gdSceneDraft.timeline.keys.find(k=>k.direction===3&&k.opacity===80).layer),1);
+    await page.locator('.gdSceneLayer[data-layer="1"] [data-op="up"]').click();
+    assert.equal(await page.evaluate(()=>gdSceneDraft.timeline.keys.find(k=>k.direction===3&&k.opacity===80).layer),0);
+    await page.locator('#gdTimelineLayer').selectOption('3');
+    await page.locator('#gdTimelineScrub').evaluate(e=>{e.value=60;e.dispatchEvent(new Event('input',{bubbles:true}))});
+    await page.locator('#gdTimelineAdd').click();
+    await page.locator('.gdSceneLayer[data-layer="3"] [data-op="remove"]').click();
+    assert.equal(await page.evaluate(()=>gdSceneDraft.timeline.keys.length),2);
+    await page.locator('#gdSceneAdd').click();
+    // Keep the max number of keys and selected advanced editor populated
+    // during every phone/desktop width measurement.
+    await page.evaluate(()=>{
+     gdTimelineLayer=0;
+     for(let tick of [10,20,30,50,60,70]){gdTimelineSeek(tick);document.getElementById('gdTimelineAdd').click()}
+    });
+    assert.equal(await page.locator('.gdTimelineMarker').count(),8);
+    assert(await page.locator('#gdTimelineAdd').isDisabled());
+    await assertSceneFits(page,name);
+    await page.locator('#gdTimelinePlay').click();
+    await page.waitForTimeout(350);
+    assert.equal(await page.locator('#gdTimelinePlay').textContent(),'Pause');
+    await page.locator('#gdTimelinePlay').click();
+    const saved=await page.evaluate(()=>gdSceneEncode(gdSceneDraft));
+    assert.equal(saved.length,554);
+    assert.equal(scenes.slots[0],'00'.repeat(129));
+    await page.locator('#gdSceneSave').click();
+    await page.waitForFunction(()=>document.getElementById('gdSceneStatus').textContent.includes('Scene saved.'));
+    assert.equal(scenes.slots[0],saved);
+    await page.locator('#gdScenePlay').click();
+    await page.waitForTimeout(500);
+    assert.equal(dev.state.seg[0].fx,232);
+    await page.locator('#gdSceneLaunch').click();
+    await page.waitForFunction(()=>!document.getElementById('gdSceneForm').disabled);
+    assert.equal(await page.evaluate(()=>gdSceneEncode(gdSceneDraft)),saved);
+    assert.equal(await page.locator('.gdTimelineMarker').count(),8);
+    page.once('dialog',dlg=>dlg.accept());
+    await page.locator('#gdSceneDelete').click();
+    await page.waitForFunction(()=>document.getElementById('gdSceneStatus').textContent.includes('Slot cleared.'));
+    assert.equal(scenes.slots[0],'00'.repeat(129));
+    await page.locator('#gdSceneClose').click();
+    scenes.version=1;delete scenes.timelineMax;
+    await page.locator('#gdSceneLaunch').click();
+    await page.waitForFunction(()=>!document.getElementById('gdSceneForm').disabled);
+    assert(!(await page.locator('#gdTimeline').isVisible()),'new UI works with legacy firmware');
     assert.deepEqual(errors,[]);
     await ctx.close();
     continue;
