@@ -215,6 +215,63 @@ const PALX={m:0,p:{0:[[0,85,0,171],[128,229,0,27],[255,85,0,171]],1:['r','r'],2:
     assert.equal(dev.state.seg[0].fx,234);assert.equal(JSON.stringify(dev.state.seg[0].col),themeCols);
     assert.equal(dev.state.seg[0].pal,0);
     assert.equal(JSON.stringify(dev.state.seg.map(g=>[g.start,g.stop,g.bri])),geometry);
+    // Portable files: preview, live play, safe persistent save, and editor import.
+    const portable=await page.evaluate(()=>{const p=gdSceneToPortable(gdHolidayScene(GD_HOLIDAY_CATALOG[0]).scene);p.name='AI Import Test';return p});
+    const importJSON=JSON.stringify(portable);
+    const importData=await page.evaluate(s=>gdSceneEncode(gdSceneImportText(s)),importJSON);
+    const bankBeforeImport=JSON.stringify(scenes.slots),writesBeforeImport=sceneWrites,liveBeforeImport=liveWrites;
+    await page.locator('#gdSceneImportLaunch').click();
+    await page.locator('#gdImportFile').setInputFiles({name:'AI-Scene.json',mimeType:'application/json',buffer:Buffer.from(importJSON)});
+    await page.waitForFunction(()=>!document.getElementById('gdImportPlay').disabled);
+    assert.equal(await page.locator('#gdImportName').textContent(),'AI Import Test');
+    assert.equal(JSON.stringify(scenes.slots),bankBeforeImport);assert.equal(liveWrites,liveBeforeImport);
+    for(const width of name==='phone'?[320,375,390,440]:[1280]){
+     const previous=page.viewportSize();await page.setViewportSize({width,height:previous.height});
+     const fit=await page.locator('#gdSceneImportDialog').evaluate(d=>{
+      const r=d.getBoundingClientRect();
+      return d.scrollWidth<=d.clientWidth+1&&r.left>=-.5&&r.right<=innerWidth+.5&&[...d.querySelectorAll('input,textarea,canvas,button')].filter(e=>e.getBoundingClientRect().width>0).every(e=>{const b=e.getBoundingClientRect();return b.left>=r.left-1&&b.right<=r.right+1});
+     });
+     assert(fit,name+' import fits '+width);await page.setViewportSize(previous);
+    }
+    await page.locator('#gdImportPlay').click();
+    await page.waitForFunction(()=>!document.getElementById('gdSceneImportDialog').open);
+    assert.equal(scenes.live,importData);assert.equal(dev.state.seg[0].fx,232);assert.equal(dev.state.seg[0].c3,8);
+    assert.equal(JSON.stringify(scenes.slots),bankBeforeImport);assert.equal(sceneWrites,writesBeforeImport);
+    const legacy=JSON.stringify({gdScene:{id:123,slot:0,expected:0,data:importData},seg:{start:999,fx:0},on:false});
+    await page.locator('#gdSceneImportLaunch').click();
+    await page.locator('#gdImportText').fill(legacy);
+    await page.waitForFunction(()=>!document.getElementById('gdImportSave').disabled);
+    await page.locator('#gdImportSave').click();
+    await page.waitForFunction(()=>!document.getElementById('gdSceneImportDialog').open);
+    assert.equal(scenes.slots[0],occupied);assert.equal(scenes.slots[2],importData);assert.equal(sceneWrites,writesBeforeImport+1);
+    assert.equal(dev.state.seg[0].fx,232);assert.equal(dev.state.seg[0].c3,2);
+    assert.equal(JSON.stringify(dev.state.seg.map(g=>[g.start,g.stop,g.bri])),geometry);
+    // Identical imports reuse a slot; malformed inputs cannot write anything.
+    await page.locator('#gdSceneImportLaunch').click();
+    await page.locator('#gdImportText').fill('{invalid');
+    await page.waitForFunction(()=>document.getElementById('gdImportStatus').textContent.includes('JSON')&&document.getElementById('gdImportPreview').hidden);
+    assert(await page.locator('#gdImportSave').isDisabled());
+    await page.locator('#gdImportText').fill(importJSON);
+    await page.waitForFunction(()=>!document.getElementById('gdImportSave').disabled);
+    await page.locator('#gdImportSave').click();
+    await page.waitForFunction(()=>!document.getElementById('gdSceneImportDialog').open);
+    assert.equal(sceneWrites,writesBeforeImport+1);
+    await page.locator('#gdSceneImportLaunch').click();
+    await page.locator('#gdImportText').fill(importJSON);
+    await page.waitForFunction(()=>!document.getElementById('gdImportEdit').disabled);
+    await page.locator('#gdImportEdit').click();
+    await page.waitForFunction(()=>document.getElementById('gdSceneDialog').open&&!document.getElementById('gdSceneForm').disabled);
+    assert.equal(await page.inputValue('#gdSceneName'),'AI Import Test');
+    assert.equal(await page.evaluate(()=>gdSceneEncode(gdSceneDraft)),importData);
+    assert(!(await page.locator('#gdSceneLiveToggle').isChecked()));
+    assert.equal(sceneWrites,writesBeforeImport+1);
+    const downloadPromise=page.waitForEvent('download');
+    await page.locator('#gdSceneExport').click();
+    const download=await downloadPromise;
+    assert.equal(download.suggestedFilename(),'AI-Import-Test.json');
+    const exported=require('node:fs').readFileSync(await download.path(),'utf8');
+    assert.equal(await page.evaluate(s=>gdSceneEncode(gdSceneImportText(s)),exported),importData);
+    page.once('dialog',dlg=>dlg.accept());await page.locator('#gdSceneClose').click();
     // Legacy firmware still uses the saved-scene-only path.
     delete scenes.liveSlot;delete scenes.live;
     scenes.version=1;delete scenes.timelineMax;

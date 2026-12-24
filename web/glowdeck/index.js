@@ -4514,6 +4514,7 @@ function gdBadges(c){
 function gdPick(c){gdCat=c;gId('gdSearch').value='';gdRender();gId('gdCats').querySelector('[aria-pressed=true]')?.scrollIntoView({block:'nearest',inline:'center'});gId('Effects').scrollTop=0}
 function gdRender(){
  gId('gdSceneLaunch').hidden=!gdSceneSupported();
+ const importLaunch=gId('gdSceneImportLaunch');if(importLaunch)importLaunch.hidden=!gdSceneSupported();
  const holidays=gId('gdHolidayLaunch');if(holidays)holidays.hidden=!gdHolidaySupported();
  if(gdSceneSupported())gdSceneCatalog();
  let grid=gId('gdGrid'),q=gId('gdSearch').value.trim().toLowerCase();
@@ -5101,6 +5102,158 @@ function gdHolidayScene(theme){
  add(1,0,{});add(1,1,{});add(1,2,{});
  scene.timeline.keys.sort(gdTimelineSort);
  return {name,description,scene,colors:[a,b,c,d]};
+}
+
+// Portable scene JSON v1 is independent of the controller's binary record
+// version, selected slot, segment IDs and device configuration. All parsed
+// values are converted to ordinary scene data, never executed as API commands.
+const GD_PORTABLE_FORMAT='glowdeck-scene',GD_PORTABLE_LIMIT=65536;
+const GD_PORTABLE_PATTERNS=['solid','bands','wave','comet','pools','sparkle'];
+const GD_PORTABLE_DIRECTIONS=['forward','reverse','center-out','ends-in'];
+const GD_PORTABLE_BLENDS=['over','add','screen','lighten'];
+const GD_PORTABLE_MODES=['loop','ping-pong','once'];
+const GD_PORTABLE_FIELDS=['pattern','direction','colorA','colorB','whiteA','whiteB','speed','opacity','colorCycle','pulseRate'];
+function gdPortableObject(value,path,fields){
+ if(!value||typeof value!=='object'||Array.isArray(value))throw Error(path+' must be an object.');
+ for(const key of Object.keys(value))if(!fields.includes(key))throw Error(path+' has an unknown field: '+key);
+ return value;
+}
+function gdPortableNumber(value,min,max,path,integer=true){
+ if(typeof value!=='number'||!Number.isFinite(value)||value<min||value>max||integer&&!Number.isInteger(value))
+  throw Error(path+' must be '+(integer?'an integer':'a number')+' from '+min+' to '+max+'.');
+ return value;
+}
+function gdPortableEnum(value,values,path){
+ const index=values.indexOf(value);
+ if(index<0)throw Error(path+' must be one of: '+values.join(', ')+'.');
+ return index;
+}
+function gdPortableColor(value,white,path){
+ if(typeof value!=='string'||!/^#[0-9a-fA-F]{6}$/.test(value))throw Error(path+' must be #RRGGBB.');
+ return [...[1,3,5].map(i=>parseInt(value.slice(i,i+2),16)),white];
+}
+function gdPortableTime(value,min,max,path){
+ const v=gdPortableNumber(value,min,max,path,false)*10;
+ if(Math.abs(v-Math.round(v))>1e-7)throw Error(path+' must have at most one decimal place.');
+ return Math.round(v);
+}
+function gdPortableTarget(record,base,path){
+ // Partial keyframes inherit the preceding key on the SAME layer, in time order.
+ const out={...base,from:base.from.slice(),to:base.to.slice()};
+ if('pattern' in record)out.pattern=gdPortableEnum(record.pattern,GD_PORTABLE_PATTERNS,path+'.pattern');
+ if('direction' in record)out.direction=gdPortableEnum(record.direction,GD_PORTABLE_DIRECTIONS,path+'.direction');
+ if('speed' in record)out.motion=Math.round(gdPortableNumber(record.speed,0,65535/256,path+'.speed',false)*256);
+ for(const [key,field] of [['opacity','opacity'],['colorCycle','color'],['pulseRate','pulse']])
+  if(key in record)out[field]=gdPortableNumber(record[key],0,255,path+'.'+key);
+ for(const [c,w,field] of [['colorA','whiteA','from'],['colorB','whiteB','to']]){
+  if(c in record)out[field]=gdPortableColor(record[c],out[field][3],path+'.'+c);
+  if(w in record)out[field][3]=gdPortableNumber(record[w],0,255,path+'.'+w);
+ }
+ return out;
+}
+function gdSceneFromPortable(obj){
+ gdPortableObject(obj,'Scene',['format','version','name','background','backgroundWhite','layers','timeline']);
+ if(obj.format!==GD_PORTABLE_FORMAT||obj.version!==1)throw Error('Expected format "glowdeck-scene", version 1.');
+ if(typeof obj.name!=='string'||!/^[A-Za-z0-9 _-]{1,23}$/.test(obj.name)||!obj.name.trim())throw Error('Name must be 1–23 letters, numbers, spaces, dashes or underscores.');
+ if(!Array.isArray(obj.layers)||obj.layers.length<1||obj.layers.length>4)throw Error('Use 1–4 layers.');
+ const scene={name:obj.name,base:gdPortableColor(obj.background??'#000000',gdPortableNumber(obj.backgroundWhite??0,0,255,'backgroundWhite'),'background'),background:255,layers:[],from:[],to:[]};
+ obj.layers.forEach((layer,i)=>{
+  const path='Layer '+(i+1);
+  gdPortableObject(layer,path,[...GD_PORTABLE_FIELDS,'blend','source','width','gap','pulseMin','pulseMax','positionOffset','colorOffset','pulseOffset','sparkleDensity']);
+  if(!('colorA' in layer))throw Error(path+'.colorA is required.');
+  const target=gdPortableTarget(layer,{pattern:0,direction:0,opacity:255,motion:1024,color:0,pulse:0,from:[255,255,255,0],to:[255,255,255,0]},path);
+  if(!('colorB' in layer))target.to=target.from.slice();
+  if('whiteB' in layer)target.to[3]=gdPortableNumber(layer.whiteB,0,255,path+'.whiteB');
+  const num=(key,lo,hi,otherwise)=>gdPortableNumber(key in layer?layer[key]:otherwise,lo,hi,path+'.'+key);
+  const source=gdPortableEnum(layer.source??('colorB' in layer?'gradient':'solid'),['solid','gradient'],path+'.source')===1?3:0;
+  const low=num('pulseMin',0,255,255),high=num('pulseMax',0,255,255);
+  if(low>high)throw Error(path+'.pulseMin cannot exceed pulseMax.');
+  scene.layers.push([target.pattern,target.direction,gdPortableEnum(layer.blend??'over',GD_PORTABLE_BLENDS,path+'.blend'),source,
+   num('width',1,64,8),num('gap',0,63,8),target.motion,target.color,target.pulse,low,high,target.opacity,
+   num('positionOffset',0,255,0),num('colorOffset',0,255,0),num('pulseOffset',0,255,0),num('sparkleDensity',0,255,18)]);
+  scene.from.push(target.from);scene.to.push(target.to);
+ });
+ if('timeline' in obj){
+  const t=gdPortableObject(obj.timeline,'Timeline',['duration','mode','keyframes']);
+  const duration=gdPortableTime(t.duration,1,120,'Timeline.duration');
+  if(!Array.isArray(t.keyframes)||t.keyframes.length>GD_TIMELINE_MAX)throw Error('Use 0–8 keyframes total.');
+  const entries=t.keyframes.map((key,i)=>{
+   const path='Keyframe '+(i+1);gdPortableObject(key,path,[...GD_PORTABLE_FIELDS,'time','layer']);
+   return {key,path,tick:gdPortableTime(key.time,.1,duration/10,path+'.time'),layer:gdPortableNumber(key.layer,1,scene.layers.length,path+'.layer')-1};
+  }).sort(gdTimelineSort);
+  const last=scene.layers.map((_,i)=>gdTimelineBase(scene,i));
+  scene.timeline={duration,mode:gdPortableEnum(t.mode??'loop',GD_PORTABLE_MODES,'Timeline.mode'),keys:[]};
+  entries.forEach(({key,path,tick,layer})=>{
+   if(last[layer].tick===tick)throw Error(path+' duplicates another key at the same time and layer.');
+   const value={...gdPortableTarget(key,last[layer],path),tick,layer};last[layer]=value;scene.timeline.keys.push(value);
+  });
+ }
+ return gdSceneDecode(gdSceneEncode(scene)); // native codec is the final authority.
+}
+function gdSceneToPortable(scene){
+ // Validate and canonicalize before exporting, including an unsaved draft.
+ scene=gdSceneDecode(gdSceneEncode(scene));
+ if(!scene)throw Error('No scene to export.');
+ const hex=c=>'#'+c.slice(0,3).map(x=>x.toString(16).padStart(2,'0')).join('').toUpperCase();
+ const target=k=>({pattern:GD_PORTABLE_PATTERNS[k.pattern],direction:GD_PORTABLE_DIRECTIONS[k.direction],
+  colorA:hex(k.from),colorB:hex(k.to),whiteA:k.from[3],whiteB:k.to[3],
+  speed:k.motion/256,opacity:k.opacity,colorCycle:k.color,pulseRate:k.pulse});
+ const out={format:GD_PORTABLE_FORMAT,version:1,name:scene.name,background:hex(scene.base),backgroundWhite:scene.base[3],
+  layers:scene.layers.map((l,i)=>({...target(gdTimelineBase(scene,i)),source:l[3]===3?'gradient':'solid',blend:GD_PORTABLE_BLENDS[l[2]],
+   width:l[4],gap:l[5],pulseMin:l[9],pulseMax:l[10],positionOffset:l[12],colorOffset:l[13],pulseOffset:l[14],sparkleDensity:l[15]}))};
+ if(scene.timeline)out.timeline={duration:scene.timeline.duration/10,mode:GD_PORTABLE_MODES[scene.timeline.mode],
+  keyframes:scene.timeline.keys.map(k=>({time:k.tick/10,layer:k.layer+1,...target(k)}))};
+ return out;
+}
+function gdSceneImportText(text){
+ if(typeof text!=='string'||text.length>GD_PORTABLE_LIMIT)throw Error('Choose a JSON file smaller than 64 KB.');
+ let input=text.replace(/^\uFEFF/,'').trim();
+ // AI chat output is often wrapped in a single Markdown JSON code fence.
+ const fence=input.match(/^```(?:json)?\s*\n([\s\S]*?)\n?```$/i);if(fence)input=fence[1];
+ let obj;try{obj=JSON.parse(input)}catch(e){throw Error('Invalid JSON. Paste the complete JSON object with no extra commentary.')}
+ if(!obj||typeof obj!=='object'||Array.isArray(obj))throw Error('Expected one scene JSON object.');
+ if(obj.format===GD_PORTABLE_FORMAT)return gdSceneFromPortable(obj);
+ // Older installer JSON: read the canonical data ONLY. Ignore its id, slot,
+ // expected CRC, restart and any unrelated state commands. No raw POST.
+ if(obj.gdScene&&typeof obj.gdScene.data==='string'){
+  const scene=gdSceneDecode(obj.gdScene.data.toLowerCase());if(!scene)throw Error('This installer contains an empty scene.');
+  return scene;
+ }
+ if('seg' in obj||'psave' in obj||'playlist' in obj)throw Error('This is a WLED preset, not a scene. Import the scene JSON or the original scene installer.');
+ throw Error('Expected a GlowDeck scene JSON (format "glowdeck-scene", version 1).');
+}
+function gdSceneAIPrompt(){
+ return `Create one original LED scene for GlowDeck outdoor house lights. Ask which holiday, mood, colors and animation length I want if not specified. Return only a valid JSON object using the following format, no extra text.
+
+{
+  "format": "glowdeck-scene",
+  "version": 1,
+  "name": "Festive Roofline",
+  "background": "#081409",
+  "layers": [
+    {"pattern":"bands","direction":"forward","source":"gradient","blend":"over","colorA":"#CC1234","colorB":"#FFF3DC","width":8,"gap":8,"speed":4,"opacity":0},
+    {"pattern":"comet","direction":"center-out","source":"gradient","blend":"screen","colorA":"#0DBB53","colorB":"#FFD478","width":12,"gap":18,"speed":8,"opacity":0}
+  ],
+  "timeline": {
+    "duration": 24,
+    "mode": "loop",
+    "keyframes": [
+      {"time":6,"layer":1,"opacity":240,"speed":6},
+      {"time":15,"layer":2,"opacity":220,"speed":14},
+      {"time":24,"layer":1,"opacity":0,"speed":4},
+      {"time":24,"layer":2,"opacity":0,"speed":8}
+    ]
+  }
+}
+
+Rules:
+- Use 1–4 layers, ordered back to front; name 1–23 ASCII letters, digits, spaces, _ or -.
+- All RGB colors must be "#RRGGBB". Optional backgroundWhite, whiteA, whiteB are 0–255 (default 0).
+- Patterns: solid, bands, wave, comet, pools, sparkle. Directions: forward, reverse, center-out, ends-in. Sources: solid, gradient. Blends: over, add, screen, lighten. colorA is required; colorB is optional and implies gradient unless source is explicit.
+- width 1–64 pixels; gap 0–63 pixels; speed 0–255.996 pixels/sec (decimal allowed); opacity, colorCycle, pulseRate, pulseMin, pulseMax, positionOffset, colorOffset, pulseOffset, sparkleDensity integer 0–255. pulseMin <= pulseMax. Default opacity 255, speed 4, pulseMin and pulseMax 255, no color cycle or pulse.
+- Timeline optional; duration 1–120 seconds; mode loop, ping-pong or once. At most 8 keyframes TOTAL. Each time 0.1–duration, one decimal at most. layer is 1-based. No duplicate layer/time. At time zero base layer settings apply. Each keyframe may set pattern, direction, colorA, colorB, whiteA, whiteB, speed, opacity, colorCycle, pulseRate; omitted settings inherit the prior keyframe on that layer. Other fields cannot vary over time. Color, rates and opacity interpolate; pattern/direction change at the keyframe.
+- Make motion and color changes complementary and deliberate. Avoid rapid whole-house flashing. For seamless loops make moving layers fade to zero at both ends, leaving the same background; or use ping-pong. Keep within all limits, do not include LED counts, Wi-Fi settings, segment IDs, preset commands, or binary data.
+`;
 }
 
 function gdPaint(canvas,t){
@@ -6674,7 +6827,7 @@ function gdSceneSupported(){return Array.isArray(eJson)&&eJson.some(e=>Number(e.
 function gdSceneReset(){
  gdSceneVersion=1;gdTimelineReset();gdLiveSupported=false;gdLiveScene=null;gdLiveBusy=false;gdLivePending=null;gdLiveTask=null;clearTimeout(gdLiveTimer);gdEditorLive=false;gdEditorTargets=[];gdEditorColors=null;
  gdSceneSlots=[];gdSceneLoaded=false;gdSceneLoading=null;gdSceneDraft=null;gdSceneBusy=false;gdSceneDirty=false;gdSceneBaseline='';gdSceneTargets=null;gdSceneUndo=null;
- gId('gdSceneDialog')?.close();gId('gdHolidayDialog')?.close();gId('gdThemeDialog')?.close();
+ gId('gdSceneImportDialog')?.close();gId('gdSceneDialog')?.close();gId('gdHolidayDialog')?.close();gId('gdThemeDialog')?.close();
 }
 function gdSceneRequest(url,opts={}){const ac=new AbortController(),timer=setTimeout(()=>ac.abort(),5000);return fetch(url,{...opts,signal:ac.signal}).finally(()=>clearTimeout(timer))}
 async function gdSceneFetch(){
@@ -6852,6 +7005,148 @@ async function gdSaveLiveForPreset(){
  if(v.slots[slot]!==v.live)await gdWriteScene(slot,v.live,v.slots[slot],gen);
  await gdApplyState(targets.map(g=>({id:g.id,fx:232,c3:slot,fxdef:false})),gen);
 }
+// ---------- Portable scene exchange (browser-only) ----------
+let gdImportedScene=null,gdImportGeneration=0,gdImportTimer=null,gdImportReady=false,gdImportBusy=false,gdImportEpoch=0,gdImportTargets=[];
+function gdSceneDownload(scene){
+ const portable=gdSceneToPortable(scene);
+ const blob=new Blob([JSON.stringify(portable,null,2)+'\n'],{type:'application/json'});
+ const url=URL.createObjectURL(blob),a=d.createElement('a');
+ a.href=url;a.download=portable.name.replace(/ +/g,'-')+'.json';d.body.append(a);a.click();a.remove();
+ setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+function gdImportStatus(text){gId('gdImportStatus').textContent=text}
+function gdImportRefresh(){
+ const scene=gdImportedScene,preview=gId('gdImportPreview'),compatible=scene&&gdImportReady&&(!scene.timeline||gdSceneVersion===2);
+ preview.hidden=!scene;
+ gId('gdImportPlay').hidden=!gdLiveSupported;
+ gId('gdImportPlay').disabled=gdImportBusy||!compatible||!gdLiveSupported;
+ gId('gdImportSave').disabled=gdImportBusy||!compatible;
+ gId('gdImportEdit').disabled=gdImportBusy||!compatible;
+ if(!scene)return;
+ gId('gdImportName').textContent=scene.name;
+ gId('gdImportSummary').textContent=scene.layers.length+' layer'+(scene.layers.length===1?'':'s')+
+  (scene.timeline?' · '+(scene.timeline.duration/10)+'s · '+GD_PORTABLE_MODES[scene.timeline.mode]+' · '+scene.timeline.keys.length+' keyframes':' · Continuous layered animation');
+ const cv=gId('gdImportCanvas');cv.holidayPreset={scene};cv.holidayOffset=scene.timeline?scene.timeline.duration*.035:.35;cv.holidayEpoch=gdImportEpoch;
+ gdHolidayPaint(cv,cv.holidayOffset);
+ if(!gdImportReady)gdImportStatus('Preview only. Reading controller capabilities…');
+ else if(!compatible)gdImportStatus('This timeline needs newer firmware. Static scenes can still be imported.');
+ else gdImportStatus('Ready. Play without saving, or save to the first available scene slot.');
+}
+function gdImportValidate(){
+ clearTimeout(gdImportTimer);gdImportedScene=null;
+ const source=gId('gdImportText').value;
+ if(!source.trim()){gdImportRefresh();gdImportStatus('Choose a JSON file or paste a scene.');return}
+ try{
+  gdImportedScene=gdSceneImportText(source);
+  gdImportEpoch=performance.now();gdImportRefresh();
+ }catch(e){gdImportedScene=null;gdImportRefresh();gdImportStatus(e.message)}
+}
+function gdImportLock(yes){
+ gdImportBusy=yes;
+ const dlg=gId('gdSceneImportDialog');if(!dlg)return;
+ for(const id of ['gdImportFile','gdImportText','gdImportPromptBtn','gdImportExample','gdImportClose'])gId(id).disabled=yes;
+ for(const id of ['gdImportPlay','gdImportSave','gdImportEdit'])gId(id).disabled=yes||!gdImportedScene||!gdImportReady||!!gdImportedScene.timeline&&gdSceneVersion!==2||(id==='gdImportPlay'&&!gdLiveSupported);
+}
+async function gdImportAction(action){
+ const dlg=gId('gdSceneImportDialog'),gen=gdGen,session=gdImportGeneration,scene=gdImportedScene;
+ if(gdImportBusy||!scene||!gdImportReady)return;
+ const editor=gId('gdSceneDialog'),wasOpen=editor?.open;
+ if(wasOpen&&gdSceneDirty&&!confirm('Replace the current unsaved scene draft? Your saved scenes will not change.'))return;
+ const ids=gdImportTargets.slice();gdImportLock(true);
+ let committedSlot=null;
+ try{
+  if(wasOpen)await gdFlushLive();
+  if(gen!==gdGen||session!==gdImportGeneration)throw Error('Controller changed');
+  const v=await gdSceneFetch();
+  if(scene.timeline&&v.version!==2)throw Error('Install timeline-capable firmware before playing this scene.');
+  if(action==='edit'){
+   dlg.close();if(wasOpen)editor.close();
+   await gdSceneOpen(ids,null,scene,true);return;
+  }
+  if(!ids.length)throw Error('Select at least one lighting segment first.');
+  const state=await gdGetState(gen);
+  const targets=gdSceneTargetSegs(ids,state.seg.filter(g=>g.stop>g.start),state.mainseg);
+  if(targets.length!==ids.length)throw Error('Selected segments changed. Reopen Import scene.');
+  if(action==='play'){
+   gdImportStatus('Playing on selected lights…');
+   await gdPlayLive(scene,ids,null,gen);
+  }else{
+   const data=gdSceneEncode(scene);
+   let slot=v.slots.indexOf(data);
+   if(slot<0)slot=v.slots.findIndex(x=>x===gdSceneEncode(null));
+   if(slot<0)throw Error('All eight scene slots are full. Open in Scene Builder to select a slot to replace.');
+   gdImportStatus('Saving to scene '+(slot+1)+'…');
+   if(v.slots[slot]!==data)await gdWriteScene(slot,data,v.slots[slot],gen);
+   committedSlot=slot;
+   await gdApplyState(targets.map(g=>({id:g.id,fx:232,c3:slot,pal:0,fxdef:false,col:gdSceneSummaryColors(scene)})),gen);
+  }
+  if(gen!==gdGen||session!==gdImportGeneration)return;
+  dlg.close();if(wasOpen)editor.close();
+  showToast(action==='play'?(isOn?'Playing ':'Applied (lights off): ')+scene.name:
+   'Saved '+scene.name+' in scene '+(committedSlot+1)+(isOn?' · Playing':' · Lights off'));
+ }catch(e){if(gen===gdGen&&session===gdImportGeneration)gdImportStatus((committedSlot===null?'':'Scene '+(committedSlot+1)+' was saved, but playback was not confirmed. ')+e.message)}
+ finally{if(gen===gdGen&&session===gdImportGeneration)gdImportLock(false)}
+}
+async function gdSceneImportOpen(){
+ if(!gdSceneSupported())return;
+ let dlg=gId('gdSceneImportDialog');
+ if(!dlg){
+  dlg=d.createElement('dialog');dlg.id='gdSceneImportDialog';dlg.className='sheet gdSceneImportDialog';dlg.setAttribute('aria-labelledby','gdImportTitle');
+  dlg.innerHTML='<div class="sheeth"><span id="gdImportTitle">Import scene</span><button type="button" class="btn" id="gdImportClose">Close</button></div>'+
+   '<label class="gdImportFile">Choose a scene JSON file<input id="gdImportFile" type="file" accept=".json,application/json,text/plain"></label>'+
+   '<label>Or paste JSON<textarea id="gdImportText" rows="4" placeholder="Paste a scene from ChatGPT or another AI..." spellcheck="false" autocomplete="off"></textarea></label>'+
+   '<div class="gdImportTools"><button type="button" class="btn" id="gdImportPromptBtn">Copy AI prompt</button><button type="button" class="btn" id="gdImportExample">Download example</button></div>'+
+   '<div id="gdImportPromptBox" hidden><label>AI instructions<textarea id="gdImportPrompt" readonly rows="6" spellcheck="false"></textarea></label><p class="gdSceneHelp">Paste these instructions into an AI chat, ask for your animation, then import the JSON it returns.</p></div>'+
+   '<section id="gdImportPreview" hidden><b id="gdImportName"></b><small id="gdImportSummary"></small><canvas id="gdImportCanvas" width="440" height="66" aria-label="Animated scene preview"></canvas>'+
+   '<div class="gdImportActions"><button type="button" class="btn gdImportPrimary" id="gdImportPlay" hidden>Play on lights</button><button type="button" class="btn gdImportPrimary" id="gdImportSave">Save &amp; play</button><button type="button" class="btn" id="gdImportEdit">Open in Scene Builder</button></div></section>'+
+   '<p id="gdImportStatus" role="status"></p><p class="gdSceneHelp">Previewing a file never changes your lights. Saving uses an empty slot or reuses an identical scene. No existing slots are overwritten.</p>';
+  d.body.append(dlg);
+  gId('gdImportClose').onclick=()=>{if(!gdImportBusy)dlg.close()};
+  dlg.addEventListener('cancel',e=>{if(gdImportBusy)e.preventDefault()});
+  dlg.addEventListener('close',()=>{clearTimeout(gdImportTimer);gdImportedScene=null;gdImportBusy=false;gdImportGeneration++});
+  gId('gdImportText').oninput=()=>{
+   gdImportGeneration++;const session=gdImportGeneration;
+   clearTimeout(gdImportTimer);gdImportedScene=null;gdImportRefresh();
+   gdImportTimer=setTimeout(()=>{if(session===gdImportGeneration&&dlg.open)gdImportValidate()},120);
+  };
+  gId('gdImportFile').onchange=async e=>{
+   const file=e.target.files[0];if(!file)return;
+   const session=++gdImportGeneration;gdImportedScene=null;gdImportRefresh();
+   try{
+    if(file.size>GD_PORTABLE_LIMIT)throw Error('Choose a JSON file smaller than 64 KB.');
+    const text=await file.text();
+    if(session!==gdImportGeneration||!dlg.open)return;
+    gId('gdImportText').value=text;gdImportValidate();
+   }catch(err){if(session===gdImportGeneration)gdImportStatus(err.message)}
+  };
+  gId('gdImportPromptBtn').onclick=async()=>{
+   const box=gId('gdImportPromptBox'),area=gId('gdImportPrompt');
+   area.value=gdSceneAIPrompt();box.hidden=false;
+   try{if(navigator.clipboard&&window.isSecureContext){await navigator.clipboard.writeText(area.value);showToast('AI prompt copied');return}}catch(e){}
+   area.focus();area.select();area.setSelectionRange(0,area.value.length);
+   try{if(d.execCommand('copy')){showToast('AI prompt copied');return}}catch(e){}
+   showToast('Select and copy the AI instructions.');
+  };
+  gId('gdImportExample').onclick=()=>gdSceneDownload(gdHolidayScene(GD_HOLIDAY_CATALOG[0]).scene);
+  gId('gdImportPlay').onclick=()=>gdImportAction('play');
+  gId('gdImportSave').onclick=()=>gdImportAction('save');
+  gId('gdImportEdit').onclick=()=>gdImportAction('edit');
+ }
+ if(dlg.open)return;
+ gdImportGeneration++;gdImportedScene=null;gdImportReady=false;gdImportBusy=false;
+ gdImportTargets=gId('gdSceneDialog')?.open?gdEditorTargets.slice():gdSceneTargetSegs().map(g=>g.id);
+ gId('gdImportText').value='';gId('gdImportFile').value='';gId('gdImportPromptBox').hidden=true;
+ dlg.showModal();gdImportLock(false);gdImportValidate();
+ const gen=gdGen;
+ try{await gdSceneFetch();if(gen===gdGen&&dlg.open&&!gdImportBusy){gdImportReady=true;gdImportRefresh()}}
+ catch(e){if(gen===gdGen&&dlg.open)gdImportStatus('Could not read the controller. Preview is available; reopen to retry.')}
+}
+setInterval(()=>{
+ const dlg=gId('gdSceneImportDialog');if(!dlg?.open||!gdImportedScene||d.hidden)return;
+ const cv=gId('gdImportCanvas');
+ gdHolidayPaint(cv,cv.holidayOffset+(gdMotion.matches?0:(performance.now()-gdImportEpoch)/1000));
+},120);
+
 function gdSceneCatalog(){
  if(gdSceneLoaded||gdSceneLoading)return;
  const gen=gdGen;
@@ -7026,13 +7321,13 @@ function gdSceneLock(yes){
  gdSceneBusy=yes;const f=gId('gdSceneForm');if(f)f.disabled=yes;
  const close=gId('gdSceneClose');if(close)close.disabled=yes;
 }
-async function gdSceneOpen(targets=null,initialSlot=null,initialDraft=null){
+async function gdSceneOpen(targets=null,initialSlot=null,initialDraft=null,imported=false){
  if(!gdSceneSupported())return;
  let dlg=gId('gdSceneDialog');
  if(!dlg){
   dlg=d.createElement('dialog');dlg.id='gdSceneDialog';dlg.className='sheet gdSceneDialog';dlg.setAttribute('aria-labelledby','gdSceneTitle');
   dlg.innerHTML='<div class="sheeth"><span id="gdSceneTitle">Scene Builder</span><button id="gdSceneClose" class="btn" type="button">Close</button></div>'+
-   '<fieldset id="gdSceneForm"><div class="gdSceneTop"><label>Scene slot<select id="gdSceneSlot"></select></label><label>Scene name<input id="gdSceneName" maxlength="23" autocomplete="off"></label></div>'+
+   '<fieldset id="gdSceneForm"><div class="gdSceneExchange"><button class="btn" type="button" id="gdSceneImport">Import JSON</button><button class="btn" type="button" id="gdSceneExport">Export JSON</button></div><div class="gdSceneTop"><label>Scene slot<select id="gdSceneSlot"></select></label><label>Scene name<input id="gdSceneName" maxlength="23" autocomplete="off"></label></div>'+
     '<div id="gdSceneLiveBox" hidden><button class="btn gdScenePrimary" type="button" id="gdSceneLivePlay">Play on lights</button><label class="gdSceneLiveToggle"><input type="checkbox" id="gdSceneLiveToggle" checked> Live updates on lights</label><p class="gdSceneHelp">Changes play immediately, without saving. Save scene to keep them after reboot.</p></div>'+
    '<label>Color theme<select id="gdSceneTheme">'+gdThemeOptions()+'</select></label>'+
    '<div class="gdSceneFields" id="gdSceneQuick"><label>Motion speed <output id="gdSceneMotionOut">100%</output><input type="range" id="gdSceneMotion" min="0" max="200" value="100"></label><label>Animation intensity <output id="gdSceneIntensityOut">100%</output><input type="range" id="gdSceneIntensity" min="0" max="200" value="100"></label></div>'+
@@ -7044,6 +7339,8 @@ async function gdSceneOpen(targets=null,initialSlot=null,initialDraft=null){
    '<div id="gdSceneLayers"></div><div class="gdSceneActions"><button class="btn" type="button" id="gdSceneDelete">Clear slot</button><button class="btn" type="button" id="gdScenePlay">Play saved</button><button class="btn gdScenePrimary" type="button" id="gdSceneSave">Save scene</button></div></fieldset>'+
    '<p id="gdSceneStatus" role="status"></p><p class="gdSceneHelp">Layers blend bottom to top. Live updates are temporary; save a scene or use Save as preset to keep it. White is approximated on screen.</p>';
   d.body.append(dlg);
+  gId('gdSceneImport').onclick=gdSceneImportOpen;
+  gId('gdSceneExport').onclick=()=>{try{gdSceneDownload(gdSceneDraft)}catch(e){gdSceneMessage(e.message)}};
   gId('gdSceneClose').onclick=async()=>{if(!gdSceneBusy&&(!gdSceneDirty||gdEditorLive||confirm('Discard unsaved scene edits?'))){await gdFlushLive();dlg.close()}};
   gId('gdSceneLiveToggle').onchange=e=>{gdEditorLive=e.target.checked;if(gdEditorLive)gdQueueLive();else{clearTimeout(gdLiveTimer);gdLivePending=null;gdSceneMessage('Preview only · Lights keep playing the last applied scene')}};
   gId('gdSceneLivePlay').onclick=()=>{gdEditorLive=true;gId('gdSceneLiveToggle').checked=true;gdQueueLive()};
@@ -7098,7 +7395,7 @@ async function gdSceneOpen(targets=null,initialSlot=null,initialDraft=null){
  try{
   await gdSceneFetch();
   if(gen!==gdGen)return;
-  gdEditorLive=gdLiveSupported;gId('gdSceneLiveBox').hidden=!gdLiveSupported;gId('gdSceneLiveToggle').checked=gdEditorLive;
+  gdEditorLive=gdLiveSupported&&!imported;gId('gdSceneLiveBox').hidden=!gdLiveSupported;gId('gdSceneLiveToggle').checked=gdEditorLive;
   const current=gdSceneTargetSegs(gdEditorTargets)[0];gdEditorColors=gdThemeMatch(current)>=0?current.col.map(c=>c.slice()):null;const working=gdLiveSupported&&current?.fx===232&&current.c3===8?gdLiveScene:null;
   let slot=initialSlot!==null?Math.min(7,initialSlot):current?.fx===232?Math.min(7,current.c3):0;
   if(working&&!initialDraft){
@@ -7106,18 +7403,18 @@ async function gdSceneOpen(targets=null,initialSlot=null,initialDraft=null){
    else slot=0;
   }
   if(initialDraft){
-   if(initialDraft.timeline&&gdSceneVersion!==2)throw Error('This holiday timeline requires timeline-capable firmware.');
+   if(initialDraft.timeline&&gdSceneVersion!==2)throw Error('This timeline requires timeline-capable firmware.');
    const empty=gdSceneSlots.findIndex(x=>!x);
    if(initialSlot===null&&empty>=0)slot=empty;
-   if(!gdLiveSupported&&gdSceneSlots[slot]&&!confirm('All scene slots may be in use. Load this holiday as an unsaved draft in slot '+(slot+1)+'? Saving will replace '+gdSceneSlots[slot].name+'.')){
+   if(!imported&&!gdLiveSupported&&gdSceneSlots[slot]&&!confirm('All scene slots may be in use. Load this holiday as an unsaved draft in slot '+(slot+1)+'? Saving will replace '+gdSceneSlots[slot].name+'.')){
     dlg.close();gdSceneLock(false);return;
    }
   }
   gdSceneSelect(slot);
   if(initialDraft){
-   const themeIndex=GD_HOLIDAY_CATALOG.findIndex(t=>t.scene[0]===initialDraft.name);gdEditorColors=themeIndex>=0?gdColorTheme(themeIndex).col:null;
+   const themeIndex=GD_HOLIDAY_CATALOG.findIndex(t=>t.scene[0]===initialDraft.name);gdEditorColors=!imported&&themeIndex>=0?gdColorTheme(themeIndex).col:null;
    gdSceneDraft=JSON.parse(JSON.stringify(initialDraft));gdHolidayPreviewStart(gdSceneDraft);gdSceneDirty=true;gdSceneRender();
-   gdSceneMessage(gdLiveSupported?'Ready to play on lights. Saving is optional.':'Holiday timeline loaded as a draft. Save scene, then play.');
+   gdSceneMessage(imported?'Imported as a preview-only draft. Play on lights or save when ready.':gdLiveSupported?'Ready to play on lights. Saving is optional.':'Holiday timeline loaded as a draft. Save scene, then play.');
   }else if(working){gdSceneDraft=JSON.parse(JSON.stringify(working));gdHolidayPreviewStart(gdSceneDraft);gdSceneDirty=true;gdSceneRender();gdSceneMessage('Editing the live scene · Not saved')}
   else gdSceneMessage('Scenes are saved on this controller.');
  }catch(e){if(gen===gdGen){gdSceneMessage(e.message);gId('gdSceneForm').disabled=true;gId('gdSceneClose').disabled=false;gdSceneBusy=false;}return}

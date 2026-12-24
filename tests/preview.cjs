@@ -322,3 +322,51 @@ for(const original of themes.catalog){
 const withWhite=JSON.parse(JSON.stringify(tf));withWhite.from[0][3]=87;
 assert.equal(themes.recolor(withWhite,themes.theme(0)).from[0][3],87);
 console.log('81 theme/timeline combinations, endpoint continuity, color preservation and live motion/intensity scaling verified');
+
+// Portable v1 JSON is a lossless exchange format, not WLED API state.
+const exchange=vm.runInNewContext(source.slice(source.indexOf('function gdDot('),source.indexOf('const gdVisible='))+
+ '\n({to:gdSceneToPortable,from:gdSceneFromPortable,parse:gdSceneImportText,encode:gdSceneEncode,decode:gdSceneDecode,scene:gdHolidayScene,catalog:GD_HOLIDAY_CATALOG,randomize:gdSceneRandomize,prompt:gdSceneAIPrompt})');
+const records=[fixture,tf,...exchange.catalog.map(t=>exchange.scene(t).scene)];
+for(let i=0;i<150;i++)records.push(exchange.randomize(records[i%11],'triadic',i%2===0,rng(i+1000)).scene);
+for(const r of records){
+ const data=exchange.encode(r),portable=exchange.to(r),json=JSON.stringify(portable);
+ assert.equal(exchange.encode(exchange.parse(json)),data,'portable JSON must round-trip exactly');
+ assert.equal(exchange.encode(exchange.parse('```json\n'+json+'\n```')),data,'AI fenced JSON');
+ assert.equal(exchange.encode(exchange.parse(JSON.stringify({gdScene:{id:123,slot:7,expected:0,data},seg:{start:9999,fx:0},on:false}))),data,'legacy installer extracts only scene data');
+}
+const mini={format:'glowdeck-scene',version:1,name:'Example Import',layers:[
+ {colorA:'#ff0000',pattern:'bands',opacity:100},
+ {colorA:'#00FF00',colorB:'#ffcc66',whiteA:21,whiteB:32,pattern:'comet',direction:'center-out',speed:2.5}],
+ timeline:{duration:12.5,keyframes:[
+ {time:8,layer:2,opacity:220,colorA:'#fff8ee'},
+ {time:1,layer:2,speed:9.25,whiteB:0},
+ {time:3,layer:1,opacity:0}]}};
+const imported=exchange.from(mini);
+assert.equal(imported.timeline.duration,125);
+assert.equal(imported.timeline.keys[0].motion,9.25*256);
+assert.equal(imported.timeline.keys[2].motion,9.25*256,'inherit previous value on same layer after sort');
+assert.equal(imported.timeline.keys[2].from[3],21);
+assert.equal(imported.timeline.keys[2].to[3],0);
+assert.equal(imported.timeline.keys[2].pattern,3);
+assert.equal(imported.timeline.keys[2].opacity,220);
+assert.equal(imported.layers[1][3],3);
+for(const change of [
+ x=>x.version=2,x=>x.name='<img onerror=alert(1)>',x=>x.layers=[],x=>x.layers.push(...x.layers,...x.layers),
+ x=>x.layers[0].colorA='red',x=>x.layers[0].speed=256,x=>x.layers[0].opacity=-1,
+ x=>x.layers[0].width='8',x=>x.layers[0].pulseMin=200,x=>{x.layers[0].pulseMin=200;x.layers[0].pulseMax=100},
+ x=>x.layers[0].foo=1,x=>x.timeline.duration=121,x=>x.timeline.duration=12.55,
+ x=>x.timeline.keyframes[0].time=0,x=>x.timeline.keyframes[0].time=12.6,x=>x.timeline.keyframes[0].layer=0,
+ x=>x.timeline.keyframes.push(x.timeline.keyframes[0]),x=>x.timeline.keyframes.push(...Array(8).fill(x.timeline.keyframes[0])),
+ x=>x.timeline.keyframes[0].blend='screen',x=>x.seg={fx:232}
+]){
+ // pulseMin=200 alone is valid with default 255; check only invalid cases.
+ const copy=JSON.parse(JSON.stringify(mini));change(copy);
+ if(copy.layers?.[0]?.pulseMin===200&&copy.layers[0].pulseMax===undefined)continue;
+ assert.throws(()=>exchange.from(copy),'reject malformed scene '+JSON.stringify(copy));
+}
+assert.throws(()=>exchange.parse('x'.repeat(65537)));
+assert.throws(()=>exchange.parse('{"seg":{"fx":232,"c3":7}}'),/WLED preset/);
+assert.throws(()=>exchange.parse('{"gdScene":{"data":"'+ '00'.repeat(129)+'"}}'),/empty scene/);
+const promptExample=exchange.prompt().match(/\{\n  "format":[\s\S]*?\n\}\n\nRules:/)[0].split('\n\nRules:')[0];
+assert(exchange.parse(promptExample).timeline);
+console.log(records.length+' portable scenes round-tripped; partial keyframe inheritance, legacy compatibility, AI prompt and rejection tests passed');

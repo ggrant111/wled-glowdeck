@@ -28,6 +28,73 @@ compositor, not a Govee protocol or animation decoder.
    an existing slot. A full scene bank requires choosing a replacement in
    Scene Builder. Presets reference their saved slot, not a copy.
 
+## Import, share and generate with AI
+
+Open **Effects → Import scene**. Choose a scene JSON file from your phone or
+computer, or paste the JSON directly. GlowDeck validates it and animates a
+preview before making any change to the lights.
+
+- **Play on lights** uses the RAM-only scene on compatible firmware.
+- **Save & play** keeps the scene across reboot. It reuses an exact match
+  or chooses the first empty saved slot; it never overwrites an occupied
+  slot. If all eight are filled, open the scene editor to choose a replacement.
+- **Open in Scene Builder** lets you adjust an imported scene before playing
+  or saving it. Live updates are initially off.
+- **Export JSON** in Scene Builder downloads the current draft, including
+  all its layers and timeline keys. You can share the file, back it up, or
+  import it into another GlowDeck controller with compatible firmware.
+
+For an AI-generated animation, tap **Copy AI prompt** in Import scene.
+Paste those instructions into your preferred AI chat, describe the scene you
+want (holiday, colors, movement, duration, mood), then paste or select its
+returned JSON in GlowDeck. No AI account, API key or internet access is
+required on the device; generation happens in the external AI chat.
+The download example button provides a working file. Try
+[Christmas Spectacular](examples/Christmas-Spectacular.json), a 44-second
+show with three layers and eight keyframes.
+
+Portable scene JSON has its own format version, independent of firmware
+wire formats. For example:
+
+```json
+{
+  "format": "glowdeck-scene",
+  "version": 1,
+  "name": "Warm Holiday",
+  "background": "#100803",
+  "layers": [
+    {"pattern": "bands", "source": "gradient", "colorA": "#C91C35",
+     "colorB": "#F7E0A0", "width": 8, "gap": 12, "speed": 4},
+    {"pattern": "comet", "direction": "center-out", "blend": "screen",
+     "colorA": "#168040", "width": 6, "gap": 18, "speed": 8, "opacity": 0}
+  ],
+  "timeline": {
+    "duration": 20,
+    "mode": "loop",
+    "keyframes": [
+      {"time": 10, "layer": 2, "speed": 12, "opacity": 200},
+      {"time": 20, "layer": 2, "speed": 8, "opacity": 0}
+    ]
+  }
+}
+```
+
+The in-app prompt lists all accepted fields and ranges. Times are seconds,
+layer numbers are one-based, speed is pixels/second, opacity is 0–255,
+and colors are six-digit RGB hex strings with optional dedicated white
+channels. Missing keyframe values inherit the preceding values on that
+layer. Use up to four layers, eight timeline keys, and 120 seconds. Export
+includes all fields so a round trip preserves the native scene exactly.
+The preview is an approximation of the lights, not a physical roof layout.
+
+The earlier `Christmas-Show-Install.json` style (a `gdScene.data` record)
+also imports directly: GlowDeck validates and extracts the scene only,
+ignoring the requested slot, CRC, segment IDs and all other commands.
+A regular WLED preset referencing a scene slot is not a portable scene.
+Older scene firmware can play imported static scenes after saving; imported
+timelines need timeline-capable firmware. No import changes LED counts,
+segment geometry, Wi-Fi credentials or board configuration.
+
 ## Animate with keyframes
 
 1. Open a scene and configure the starting values for each layer. These

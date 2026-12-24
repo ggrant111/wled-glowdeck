@@ -2361,3 +2361,27 @@ dialog.sheet.gdThemeDialog{box-sizing:border-box;width:min(550px,100%);max-width
 .gdThemeSwatches i{display:block;width:clamp(18px,6vw,30px);height:28px;border-radius:6px;border:1px solid #ffffff26}
 .gdHolidayCard button[data-kind=edit]{width:100%}
 @media(min-width:640px){dialog.sheet.gdThemeDialog{margin:auto;border-radius:var(--gd-r-l)}}
+
+/* Scene exchange is narrow-screen friendly; pasted JSON never widens the sheet. */
+.gdSceneExchange,.gdImportTools,.gdImportActions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;min-width:0}
+.gdSceneDialog .gdSceneExchange .btn{width:100%}
+dialog.sheet.gdSceneImportDialog{box-sizing:border-box;width:min(620px,100%);max-width:100%;max-height:90dvh;padding:0 max(12px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left));overflow:auto;overflow-x:hidden;text-align:left}
+.gdSceneImportDialog *{box-sizing:border-box;min-width:0;max-width:100%}
+.gdSceneImportDialog .sheeth{gap:8px;padding:12px 0}
+.gdSceneImportDialog .sheeth span{flex:1;overflow-wrap:anywhere}
+.gdSceneImportDialog .btn{width:100%;min-height:44px;margin:0;padding:8px 12px;white-space:normal;overflow-wrap:anywhere}
+.gdSceneImportDialog .sheeth .btn{width:auto;flex:none}
+.gdSceneImportDialog label{display:block;text-align:left;font:600 var(--gd-fs-s) system-ui;color:var(--c-c);margin:10px 0}
+.gdSceneImportDialog input[type=file],.gdSceneImportDialog textarea{display:block;margin-top:6px;width:100%;max-width:100%;min-width:0;background:var(--c-2);border:1px solid var(--line);border-radius:var(--gd-r-m);padding:9px;font:16px system-ui;color:var(--c-f)}
+.gdSceneImportDialog textarea{resize:vertical;overflow:auto;min-height:96px;white-space:pre-wrap;overflow-wrap:anywhere;font:16px monospace}
+.gdSceneImportDialog input[type=file]::file-selector-button{padding:8px;background:var(--c-3);color:var(--c-f);border:0;border-radius:8px;margin-right:6px}
+#gdImportPreview{margin-top:12px;border-radius:var(--gd-r-l);padding:12px;background:var(--c-2);border:1px solid var(--line)}
+#gdImportPreview b,#gdImportPreview small{display:block;overflow-wrap:anywhere}
+#gdImportPreview small{color:var(--c-b);margin-top:4px}
+#gdImportCanvas{display:block;width:100%;height:auto;min-height:42px;margin:8px 0;border-radius:8px}
+#gdImportEdit{grid-column:1/-1}
+#gdImportPlay[hidden]+#gdImportSave{grid-column:1/-1}
+.gdImportActions .gdImportPrimary{background:var(--accent);color:var(--gd-on-brand);font-weight:700}
+.gdSceneImportDialog [hidden]{display:none!important}
+#gdImportStatus{color:var(--accent);font:600 var(--gd-fs-s) system-ui;overflow-wrap:anywhere;margin:10px 0}
+@media(min-width:640px){dialog.sheet.gdSceneImportDialog{margin:auto;width:min(620px,calc(100% - 32px));border-radius:var(--gd-r-l)}}
