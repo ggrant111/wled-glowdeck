@@ -14,10 +14,16 @@ REPO=os.environ.get('GD_REPO') or os.environ.get('GITHUB_REPOSITORY') or 'ggrant
 if not re.fullmatch(r'[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+',REPO):
     raise SystemExit('GD_REPO must look like owner/name')
 
+# Firmware takes up to 160 KB, but a full 4 MB controller has room for about 148 KB beside its
+# scenes and the 48 KB kept for presets. A larger package can't be installed there.
+LIMIT=37*4096
+
 def pack(board,main,sport):
     assert len(board)<24 and len(VERSION)<24
     data=HEADER.pack(MAGIC,board.encode(),VERSION.encode(),len(main),len(sport))+main+sport
     data+=hashlib.sha256(data).digest()
+    if len(data)>LIMIT:
+        raise ValueError(f'UI package is {len(data)} bytes; full 4 MB controllers only have room for {LIMIT}')
     if unpack(data,board)!=(main,sport):
         raise ValueError('UI package does not match generated pages')
     return data
@@ -40,7 +46,7 @@ def main_page(wled):
     src=wled/'wled00'
     header=(src/'html_ui.h').read_text().split('PAGE_index[]',1)[1].split('}',1)[0]
     page=bytes(int(n,16) for n in re.findall(r'0x([0-9a-fA-F]{2})',header))
-    # Both pages share a 160 KB package, so shorten the script further than WLED's bundler does.
+    # Both pages share a 148 KB package, so shorten the script further than WLED's bundler does.
     return subprocess.run(['node',str(ROOT/'tools/pack_main.cjs')],cwd=wled,input=page,check=True,capture_output=True).stdout
 
 def prepare(wled,board):

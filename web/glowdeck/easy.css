@@ -1,7 +1,9 @@
-/* The default layout (easy.js). Everything is scoped to body.ez, so the classic layout is untouched. */
-#ez{display:none}
-.ez #devBanner,.ez #top,.ez #bot,.ez #psMode,.ez .btnwrap{display:none!important}
+/* The screens in index.htm (easy.js). body.ez outranks the shared rules in index.css. */
+
 .ez #ez{position:fixed;inset:0;z-index:2;display:flex;flex-direction:column;background:var(--c-1);text-align:left;font-size:var(--gd-fs-base);line-height:1.35;padding:env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);--w:560px}
+#ezCol #paletteRow{border-radius:var(--gd-r-m);background:var(--c-2);padding:0 14px;box-sizing:border-box}
+.container>div{display:none}
+[data-ez=presets] #Presets,[data-ez=segments] #Segments{display:block}
 .ez[data-ez=presets] #ez,.ez[data-ez=segments] #ez{bottom:auto}
 .ez .container{position:absolute;top:var(--th);left:0;height:calc(100% - var(--th));transition:none}
 .ez:not([data-ez=presets],[data-ez=segments]) .container{visibility:hidden}
@@ -28,8 +30,9 @@
 #ez #ezName{flex:1;min-width:0;min-height:52px;text-align:left}
 #ezName b{display:flex;align-items:center;gap:8px;font-size:26px;letter-spacing:-.6px;line-height:1.15}
 #ezName b span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#ezName small span{display:inline}
 #ezName svg{width:18px;color:var(--c-b)}
-#ezName[data-s=r] small{color:var(--c-r)}
+#connind[data-s=r]{color:var(--c-r)}
 #ez #ezPwr{width:56px;height:56px;border-radius:50%;background:var(--c-4);display:grid;place-items:center}
 #ez #ezPwr[aria-pressed=true]{background:var(--gd-brand);color:var(--gd-on-brand)}
 #ezPwr svg{width:26px;height:26px}
@@ -74,7 +77,10 @@
 #ez #ezLook{display:flex;flex-direction:column;overflow:hidden;padding-bottom:0}
 #ezFor{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px;margin-top:6px;font-size:var(--gd-fs-m);color:var(--c-b)}
 #ezFor b{color:var(--c-f);font-weight:600}
+#ezFor>button:first-child{display:flex;align-items:center;gap:6px;min-height:44px;min-width:0;text-align:left}
+#ezFor svg{width:16px}
 #ezFor .ezL{flex:none}
+#ezFor small{flex:none}
 #ezFor[hidden]+.ezSeg{margin-top:14px}
 .ezSeg{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:4px;padding:4px;border-radius:14px;background:var(--c-2);flex:none}
 #ez .ezSeg button{height:44px;border-radius:10px;font-weight:600;color:var(--c-b)}
@@ -82,14 +88,15 @@
 #ezFx,#ezCol{flex:1;min-height:0;overflow-y:auto;scrollbar-width:none;margin:0 -18px;padding:14px 18px 20px}
 #ezTools{display:flex;gap:8px;margin-bottom:10px}
 #ezTools input{flex:1;min-width:0;height:48px;box-sizing:border-box;padding:0 16px;border:1px solid var(--c-4);border-radius:var(--gd-r-l);background:var(--c-2);color:var(--c-f);font-size:var(--gd-fs-base);text-align:left}
-.ez #modeLabel>h1,.ez #modeLabel .gdSceneLaunch,.ez #gdKey,.ez #gdGrid .gdBadges{display:none}
+
 .ez #fx.library{width:auto;max-width:none;margin:0}
-.ez #modeLabel{display:block;padding:0;max-width:none}
+
 .ez #Segments .gsTop b{display:none}
 .ez #gdCats{margin:0 -18px;padding:0 18px 12px}
 #ez #gdCats button{height:44px;padding:0 15px;border-radius:var(--gd-r-pill);background:var(--c-3);font-weight:600;font-size:var(--gd-fs-m)}
 #ez #gdCats [aria-pressed=true]{background:var(--gd-brand);color:var(--gd-on-brand)}
-#ez #gdGrid.gdFlat{grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+
+#ez #gdGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
 #ez #gdGrid .gdTile{border:2px solid transparent;background:var(--c-2)}
 #ez #gdGrid .playing{border-color:var(--accent);box-shadow:none}
 #ez #gdGrid .gdTile>button:first-child{min-height:84px;padding:14px 42px 12px 12px;font-weight:600;font-size:15px}
@@ -101,7 +108,7 @@
 #ezDock>p{padding:14px 0;font-size:var(--gd-fs-m);color:var(--c-b)}
 #ezDock #sliders{position:static;max-width:none;width:auto;margin:0;padding:0;background:none}
 #ezDock .slider{display:grid;grid-template-columns:28% minmax(0,1fr);align-items:center;gap:10px;max-width:none;width:auto;margin:0;padding:0;border:0;background:none;height:46px}
-#ezDock .slider.hide,#ezDock .fade,#ezDock .slider-icon,#ezDock .sliderbubble,#ezDock .ochkl.hide{display:none}
+#ezDock .slider.hide,#ezDock .fade,#ezDock .slider-icon,#ezDock .ochkl.hide {display:none}
 #ezDock .slider:before{content:attr(data-label);font-size:var(--gd-fs-m);overflow:hidden;text-overflow:ellipsis}
 #ezDock .sliderwrap{left:0;width:auto;min-width:0;max-width:none;height:44px;margin:0;display:block}
 #ezDock .sliderdisplay{top:18px;height:8px;left:0;right:0}
@@ -126,12 +133,12 @@
 #ezTh .ezH{margin-top:0}
 #ez #ezTh .ezG button{display:flex;align-items:center;gap:10px;height:52px;padding:0 14px;border-radius:var(--gd-r-m);background:var(--c-2);font-weight:500}
 #ezTh i{width:36px;height:24px;border-radius:6px}
-#ezPal #paletteRow{border-radius:var(--gd-r-m);background:var(--c-2);padding:0 14px;box-sizing:border-box}
+
 #ezFine #hexw{width:max-content;height:48px;margin-bottom:8px}
 #ezFine #tune{background:none;padding:0;border:0;box-shadow:none}
 #ezFine #tune h2{display:none}
 #ez #channels button{height:44px;padding:0 16px}
-.ez #gdSaveMode{display:none}
+
 .ez #gdSave .gdSegFoot{display:grid;grid-template-columns:1fr;gap:10px}
 .ez #gdSave .gdSegFoot [data-x]{display:none}
 .ez #gdSave .gdSaveGo{background:var(--gd-brand);border-color:var(--gd-brand);color:var(--gd-on-brand)}
@@ -220,4 +227,8 @@
 /* Controllers, device information and live data cover the whole screen. */
 .ez .modal{top:0;bottom:0;padding:max(12px,env(safe-area-inset-top)) 18px max(24px,env(safe-area-inset-bottom))}
 .ez .modal{background:var(--c-1)}
-.ez #gsAct{height:fit-content}
+.ez #gsAct,.ez #ezTm{height:fit-content}
+#ezTm form{display:grid;gap:14px}
+#ezTm input[type=number]{width:100%;height:48px;box-sizing:border-box;margin:0}
+#ezTm form .btn{min-height:48px}
+#picker>*{margin:auto}

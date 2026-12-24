@@ -1,82 +1,39 @@
-// GlowDeck's default layout: Lights, Schedule, Sports and Settings, with one Edit look screen.
-// It is a second view over the same controller state and handlers as index.js, which keeps
-// talking to WLED. Settings → Appearance → Classic layout turns it off (ezOn in index.js).
+// GlowDeck's screens: Lights, Schedule, Sports and Settings, with one Edit look screen.
+// The markup is in index.htm; index.js holds the controller state and talks to WLED.
 //
 // Rules the screens follow:
 // - The strip at the top is the control. Tap a zone to edit that zone alone.
 // - Edit look changes the lights at once and can be undone. Zones waits for Apply.
-// - Full tools (layers, playlists, custom palettes) stay in the original pages, one tap deeper.
+// - Full tools (layers, playlists, custom palettes) stay one tap deeper.
 const EZ_HASH={home:'Lights',look:'Look',zones:'Zones',schedule:'Schedules',sports:'Sports',settings:'Settings',presets:'Presets',segments:'Segments'};
-const EZ_TABS=[
- ['home','Lights','M9 18h6M10 21h4M8 14a6.5 6.5 0 1 1 8 0q-1 1-1 2H9q0-1-1-2Z'],
- ['schedule','Schedule','M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18ZM12 7v5l3 2'],
- ['sports','Sports','M7 3h10v6a5 5 0 0 1-10 0zM7 5H3q0 7 5 7m9-7h4q0 7-5 7m-4 2v6m-5 0h10'],
- ['settings','Settings','M3 7h4m5 0h9M3 17h9m5 0h4M12 7a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0ZM17 17a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0Z']];
-const EZ_SW=[['Red','ff272d'],['Orange','ff9000'],['Yellow','ffdb1c'],['Green','47e86b'],['Cyan','00d4e7'],['Blue','307aff'],['Purple','9344ff'],['Pink','ff4aac'],['Warm white','ffbe78'],['White','ffffff'],['Teal','3cdcd2'],['Black','000000']];
-// Main, background and accent colors.
-const EZ_THEMES=[['Ocean','30b6ff','0a2a8c','7de8ff'],['Sunset','ff7a2f','b3126a','ffc24a'],['Forest','57d96a','0b5a3a','c8e86a'],['Candlelight','ffbe78','7a2e00','ffe2b8']];
+// Main, background and accent colors of the themes in index.htm.
+const EZ_THEMES=[['30b6ff','0a2a8c','7de8ff'],['ff7a2f','b3126a','ffc24a'],['57d96a','0b5a3a','c8e86a'],['ffbe78','7a2e00','ffe2b8']];
 // Look settings compared to tell whether the lights still match the loaded preset.
 const EZ_CMP=['start','stop','on','fx','pal','col','sx','ix','c1','c2','c3','o1','o2','o3','bri','rev','mi','bm'];
-const ez={at:'',tab:'fx',hist:[],sig:'',sigT:0,loaded:0,key:'',edited:false,ids:[],nl:null,raf:0,drag:false,strip:'',grid:''};
 const ezSvg=p=>`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${p}"/></svg>`;
-const EZ_BACK='m15 5-7 7 7 7',EZ_FWD='m9 5 7 7-7 7';
+const EZ_FWD='m9 5 7 7-7 7';
 const ezHex=h=>[0,2,4].map(i=>parseInt(h.slice(i,i+2),16));
 
 function ezInit(){
- const el=d.createElement('div');
- el.id='ez';
- el.innerHTML=
- `<header id="ezTop"><button id="ezName" type="button" data-z="ctl"><b><span></span>${ezSvg('m6 9 6 6 6-6')}</b><small></small></button>`+
- `<button id="ezBack" type="button" data-z="back" aria-label="Back">${ezSvg(EZ_BACK)}</button><h1 id="ezT" tabindex="-1"></h1>`+
- `<button id="ezUndo" type="button" data-z="undo">Undo</button><button id="ezSave" type="button" class="ezP" data-z="save">Save</button>`+
- `<button id="ezPwr" type="button" data-z="pwr" aria-label="Power">${ezSvg('M12 2v10M6.2 5.4a9 9 0 1 0 11.6 0')}</button></header>`+
- `<div id="ezStrip" class="noslide" role="group" aria-label="Your lights"></div>`+
- `<section id="ezHome"><label id="ezBri">${ezSvg('M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0M12 1v2m0 18v2M1 12h2m18 0h2M4.2 4.2l1.4 1.4m12.8 12.8 1.4 1.4m0-15.6-1.4 1.4M5.6 18.4l-1.4 1.4')}<input type="range" min="1" max="255" aria-label="Brightness"><span></span></label>`+
- `<div id="ezNow"><div><b></b><small></small></div><button type="button" class="ezS" data-z="edit">Edit look</button></div>`+
- `<div class="ezH"><h2>Presets</h2><button type="button" class="ezL" data-z="presets">Manage</button></div><div id="ezPre" class="ezG"></div></section>`+
- `<section id="ezLook"><div id="ezFor"><span>Changing <b></b></span><button type="button" class="ezL" data-z="all">Change all zones</button><small>Tap a zone to edit it alone</small></div>`+
- `<div class="ezSeg" id="ezTabs"><button type="button" data-t="fx">Effect</button><button type="button" data-t="color">Colors</button></div>`+
- `<div id="ezFx"></div><div id="ezDock"><p>This effect has nothing to adjust.</p></div>`+
- `<div id="ezCol"><div id="ezOwn"><p></p><button type="button" class="ezS" data-z="scene">Edit animation</button></div><div id="ezSlots"></div>`+
- `<div id="ezSw">${EZ_SW.map(([n,c])=>`<button type="button" data-c="${c}" style="--s:#${c}" aria-label="${n}"></button>`).join('')}</div>`+
- `<label id="ezHueL">Any color<input id="ezHue" type="range" min="0" max="359"></label><div id="ezPal"></div>`+
- `<div id="ezTh"><div class="ezH"><h2>Color themes</h2><button type="button" class="ezL" data-z="themes">Holiday colors</button></div><div class="ezG">${EZ_THEMES.map((t,i)=>`<button type="button" data-th="${i}"><i style="background:linear-gradient(90deg,#${t[1]} 50%,#${t[2]} 0)"></i>${t[0]}</button>`).join('')}</div></div>`+
- `<button type="button" class="ezL" id="ezFineB" data-z="fine" aria-expanded="false"></button><div id="ezFine" hidden></div></div></section>`+
- `<section id="ezZones"><div id="ezWarn"></div><h2>Split evenly into</h2><div id="ezSplit">${[1,2,3,4,5].map(n=>`<button type="button" data-n="${n}">${n}</button>`).join('')}</div>`+
- `<div id="ezZ"><label class="ezR">Name<input id="ezZn" type="text" maxlength="32" autocomplete="off"></label>`+
- `<div class="ezR"><span>Length<small id="ezZr"></small></span><span class="ezStep"><button type="button" data-d="-1" aria-label="Shorter">−</button><input id="ezZl" type="number" inputmode="numeric" min="1" aria-label="Length in LEDs"><button type="button" data-d="1" aria-label="Longer">+</button></span></div>`+
- `<div>Direction</div><div class="ezSeg" id="ezDir">${GS_DIR.map((x,i)=>`<button type="button" data-i="${i}">${x[0]}</button>`).join('')}</div>`+
- `<button type="button" class="ezS" data-z="flash">Flash this zone on the strip</button><button type="button" class="ezL" data-z="segments">Advanced zone editor</button></div></section>`+
- `<div id="ezApply"><p></p><button type="button" class="ezS" data-z="discard">Discard</button><button type="button" class="ezP" data-z="apply">Apply zones</button></div>`+
- `<section id="ezSchedule"><h1>Schedule</h1><h2>Turn off in</h2><div id="ezNl">${[[0,'No timer'],[30,'30 min'],[60,'1 hour'],[120,'2 hours']].map(([m,t])=>`<button type="button" data-m="${m}">${t}</button>`).join('')}</div><p id="ezNlT" role="status"></p><h2>Repeats</h2></section>`+
- `<section id="ezSettings"><h1>Settings</h1><div id="ezRows"></div><div id="ezLogo">GLOW<span>DECK</span></div></section>`+
- `<nav id="ezNav" aria-label="Main">${EZ_TABS.map(([k,n,p])=>`<button type="button" data-go="${k}">${ezSvg(p)}<span>${n}</span></button>`).join('')}</nav>`;
- d.body.insertBefore(el,d.body.firstChild);
- // The original controls move in with their handlers, so effects, palettes, custom sliders and
- // white channels behave as they do in the classic layout.
- const s=gId('gdSearch'),tools=d.createElement('div');
- tools.id='ezTools';tools.innerHTML='<button type="button" class="ezS" data-z="create">Create</button>';
- tools.prepend(s);
- gId('ezFx').append(tools,gId('gdCats'),gId('fx'));
- gId('ezDock').append(gId('sliders'));
- gId('ezSlots').append(gId('csl'));
- gId('ezPal').append(gId('paletteRow'));
- gId('ezFine').append(gId('hexw'),gId('tune'));
- gId('ezSchedule').append(gId('scPane'));
- const sync=d.createElement('button');
- sync.type='button';sync.id='ezSync';sync.setAttribute('role','switch');
- sync.innerHTML='<span>Send changes to other lights<small>Lights in the same WLED sync group follow this one.</small></span><i></i>';
- sync.onclick=()=>{toggleSync();ezDraw()};
- gId('gdAdd').after(sync);
-
+ const el=gId('ez');
+ gId('ezDir').innerHTML=GS_DIR.map((x,i)=>`<button type="button" data-i="${i}">${x[0]}</button>`).join('');
  el.addEventListener('click',ezClick);
- const bri=gId('ezBri').querySelector('input');let last=0;
- const send=()=>{last=Date.now();gId('sliderBri').value=bri.value;setBri()};
- bri.oninput=()=>{ez.drag=true;ezBriT(bri.value);if(Date.now()-last>150)send()};
+ const bri=gId('sliderBri');let last=0;
+ const send=()=>{last=Date.now();setBri()};
+ bri.oninput=()=>{ez.drag=true;ezBriT();if(Date.now()-last>150)send()};
  bri.onchange=()=>{ez.drag=false;send()};
  const hue=gId('ezHue');
  hue.oninput=()=>{const c=cpick.color.hsv;cpick.color.hsv={h:+hue.value,s:c.s<20?100:c.s,v:c.v<20?100:c.v}};
  hue.onchange=()=>setColor(0);
+ const tune=gId('tune'),hex=gId('hexw');
+ tune.addEventListener('input',gdReadouts);
+ for(const r of tune.querySelectorAll('input'))r.setAttribute('aria-label',r.parentNode.title);
+ // Safari blurs a text input before delivering a tap on the submit button.
+ gId('hexc').onfocus=e=>{hex.classList.add('editing');e.target.select()};
+ d.addEventListener('pointerdown',e=>{
+  if(hex.contains(e.target)||!hex.classList.contains('editing'))return;
+  hex.classList.remove('editing');gId('hexc').blur();updatePSliders();
+ });
  gId('ezZn').onchange=e=>ezZone(t=>{t.n=e.target.value.trim()});
  gId('ezZl').onchange=e=>{const t=ezSel();if(t)ezResize(gsNum(e.target.value)-(t.stop-t.start))};
  // Hold + or − to keep going.
@@ -108,9 +65,8 @@ function ezLeave(at,push){
  const panel=gId('gdPanel');
  if(at==='sports')gdSports();
  else if(panel.firstChild){panel.replaceChildren();delete panel.dataset.host}
- const old=at==='presets'?3:at==='segments'?2:-1;
- _C.inert=old<0;
- if(old>=0){iSlide=old;_C.style.setProperty('--i',old);updateTablinks(old);if(old===2)setTimeout(gsRender)}
+ _C.inert=at!=='presets'&&at!=='segments';
+ if(at==='segments')setTimeout(gsRender);
  if(at==='schedule'){if(!sc.ok&&!sc.loading&&lastinfo.ver&&!gdBusy)scLoad();scRender()}
  if(at==='zones'){gs.hist=[];gs.fut=[]}
  if(at==='look'){ez.hist=[];gdKey='';gdRender()}
@@ -121,16 +77,11 @@ function ezLeave(at,push){
  if(was)(gId('ez').querySelector(`#ez${EZ_HASH[at]==='Schedules'?'Schedule':EZ_HASH[at]} h1`)||gId('ezT')).focus?.({preventScroll:true});
 }
 function ezBack(){ezGo({zones:'settings',segments:isM?'settings':'zones'}[ez.at]||'home')}
-// Links from the classic layout, the Sports page and old bookmarks still work.
+// Links from the Sports page and old bookmarks still work.
 function ezRoute(){
  const h=location.hash.slice(1);
  if(h==='Colors'||h==='Effects'){ez.tab=h==='Colors'?'color':'fx';return ezGo('look',false)}
  ezGo(Object.keys(EZ_HASH).find(k=>EZ_HASH[k]===h)||'home',false);
-}
-function ezOpenTab(i){
- if(i<2)ez.tab=i?'fx':'color';
- ezGo(['look','look','segments','presets','sports'][i]);
- ezDraw();
 }
 // Called at the end of size(): the original pages, the Sports frame and toasts sit between
 // the screen's header and the tab bar.
@@ -219,7 +170,7 @@ function ezSplit(n){
 
 // ---------- drawing ----------
 function ezDraw(){if(!ez.raf)ez.raf=requestAnimationFrame(()=>{ez.raf=0;ezRender()})}
-function ezBriT(v){const s=gId('ezBri');s.lastElementChild.textContent=Math.max(1,Math.round(v/2.55))+'%';s.querySelector('input').style.setProperty('--p',v/2.55+'%')}
+function ezBriT(){const s=gId('sliderBri'),v=s.value/2.55;s.nextSibling.textContent=Math.max(1,Math.round(v))+'%';s.style.setProperty('--p',v+'%')}
 const ezOnly=(el,on)=>{if(el.hidden===on)el.hidden=!on};
 function ezRender(){
  const at=ez.at,strip=gId('ezStrip');if(!at)return;
@@ -283,14 +234,12 @@ function ezPaint(){
  });
 }
 function ezHome(){
- const n=gId('ezName'),live=ezLive(),id=ezLoaded();
- n.querySelector('span').textContent=gId('namelabel').textContent||'GlowDeck';
- n.setAttribute('aria-label',n.querySelector('span').textContent+', choose controller');
- n.lastElementChild.textContent=[gId('connind').textContent,gdRemote].filter(Boolean).join(' at ');
- n.dataset.s=gId('connind').dataset.s||'';
+ const live=ezLive(),id=ezLoaded();
+ gId('ezName').setAttribute('aria-label',gId('namelabel').textContent+', choose controller');
+ gId('ezHost').textContent=gdRemote&&' at '+gdRemote;
  gId('ezPwr').setAttribute('aria-pressed',isOn);
- if(!ez.drag){const b=gId('ezBri').querySelector('input');b.value=gId('sliderBri').value;ezBriT(b.value)}
- const fx=[...new Set(live.map(g=>gsFx(g.fx)))],name=id?pJson[id].n||'Preset '+id:fx.length>1?'Mixed effects':fx[0]||'';
+ ezBriT();
+ const fx=[...new Set(live.map(g=>g.fx===232&&gdSceneAt(g.c3)?.name||gsFx(g.fx)))],name=id?pJson[id].n||'Preset '+id:fx.length>1?'Mixed effects':fx[0]||'';
  const [b,s]=gId('ezNow').firstChild.children;
  b.textContent=isOn?name:'Lights are off';
  s.textContent=!live.length?'':!isOn?'Tap the power button to turn them on':lastinfo.live?'Receiving live data from another source':!id?'Not saved as a preset':ez.edited?'Edited, not saved yet':isPlaylist(id)?'Playlist':live.length>1?`Playing on all ${live.length} zones`:'Playing on the whole strip';
@@ -324,12 +273,15 @@ function ezLook(){
  ezOnly(gId('ezFx'),fx);ezOnly(gId('ezCol'),!fx);
  const used=gId('sliders').querySelector('.slider:not(.hide),#fxopt:not(.fade) .ochkl:not(.hide)');
  ezOnly(gId('ezDock'),fx);ezOnly(gId('ezDock').firstChild,!used||selectedFx===0);ezOnly(gId('sliders'),!!used&&selectedFx!==0);
+ const fz=gId('ezFrz');
+ ezOnly(fz,selectedFx!==0);
+ fz.textContent=tg.length&&tg.every(x=>x.frz)?'Resume animation':'Pause animation';
  if(fx||!g)return;
  const scene=g.fx===232,c=gdCaps(g.fx),plain=hasRGB&&!scene&&c.cols>0,own=scene||hasRGB&&!c.cols&&!c.pal;
  ezOnly(gId('ezOwn'),own);
  gId('ezOwn').firstChild.textContent=scene?'This animation carries its own colors.':gsFx(g.fx)+' makes its own colors. Choose another effect to use yours.';
  ezOnly(gId('ezOwn').lastChild,scene);
- for(const i of ['ezSlots','ezSw','ezHueL'])ezOnly(gId(i),plain);
+ for(const i of ['csl','ezSw','ezHueL'])ezOnly(gId(i),plain);
  ezOnly(gId('ezTh'),hasRGB&&!own);
  const white=hasWhite||hasCCT;
  ezOnly(gId('ezFineB'),plain||white);
@@ -337,7 +289,7 @@ function ezLook(){
  ezOnly(gId('ezFine'),open&&!scene);
  gId('ezFineB').setAttribute('aria-expanded',!!open);
  gId('ezFineB').textContent=ez.fine?'Hide exact color':white?'Exact color and white':'Enter an exact color';
- const rgb=gdRGB(csel)||[0,0,0],hex=rgb.map(v=>v.toString(16).padStart(2,'0')).join('');
+ const rgb=gdRGB(csel)||[0,0,0],hex='#'+rgb.map(v=>v.toString(16).padStart(2,'0')).join('');
  for(const b of gId('ezSw').children)b.setAttribute('aria-pressed',b.dataset.c===hex);
  const h=gId('ezHue');if(d.activeElement!==h&&cpick.color.hsv.s)h.value=cpick.color.hsv.h;
 }
@@ -357,24 +309,35 @@ function ezZones(){
  const di=gsDirI(t);
  for(const b of gId('ezDir').children)b.setAttribute('aria-pressed',+b.dataset.i===di);
 }
+const EZ_NL=[30,60,120];
 function ezTimer(){
  const nl=ez.nl||{},cur=nlA?nl.dur:0,left=nlA&&nl.rem>0?Math.ceil(nl.rem/60):0;
- for(const b of gId('ezNl').children)b.setAttribute('aria-pressed',+b.dataset.m===cur);
- gId('ezNlT').textContent=!nlA?'':(nlTar>0?'Changes brightness':'Turns off')+(left?` in ${left} minute${left>1?'s':''}`:` after ${nlDur} minutes`);
+ for(const b of gId('ezNl').children)b.setAttribute('aria-pressed',b.dataset.m==(cur&&!EZ_NL.includes(cur)?'x':cur));
+ gId('ezNlT').textContent=!nlA?'':(nlTar>0?'Changes brightness':nl.mode?'Dims slowly and turns off':'Turns off')+(left?` in ${left} minute${left>1?'s':''}`:` after ${nlDur} minutes`);
 }
-function ezSetTimer(m){
- nlA=m>0;nlDur=m||nlDur;nlTar=0;ez.nl={dur:m,rem:m*60};
- requestJson({nl:m?{on:true,dur:m,mode:0,tbri:0}:{on:false}});
- if(m)showToast('Lights turn off in '+(m<60?m+' minutes':m/60+(m>60?' hours':' hour')));
+function ezSetTimer(m,mode=0){
+ nlA=m>0;nlDur=m||nlDur;nlTar=0;ez.nl={dur:m,rem:m*60,mode};
+ requestJson({nl:m?{on:true,dur:m,mode,tbri:0}:{on:false}});
+ if(m)showToast('Lights turn off in '+(m%60?m+' minutes':m/60+(m>60?' hours':' hour')));
  ezDraw();
+}
+// Any length, and the gradual fade WLED offers.
+function ezTimerSheet(){
+ const s=gsSheet('ezTm','Turn off in','Cancel');
+ s.querySelector('.gsBody').innerHTML='<form><label class="gsLbl" for="ezTmM">Minutes</label><input id="ezTmM" type="number" inputmode="numeric" min="1" max="255" value="'+nlDur+'"><label class="gdSaveOpt"><input type="checkbox"'+(ez.nl?.mode===1?' checked':'')+'><span>Dim slowly until then</span></label><button class="btn gsPri">Start timer</button></form>';
+ s.querySelector('form').onsubmit=e=>{
+  e.preventDefault();s.close();
+  ezSetTimer(gsC(+gId('ezTmM').value||nlDur,1,255),+s.querySelector('[type=checkbox]').checked);
+ };
+ s.showModal();
 }
 function ezSettings(){
  const n=ezLive().length;
  const rows=[['zones','Zones',isM?`${mw} × ${mh} matrix`:`${n} zone${n===1?'':'s'} on ${ledCount} LEDs`],
   ['ctl','Controllers and sync','Choose a controller, or link lights together'],
   ['sound','Microphone and speaker','Sound reactive effects and game sounds'],
-  ['look2','Appearance',(cfg.theme.base==='light'?'Light':'Dark')+' theme'],
-  ...(gId('installApp').hidden?[]:[['install','Add to Home Screen','Open GlowDeck like an app']]),
+  ['look2',cfg.theme.base==='light'?'Use the dark theme':'Use the light theme','Changes this phone or computer only'],
+  ...(navigator.standalone||matchMedia('(display-mode:standalone)').matches?[]:[['install','Add to Home Screen','Open GlowDeck like an app']]),
   ['update','Updates',gdVersion?'GlowDeck '+gdVersion.replace(/^v/,''):'Check for a new version'],
   ['adv','Advanced','Files, palettes, WLED settings, restart']];
  const h=rows.map(([k,t,s])=>`<button type="button" data-z="${k}"${k==='adv'?` aria-expanded="${!!ez.adv}"`:''}><span><b>${t}</b><small>${esc(s)}</small></span>${ezSvg(k==='adv'?'m6 9 6 6 6-6':EZ_FWD)}</button>`).join('')+
@@ -384,14 +347,14 @@ function ezSettings(){
 
 // ---------- taps ----------
 async function ezTheme(i){
- const [,...c]=EZ_THEMES[i],col=c.map(h=>[...ezHex(h),0]);
+ const col=EZ_THEMES[i].map(h=>[...ezHex(h),0]);
  ezNote({seg:[{col:1,i}]});
  try{await gdApplyTheme({col,colors:[...col,col[0]]})}
  catch(e){ez.hist.pop();showToast(esc(e.message),true)}
 }
 function ezLiveView(){
  const s=gsSheet('ezLv','Live view');
- s.querySelector('.gsBody').innerHTML=`<iframe title="Live view" src="${esc(getURL(isM?'/liveview2D':'/liveview'))}"></iframe>`;
+ s.querySelector('.gsBody').innerHTML=`<iframe title="Live view" src="${esc(getURL((isM?'/liveview2D':'/liveview')+(ws?.readyState===1?'?ws':'')))}"></iframe>`;
  s.onclose=()=>{s.querySelector('.gsBody').textContent='';if(ws&&ws.readyState===WebSocket.OPEN)ws.send('{"lv":false}')};
  s.showModal();
 }
@@ -402,11 +365,11 @@ function ezClick(e){
  if(x.k&&b.parentNode.id==='ezStrip')return ezTapZone(x.k);
  if(b.closest('#ezPre')&&x.p)return setPreset(+x.p);
  if(b.closest('#ezTabs')){ez.tab=x.t;if(x.t==='fx'){gdKey='';gdRender()}return ezDraw()}
- if(b.closest('#ezSw')){pC('#'+x.c);return ezDraw()}
+ if(b.closest('#ezSw')){pC(x.c);return ezDraw()}
  if(x.th)return ezTheme(+x.th);
  if(b.closest('#ezSplit'))return ezSplit(+x.n);
  if(b.closest('#ezDir')){const i=GS_DIR[x.i];return ezZone(t=>{t.rev=!!i[2];t.mi=!!i[3]})}
- if(b.closest('#ezNl'))return ezSetTimer(+x.m);
+ if(b.closest('#ezNl'))return x.m==='x'?ezTimerSheet():ezSetTimer(+x.m);
  switch(x.z){
   case 'ctl':return toggleNodes();
   case 'pwr':togglePower();return ezDraw();
@@ -415,6 +378,8 @@ function ezClick(e){
   case 'save':return gdSaveSheet();
   case 'edit':ez.tab='fx';ezPick(ezLive().map(g=>g.id));return ezGo('look');
   case 'all':ezPick(ezLive().map(g=>g.id));return ezDraw();
+  case 'pick':return gdSegSheet();
+  case 'freeze':{const t=ezTargets(),frz=!t.every(g=>g.frz);return requestJson({seg:t.map(g=>({id:g.id,frz}))})}
   case 'fine':ez.fine=!ez.fine;return ezDraw();
   case 'themes':return gdThemeOpen();
   case 'scene':return gdSceneOpen();
@@ -427,12 +392,10 @@ function ezClick(e){
   case 'discard':gsDiscard();gs.hist=[];return;
   case 'apply':return gsApply();
   case 'sound':return gsMenu('Microphone and speaker',[
-   gdSound!=null&&[gdSound?'Turn off sound reactive effects':'Turn on sound reactive effects',()=>requestJson({AudioReactive:{on:!gdSound}})],
-   ['Set up a microphone',()=>{location.href=getURL('/settings/um')}],
-   ['Game sounds and speaker',()=>ezGo('sports'),'','In Sports, under Sound']].filter(Boolean));
-  case 'look2':return gsMenu('Appearance',[
-   [cfg.theme.base==='light'?'Use the dark theme':'Use the light theme',()=>{tglTheme();ezDraw()}],
-   ['Use the classic layout',()=>ezLayout('classic'),'','Colors, Effects, Segments and Presets tabs, as before']]);
+   ...(gdSound==null?[]:[[gdSound?'Turn off sound reactive effects':'Turn on sound reactive effects',()=>requestJson({AudioReactive:{on:!gdSound}})],
+    ['Set up a microphone',()=>{location.href=getURL('/settings/um')}]]),
+   ['Game sounds and speaker',()=>ezGo('sports'),'',gdSound==null?'In Sports. This controller’s firmware has no microphone support.':'In Sports, under Sound']]);
+  case 'look2':tglTheme();return ezDraw();
   case 'install':return gdInstall();
   case 'update':location.href=getURL('/gd');return;
   case 'adv':ez.adv=!ez.adv;return ezDraw();
@@ -441,10 +404,4 @@ function ezClick(e){
   case 'restart':return gdRestart();
   case 'zones':case 'segments':case 'presets':return ezGo(x.z);
  }
-}
-// The layout is chosen when the page loads. '' is this one.
-function ezLayout(v){
- try{v?localStorage.setItem('gdLayout',v):localStorage.removeItem('gdLayout')}catch(e){return showToast('Storage unavailable',true)}
- history.replaceState(null,'',location.pathname+location.search);
- location.reload();
 }

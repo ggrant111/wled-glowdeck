@@ -42,13 +42,12 @@ try{
   });
   const name=()=>p.textContent('#namelabel');
   const fxNames=()=>p.$$eval('#fxlist .lstI[data-id] .lstIname',e=>e.map(x=>x.textContent.trim()));
-  const openPicker=async()=>{await p.click('#controller');await p.waitForSelector('#kn .gdNd');};
+  const openPicker=async()=>{await p.click('#ezName');await p.waitForSelector('#kn .gdNd');};
 
   await p.goto(`http://${HOME}/`);
   await p.waitForFunction(()=>document.getElementById('namelabel').textContent==='Living room');
-  await p.waitForSelector('#pcont .pres');
+  await p.waitForSelector('#pcont .pres',{state:'attached'});
   assert.match(await p.textContent('#pcont'),/Home preset/);
-  assert.equal(await p.isVisible('#gdBack'),false,'no Home button while on Home');
 
   // The picker lists Home and the controllers WLED discovered.
   await openPicker();
@@ -64,9 +63,7 @@ try{
   await p.waitForFunction(()=>/Porch preset/.test(document.getElementById('pcont').textContent));
   assert.ok((await fxNames()).some(n=>n.includes('Porch Glow')),'Porch effects listed');
   assert.ok(!(await p.textContent('#pcont')).includes('Home preset'));
-  assert.equal(await p.textContent('#gdHostL'),PORCH);
-  assert.equal(await p.isVisible('#gdBack'),true);
-  assert.match(await p.textContent('#leds'),/30 LEDs/);
+  assert.equal(await p.textContent('#ezHost'),' at '+PORCH);
   assert.equal(await p.evaluate(()=>sessionStorage.getItem('gdCtrl')),PORCH);
 
   // A change goes to the Porch only.
@@ -98,19 +95,16 @@ try{
   assert.deepEqual(await p.evaluate(()=>JSON.parse(localStorage.getItem('gdCtrls'))),[SHED]);
   await p.click(`#kn .gdNdGo[data-host="${SHED}"]`);
   await p.waitForFunction(()=>document.getElementById('namelabel').textContent==='Shed');
-  assert.match(await p.textContent('#leds'),/12 LEDs/);
 
-  // Back to Home from the header while a reply from the Shed is still on its way:
+  // Back to Home while a reply from the Shed is still on its way:
   // the late reply must not overwrite Home.
   let release;shed.hold=new Promise(r=>release=r);
   await p.evaluate(()=>{requestJson()});
-  await p.click('#gdBack');
+  await p.evaluate(()=>{gdSwitch('')});
   await p.waitForFunction(()=>document.getElementById('namelabel').textContent==='Living room');
   shed.hold=null;release();await p.waitForTimeout(400);
   assert.equal(await name(),'Living room','late Shed reply ignored');
-  assert.match(await p.textContent('#leds'),/45 LEDs/);
   await p.waitForFunction(()=>/Home preset/.test(document.getElementById('pcont').textContent));
-  assert.equal(await p.isVisible('#gdBack'),false);
   assert.equal(await p.evaluate(()=>sessionStorage.getItem('gdCtrl')),null);
   assert.equal(await p.evaluate(()=>localStorage.getItem('gdfav')),null,'Home favorites untouched');
 
@@ -130,7 +124,7 @@ try{
   const frame=()=>p.$eval('#gdPanel iframe',f=>f.src).catch(()=>null);
   const bar=()=>p.$eval('#gdSportsBar',b=>b.textContent).catch(()=>null);
   const go=async(h,label)=>{await p.evaluate(h=>gdSwitch(h),h);await p.waitForFunction(n=>document.getElementById('namelabel').textContent===n,label);};
-  await p.evaluate(()=>openTab(4));
+  await p.evaluate(()=>ezGo('sports'));
   await p.waitForSelector('#gdPanel iframe');
   assert.match(await frame(),/^http:\/\/wled\.local\/sports\?theme=/);
   assert.equal(await bar(),null,'no context bar on Home');

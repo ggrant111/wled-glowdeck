@@ -51,18 +51,14 @@ function post(dev,body){
     else if(body.seg.id===undefined){for(const s of st.seg.filter(s=>s.sel))applySeg(dev,{...body.seg,id:s.id})}
     else applySeg(dev,body.seg);
   }
-  if(dev.easy){ // the loaded preset is forgotten on the first change, as in WLED
-    if(body.pd||body.ps)st.ps=body.pd||body.ps;
-    else if(body.psave)st.ps=body.psave;
-    else if(body.seg&&JSON.stringify(body.seg)!==JSON.stringify([].concat(body.seg).map(({id,sel})=>({id,sel}))))st.ps=-1;
-    if(body.nl)Object.assign(st.nl,body.nl,{rem:body.nl.on?body.nl.dur*60:-1});
-    if(body.udpn)Object.assign(st.udpn,body.udpn);
-  }
+  // The loaded preset is forgotten on the first change, as in WLED.
+  if(body.pd||body.ps)st.ps=body.pd||body.ps;
+  else if(body.psave)st.ps=body.psave;
+  else if(body.seg&&JSON.stringify(body.seg)!==JSON.stringify([].concat(body.seg).map(({id,sel})=>({id,sel}))))st.ps=-1;
+  if(body.nl)Object.assign(st.nl,body.nl,{rem:body.nl.on?body.nl.dur*60:-1});
+  if(body.udpn)Object.assign(st.udpn,body.udpn);
   if(body.rSeg){st.seg=[{...st.seg[0],id:0,start:0,stop:dev.info.leds.count,len:dev.info.leds.count}]}
 }
-// Most tests cover the classic layout. tests/easy.cjs sets dev.easy for the default one.
-const CLASSIC=`try{localStorage.setItem('gdLayout','classic')}catch(e){}`;
-const layout=dev=>{const page=fs.readFileSync(ROOT+'/index.htm','utf8');return dev.easy?page:page.replace('<head>','<head><script>'+CLASSIC+'</script>')};
 // Answer one request as the simulated controller. WLED allows any origin, so
 // another controller's page can use it too.
 function serve(route,dev){
@@ -71,7 +67,7 @@ function serve(route,dev){
     const headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Methods':'*','Access-Control-Allow-Headers':'*'};
     const json=o=>route.fulfill({contentType:'application/json',headers,body:JSON.stringify(o)});
     if(route.request().method()==='OPTIONS')return route.fulfill({status:200,headers});
-    if(p==='/'||p==='/index.htm')return route.fulfill({contentType:'text/html',body:layout(dev)});
+    if(p==='/'||p==='/index.htm')return route.fulfill({contentType:'text/html',path:ROOT+'/index.htm'});
     if(['/index.js','/index.css','/easy.js','/easy.css','/common.js'].includes(p))return route.fulfill({path:ROOT+p});
     if(['/iro.js','/rangetouch.js'].includes(p))return route.fulfill({path:LIB+p});
     if(p==='/json/si'||p==='/json/state'||p==='/json'){
@@ -105,7 +101,6 @@ function serve(route,dev){
     return route.fulfill({status:404,headers,body:''});
 }
 async function attach(page,dev){
-  if(!dev.easy)await page.addInitScript(CLASSIC);
   await page.route('**/*',route=>new URL(route.request().url()).hostname==='wled.local'?serve(route,dev):route.abort());
 }
 
@@ -392,7 +387,7 @@ assert.match(await p.textContent('#gsFx .sheeth span'),/Effect · Middle/);
 assert.equal(await p.textContent('#gsFxNm'),'Solid');
 assert.equal(await p.locator('#gsFxList [aria-selected=true]').getAttribute('data-fx'),'0');
 await p.fill('#gsFxQ','rainb');
-const found=await p.locator('#gsFxList .gsFxI > span:not(.gdBadges)').allTextContents();
+const found=await p.locator('#gsFxList .gsFxI > span').allTextContents();
 assert(found.length>=2&&found.every(n=>/rainb/i.test(n)),'search: '+found);
 assert((await p.locator('#gsFxList .gsFxI').count())>=2);
 dev.log.length=0;
@@ -428,7 +423,7 @@ await p.click('#gsTools [data-a=add]').catch(()=>{});
 const fresh=await p.evaluate(()=>{let t=gs.draft.find(t=>t.id==null);return t&&t.k});
 if(fresh){await p.evaluate(k=>gsFxOpen([k]),fresh);assert.equal(await p.locator('#gsFx[open]').count(),0);await p.click('[data-a=discard]')}
 
-// A matrix keeps the classic 2D editor.
+// A matrix keeps WLED's 2D editor.
 dev.info.leds.matrix={w:5,h:9};await p.evaluate(()=>requestJson());await p.waitForTimeout(300);
 assert.equal(await p.locator('#gsb').isVisible(),false);
 assert.equal(await p.locator('#segcont').isVisible(),true);

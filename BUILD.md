@@ -55,11 +55,8 @@ node tests/gdu.cjs dist/ui/gd_esp32_4m.gdu
 node tests/gdu.cjs dist/ui/gd_c3_4m.gdu
 node tests/easy.cjs
 node tests/segments.cjs
-node tests/compact.cjs
-node tests/drawers.cjs
 node tests/effects.cjs
 node tests/save.cjs
-node tests/quickrow.cjs
 node tests/controllers.cjs
 node tests/schedules.cjs
 node tests/dashboard.cjs
@@ -68,7 +65,9 @@ node tests/recovery.cjs dist/ui/gd_c3_4m.gdu
 node --test pwa/test.cjs
 ```
 
-`easy.js` and `easy.css` hold the default layout, a second view over the state and handlers in `index.js`. The other tests set `gdLayout` to `classic` and cover the tabbed layout. A package can hold at most 160 KB on every board, so `tools/pack_main.cjs` shortens the main screen's top-level names after WLED's bundler runs. Names used in strings, HTML or as `window.name` are kept. Check the package, not only the source files, after adding inline handlers.
+`index.htm` holds the screens and `easy.js` and `easy.css` run them. `index.js` keeps the controller state and talks to WLED. All scripts end up in one scope in the package, so code that runs while the page loads can only use what is declared above it. Run `tests/gdu.cjs` against the package, not only the source tests.
+
+A package may be at most 148 KB (`LIMIT` in `tools/ui_package.py`; the build stops above it). That is what a full 4 MB controller can hold beside its scenes, configuration and the space kept for presets. The firmware itself accepts up to 160 KB. `tools/pack_main.cjs` shortens the main screen's top-level names after WLED's bundler runs. Names used in strings, HTML or as `window.name` are kept.
 
 The package tests exercise both compressed pages using simulated controller responses. Set `WEBKIT=1` for `tests/gdu.cjs` to run the touch checks in Playwright WebKit. The [HTTPS companion](pwa/README.md) runs separately from the firmware. Its test uses OpenSSL to create a temporary certificate.
 
