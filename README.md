@@ -23,10 +23,17 @@ play them natively, even with the browser closed. See [the Scene Builder guide](
 
 ## Architectural effects (experimental)
 
-Five native 1D effects for rooflines and permanent outdoor lights: Accent, Color Bands,
-Comet Trails, Gable Burst, and Aurora Drift. Find them under **Effects → Architectural**.
+Nine native 1D effects for rooflines and permanent outdoor lights: Accent, Color Bands,
+Comet Trails, Gable Burst, Aurora Drift, Eave Wash, Peak Sweep, Prism Chase and Starfall.
+Find them under **Effects → Architectural**. The four new roofline effects use
+independent layers and can also be customized as Scene Builder templates.
 They support existing WLED segments, palettes, presets and direction controls; no Govee
 hardware or cloud account is needed. See [the FX design and testing notes](docs/architectural-fx.md).
+
+On all 4 MB builds and original ESP32 8 MB, 14 overlapping stock effects use
+compatible fallbacks at their original IDs and are not offered as new choices;
+saved presets still load, but those animations look different. See the
+[legacy-effect mappings](docs/layered-fx.md#compact-legacy-effect-library).
 
 ## 1. Match the controller
 

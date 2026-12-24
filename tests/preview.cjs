@@ -116,6 +116,28 @@ assert.equal(disabled.layers[2].l[11],0);
 assert(Array.from({length:31},(_,i)=>i).some(i=>String(layered.rgb(start,i,31,layeredLook))!==String(layered.rgb(disabled,i,31,layeredLook))));
 assert.equal(layered.preset(228,{o3:true}).layers[1][1],0);
 console.log('Four layered previews and native RGB sample parity passed');
+let roofHash=2166136261;
+for(const c of layeredControls)for(let id=233;id<237;id++)for(const ms of [0,400,1000,999999,0xffffffff]){
+ const frame=layered.prepare(id,ms/1000,c);
+ for(let i=0;i<31;i++){
+  const px=layered.rgb(frame,i,31,layeredLook);
+  for(const x of px)roofHash=Math.imul(roofHash^x,16777619)>>>0;
+  if(id===234)assert.deepEqual(px,layered.rgb(frame,30-i,31,layeredLook),'symmetric peak sweep');
+ }
+}
+assert.equal(roofHash.toString(16),'2bd11a02','roofline native/browser RGB sample parity');
+console.log('Roofline browser parity='+roofHash.toString(16));
+const roofClips=[];
+for(let id=233;id<237;id++){
+ const frames=Array.from({length:32},(_,i)=>sample(id,i/8,{...layeredLook,arch:layeredControls[0]}));
+ assert(frames.every(f=>f.length===20&&f.every(x=>!x.includes('NaN'))),'valid roofline '+id);
+ assert(new Set(frames.map(String)).size>1,'moving roofline '+id);
+ roofClips.push(JSON.stringify(frames));
+ const frame=layered.prepare(id,1.234,layeredControls[0]);
+ assert(Array.from({length:72},(_,i)=>i).some(i=>String(layered.rgb(frame,i,72,layeredLook))!==String(layered.rgb(frame,i,72,{...layeredLook,pal:()=>[0,255,0]}))),'roofline palette '+id);
+}
+assert.equal(new Set([...layerClips,...roofClips]).size,8);
+console.log('Four roofline previews, motion, palette and symmetry passed');
 
 // Custom scene codec and native RGBW parity (same fixture as tests/scenes.cpp).
 const custom=vm.runInNewContext(source.slice(source.indexOf('function gdDot('),source.indexOf('const gdVisible='))+

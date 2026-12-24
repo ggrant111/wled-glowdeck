@@ -1,7 +1,8 @@
 // Effects tab: family rows, category chips, search and the badges that show what an effect uses.
 // Quick presets show the palette when the saved effect draws from one.
 // Usage: node tests/effects.cjs [WLED checkout, default .build/WLED] (supplies iro.js and rangetouch.js)
-const {chromium,devices}=require('playwright');
+const {chromium,webkit,devices}=require('playwright');
+const {assertSceneFits}=require('./scene-layout.cjs');
 const assert=require('node:assert/strict');
 const {makeDevice,attach}=require('./segments.cjs');
 function device(){
@@ -14,8 +15,12 @@ function device(){
  const layered=['Ribbon','Skyline','Aurora','Celebration'];
  layered.forEach(n=>dev.fx.push('Layered '+n));
  dev.fx.push('Layered Custom Scene');
+ const roofline=['Eave Wash','Peak Sweep','Prism Chase','Starfall'];
+ roofline.forEach(n=>dev.fx.push('Architectural '+n));
+ dev.fx[221]='Legacy alias: Noise 2 to Noise 1';
  dev.info.fxcount=dev.fx.length;
  dev.fxdata=dev.fx.map(()=>'');
+ roofline.forEach((n,i)=>dev.fxdata[233+i]='Main motion,Pattern width,Color cycle,Brightness pulse,Overlay motion,Hide overlay,Hide detail,Reverse overlay;Main,Background,Accent;!;1');
  layered.forEach((n,i)=>dev.fxdata[228+i]='Main motion,Pattern width,Color cycle,Brightness pulse,Overlay motion,Hide overlay,Hide detail,Reverse overlay;Main,Background,Accent;!;1');
  dev.fxdata[232]=',,,,Scene slot;;;1;c3=0';
  architectural.forEach((n,i)=>dev.fxdata[223+i]='Motion speed,Pattern width,Spacing,Background level,Color drift;Main,Background,Accent;!;1');
@@ -31,7 +36,7 @@ function device(){
 }
 const PALX={m:0,p:{0:[[0,85,0,171],[128,229,0,27],[255,85,0,171]],1:['r','r'],2:['c1','c2'],3:[[0,0,255,0],[255,0,0,255]]}};
 (async()=>{
- const browser=await chromium.launch({executablePath:process.env.CHROMIUM||undefined});
+ const browser=await (process.env.GD_BROWSER==='webkit'?webkit:chromium).launch({executablePath:process.env.CHROMIUM||undefined});
  try{
   for(const [name,opts] of [['phone',{...devices['iPhone 13'],deviceScaleFactor:1}],['desktop',{viewport:{width:1280,height:860}}]]){
    const ctx=await browser.newContext(opts),page=await ctx.newPage();
@@ -52,6 +57,17 @@ const PALX={m:0,p:{0:[[0,85,0,171],[128,229,0,27],[255,85,0,171]],1:['r','r'],2:
    await page.goto('http://wled.local/');
    await page.waitForTimeout(2500);
 
+   if(process.env.GD_LAYOUT_ONLY){
+    await page.evaluate(()=>openTab(1));
+    await page.locator('#gdSceneLaunch').click();
+    await page.waitForFunction(()=>!document.getElementById('gdSceneForm').disabled);
+    await page.locator('#gdSceneAdd').click();
+    assert.equal(await page.locator('.gdSceneLayer').count(),4);
+    await assertSceneFits(page,name);
+    assert.deepEqual(errors,[]);
+    await ctx.close();
+    continue;
+   }
    // Quick presets: palette pill when the effect draws a palette, otherwise the main color.
    const swatch=id=>page.$eval(`#gdQP [data-p="${id}"] .presetDot`,e=>({pal:e.classList.contains('presetPal'),bg:e.style.background}));
    let s=await swatch(1);
@@ -76,8 +92,10 @@ const PALX={m:0,p:{0:[[0,85,0,171],[128,229,0,27],[255,85,0,171]],1:['r','r'],2:
    assert.equal(secs[0].id,'rainbow');
    const ids=await page.$$eval('#gdGrid .gdTile',a=>a.map(t=>t.dataset.fx));
    assert.equal(new Set(ids).size,ids.length,name+': no duplicates without favorites');
+   assert(!ids.includes('221'),name+': retired alias not offered');
+   assert(await page.locator('#fxlist .gdLegacyAlias[data-id="221"]').count(),name+': legacy ID retained for active presets');
    assert(secs.some(x=>x.id==='audio'&&x.n===2),name+': sound-reactive effects grouped by their flags');
-   assert(secs.some(x=>x.id==='architectural'&&x.n===5),name+': five native architectural effects');
+   assert(secs.some(x=>x.id==='architectural'&&x.n===9),name+': nine native architectural effects');
    assert(await page.isVisible('#gdCats [data-c=architectural]'));
    assert(secs.some(x=>x.id==='layered'&&x.n===5),name+': four presets and one custom layered effect');
    assert(await page.isVisible('#gdCats [data-c=layered]'));
@@ -147,12 +165,21 @@ const PALX={m:0,p:{0:[[0,85,0,171],[128,229,0,27],[255,85,0,171]],1:['r','r'],2:
    await page.locator('#opt0').click();
    await page.waitForTimeout(350);
    assert.equal(dev.state.seg[0].o1,true);
+   await page.locator('#gdCats [data-c=architectural]').click();
+   await page.waitForTimeout(300);
+   for(const id of [233,234,235,236])assert.equal(await page.locator('#gdGrid [data-fx="'+id+'"]').count(),1);
+   await page.locator('#gdGrid [data-fx="234"] button').first().click();
+   await page.waitForTimeout(500);
+   assert.equal(dev.state.seg[0].fx,234);
+   assert.equal(await page.locator('#sliderC3').getAttribute('aria-label'),'Overlay motion');
    // The editor saves independently of WLED state and applies only confirmed scenes.
    await page.locator('#gdSceneLaunch').click();
    await page.waitForFunction(()=>!document.getElementById('gdSceneForm').disabled);
    await page.fill('#gdSceneName','Holiday Roofline');
    await page.locator('#gdSceneAdd').click();
    assert.equal(await page.locator('.gdSceneLayer').count(),4);
+   await assertSceneFits(page,name);
+   assert(await page.locator('#gdSceneTemplate option[value="236"]').count());
    assert(await page.locator('#gdScenePlay').isDisabled());
    // Suggestions change only the draft. Undo restores it, and Colors only
    // leaves all timing/pattern settings and the scene name intact.

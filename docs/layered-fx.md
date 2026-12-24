@@ -1,4 +1,4 @@
-# Layered FX engine — experimental phase 2
+# Layered FX engine — experimental
 
 This is an original data-defined compositor for permanent outdoor and general 1D
 addressable lights. Every GlowDeck layer is evaluated for the same logical pixel
@@ -13,8 +13,12 @@ a single WLED segment/effect can now render several independently timed patterns
 | 229 | Layered Skyline | soft accent pools / center-out comet / subtle light wave |
 | 230 | Layered Aurora | broad palette wave / reverse palette wave / accent pools |
 | 231 | Layered Celebration | center-out bands / inward comet / synchronized-center sparkle |
+| 233 | Architectural Eave Wash | soft palette pools / slow counter-wave / accent glow |
+| 234 | Architectural Peak Sweep | mirrored waves / center-out comet / inward color pools |
+| 235 | Architectural Prism Chase | moving palette bands / reverse contrasting bands / accent streak |
+| 236 | Architectural Starfall | dim drifting gradient / moving highlights / sparse accent sparkle |
 
-Select **Effects → Layered**, or use the segment effect picker. Standard WLED
+Select **Effects → Layered** or **Effects → Architectural**, or use the segment effect picker. The four roofline presets also appear in Scene Builder. ID 232 remains the custom scene effect. Standard WLED
 color slots and palettes apply. Entering a layered effect retains the selected
 palette while loading recommended slider defaults. Gradient layers use that
 palette; fixed-color and background layers use the corresponding segment colors.
@@ -48,7 +52,7 @@ segment brightness controls still apply to the resulting frame.
 ## Engine data model
 
 `src/LayeredFX.h` defines a bounded `Scene` containing up to **four** `Layer`
-records; the four initial native presets use three layers. Each layer has:
+records; all eight native layered presets use three layers. Each layer has:
 
 - Spatial pattern (solid, bands, wave, comet, soft pools, deterministic sparkle),
   direction (forward, reverse, center out, outside in) and width/gap.
@@ -100,3 +104,38 @@ There is not yet an arbitrary per-layer scene editor, user-scene import,
 or persistent custom scene store. A future schema/UI can populate the same
 validated `Scene` data model; no change to the compositor is required.
 The firmware does not download or reproduce Govee's proprietary scenes.
+
+
+## Compact legacy effect library
+
+The original ESP32 (4 MB and 8 MB), ESP32-C3 (4 MB) and both 4 MB S3
+profiles enable `GD_PRUNE_REDUNDANT_FX`. These stock variants no longer
+register their original implementation. Instead they register a surviving
+effect with matching control metadata under the same numeric ID. This
+allows unused implementations to be discarded by the linker while retaining
+preset/API compatibility at the ID level. The old effect appearance is
+not preserved. GlowDeck hides the aliases in effect pickers (an already
+selected alias is still identified in the controls). Larger S3 boards
+retain all their stock effects.
+
+| Legacy variant | Replacement |
+|---|---|
+| Scan Dual | Scan |
+| Theater Rainbow | Theater |
+| Dissolve Rnd | Dissolve |
+| Chase Flash Rnd | Chase Flash |
+| Rainbow Runner | Chase Rainbow |
+| Scanner Dual | Scanner |
+| Noise 2, 3, 4 | Noise 1 |
+| Popcorn | Bouncing Balls |
+| Sinelon Dual, Sinelon Rainbow | Sinelon |
+| Ripple Rainbow | Ripple |
+| Twinklecat | Twinklefox |
+
+For manual builds remove `-D GD_PRUNE_REDUNDANT_FX=1` to restore the
+original effects if flash space permits. No existing numerical IDs are
+reassigned; the custom scene format, effect 232 and all previously added
+GlowDeck effects are unchanged. New presets still use three layers with
+the same 74-byte scene and 132-byte prepared frame on the host; no extra
+LED-length allocations are added. Actual flash savings and performance
+depend on the board and compiler.

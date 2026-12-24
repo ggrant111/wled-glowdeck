@@ -2241,35 +2241,60 @@ dialog.sheet {color:var(--c-f);padding-bottom:max(env(safe-area-inset-bottom),16
 .gsLayerToggle{display:flex;gap:8px;align-items:center;min-height:34px;color:var(--c-f);font:var(--gd-fs-m) system-ui}
 .gsLayerToggle input{accent-color:var(--accent);width:16px;height:16px}
 
-/* Controller-local layered scene editor */
-.gdSceneLaunch{display:flex;align-items:center;justify-content:space-between;gap:10px;text-align:left;width:100%;border:1px solid var(--accent);border-radius:var(--gd-r-l);background:var(--gd-accent-tint);color:var(--accent);padding:12px 14px;font:700 var(--gd-fs-base) system-ui;cursor:pointer}
+/* Controller-local layered scene editor. The generic .sheet/.btn rules are
+   designed for fixed-width WLED controls; scope responsive sizing here. */
+.gdSceneLaunch{display:flex;align-items:center;justify-content:space-between;gap:10px;text-align:left;width:100%;min-width:0;box-sizing:border-box;border:1px solid var(--accent);border-radius:var(--gd-r-l);background:var(--gd-accent-tint);color:var(--accent);padding:12px 14px;font:700 var(--gd-fs-base) system-ui;cursor:pointer}
 .gdSceneLaunch[hidden],.gdSceneColorB[hidden]{display:none}
-.gdSceneLaunch span{font:500 var(--gd-fs-s) system-ui;color:var(--c-c)}
-.gdSceneDialog{width:min(720px,calc(100% - 24px));max-height:90dvh;overflow:auto;text-align:left}
-.gdSceneDialog fieldset{margin:0;padding:0;border:0;min-width:0;display:grid;gap:12px}
+.gdSceneLaunch span{min-width:0;overflow-wrap:anywhere;font:500 var(--gd-fs-s) system-ui;color:var(--c-c)}
+dialog.sheet.gdSceneDialog{box-sizing:border-box;width:min(720px,100%);max-width:100%;height:min(80vh,820px);max-height:90vh;height:min(80dvh,820px);max-height:90dvh;margin:auto auto 0;padding:0 max(12px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left));overflow-x:hidden;overflow-y:auto;overscroll-behavior-x:none;text-align:left}
+.gdSceneDialog *,.gdSceneDialog *::before,.gdSceneDialog *::after{box-sizing:border-box}
+.gdSceneDialog .sheeth{min-width:0;gap:12px;padding:12px 0 8px}
+.gdSceneDialog .sheeth>span{min-width:0;flex:1;overflow-wrap:anywhere}
+.gdSceneDialog .btn{width:auto;min-width:0;max-width:100%;min-height:44px;margin:0;padding:8px 12px;font:600 var(--gd-fs-m) system-ui;white-space:normal;overflow-wrap:anywhere}
+.gdSceneDialog .sheeth .btn{flex:none;white-space:nowrap;padding:8px 16px}
+.gdSceneDialog fieldset{margin:0;padding:0;border:0;min-inline-size:0;max-width:100%;width:100%;display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+.gdSceneDialog :is(.gdSceneTop,.gdSceneFields,.gdScenePreview,.gdSceneLayer,.gdSceneColorB,.gdSceneRandom,.gdSceneRandomActions,.gdSceneActions,#gdSceneLayers){min-width:0;max-width:100%}
 .gdSceneTop,.gdSceneFields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;align-items:end}
-.gdSceneFields>label,.gdSceneTop>label,.gdSceneColorB>label{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px;color:var(--c-c);font:600 var(--gd-fs-s) system-ui;min-width:0}
-.gdSceneDialog input:not([type=range]),.gdSceneDialog select{width:100%;min-width:0;height:38px;box-sizing:border-box;text-align:left;border:1px solid var(--line);border-radius:var(--gd-r-m);background:var(--c-2);color:var(--c-f);padding:4px 8px;font:inherit}
+.gdSceneTop>.btn{width:100%;align-self:end}
+.gdSceneFields>label,.gdSceneTop>label,.gdSceneColorB>label{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:4px;color:var(--c-c);font:600 var(--gd-fs-s) system-ui;min-width:0;text-align:left;overflow-wrap:anywhere}
+.gdSceneFields>label>input,.gdSceneFields>label>select,.gdSceneTop>label>input,.gdSceneTop>label>select,.gdSceneColorB>label>input{grid-column:1/-1}
+.gdSceneDialog label output{font-variant-numeric:tabular-nums;justify-self:end}
+.gdSceneDialog input:not([type=range]),.gdSceneDialog select{display:block;width:100%;min-width:0;max-width:100%;min-height:44px;text-align:left;border:1px solid var(--line);border-radius:var(--gd-r-m);background:var(--c-2);color:var(--c-f);padding:4px 8px;font:inherit;font-size:max(16px,var(--gd-fs-base));text-overflow:ellipsis}
 .gdSceneDialog input[type=color]{padding:3px}
-.gdSceneDialog input[type=range]{width:100%;margin:4px 0;min-width:0;accent-color:var(--accent)}
+.gdSceneDialog input[type=range]{display:block;width:100%;min-width:0;max-width:100%;height:36px;margin:4px 0;accent-color:var(--accent)}
+.gdSceneDialog input[type=range]::-webkit-slider-runnable-track{height:6px;border-radius:3px;background:var(--c-4)}
+.gdSceneDialog input[type=range]::-webkit-slider-thumb{margin-top:-8px}
+.gdSceneDialog input[type=range]::-moz-range-track{height:6px;border-radius:3px;background:var(--c-4)}
+.gdSceneDialog input[type=range]::-moz-range-thumb{transform:none}
 .gdScenePreview{background:#10151b;border-radius:var(--gd-r-l);padding:8px 12px;color:#c6d0d8}
-.gdScenePreview canvas{display:block;width:100%;height:auto;min-height:42px}
-.gdScenePreview label{display:flex;align-items:center;gap:10px;font:500 var(--gd-fs-s) system-ui}
-.gdScenePreview label input{flex:1}
+.gdScenePreview canvas{display:block;width:100%;max-width:100%;height:auto;min-height:42px}
+.gdScenePreview label{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:8px;font:500 var(--gd-fs-s) system-ui;min-width:0}
 .gdSceneLayer{margin-bottom:10px;border:1px solid var(--line);background:var(--c-2);border-radius:var(--gd-r-l);padding:12px}
-.gdSceneLayer header{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
-.gdSceneLayer header button{border:1px solid var(--line);background:var(--c-3);color:var(--c-f);border-radius:var(--gd-r-m);width:36px;height:34px;margin-left:4px;cursor:pointer}
+.gdSceneLayer header{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px}
+.gdSceneLayer header>div{display:flex;gap:4px;max-width:100%}
+.gdSceneLayer header button{border:1px solid var(--line);background:var(--c-3);color:var(--c-f);border-radius:var(--gd-r-m);width:40px;height:40px;margin:0;padding:0;cursor:pointer}
 .gdSceneDialog button:disabled{opacity:.4;cursor:default}
-.gdSceneLayer details{margin-top:12px;color:var(--c-c)}
-.gdSceneLayer summary{font:600 var(--gd-fs-s) system-ui;cursor:pointer;margin-bottom:10px}
+.gdSceneLayer details{margin-top:12px;color:var(--c-c);min-width:0}
+.gdSceneLayer summary{font:600 var(--gd-fs-s) system-ui;cursor:pointer;margin-bottom:10px;overflow-wrap:anywhere}
 .gdSceneColorB{display:grid;gap:8px;grid-column:1/-1;grid-template-columns:repeat(2,minmax(0,1fr))}
-.gdSceneActions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;padding:6px 0}
-.gdSceneActions .gdScenePrimary{background:var(--accent);color:var(--gd-on-brand)}
-#gdSceneStatus{color:var(--accent);font:600 var(--gd-fs-s) system-ui;min-height:1.4em}
-.gdSceneHelp{font:var(--gd-fs-s) system-ui;color:var(--c-b);line-height:1.45}
-/* Browser-only coordinated scene suggestions. */
-.gdSceneRandom{display:grid;gap:8px;border:1px solid var(--line);border-radius:var(--gd-r-l);background:var(--c-2);padding:12px}
-.gdSceneRandom>label{display:grid;gap:4px;color:var(--c-c);font:600 var(--gd-fs-s) system-ui}
-.gdSceneRandomActions{display:flex;flex-wrap:wrap;gap:6px}
-.gdSceneRandomActions .btn{flex:1 1 auto;margin:0}
-.gdSceneRandomActions .gdScenePrimary{background:var(--accent);color:var(--gd-on-brand)}
+.gdSceneActions,.gdSceneRandomActions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.gdSceneActions{padding:6px 0}
+.gdSceneActions .btn,.gdSceneRandomActions .btn{width:100%}
+.gdSceneActions .gdScenePrimary,.gdSceneRandomActions .gdScenePrimary{grid-column:1/-1;background:var(--accent);color:var(--gd-on-brand)}
+#gdSceneStatus{color:var(--accent);font:600 var(--gd-fs-s) system-ui;min-height:1.4em;overflow-wrap:anywhere}
+.gdSceneHelp{font:var(--gd-fs-s) system-ui;color:var(--c-b);line-height:1.45;overflow-wrap:anywhere}
+.gdSceneRandom{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;border:1px solid var(--line);border-radius:var(--gd-r-l);background:var(--c-2);padding:12px}
+.gdSceneRandom>label{display:grid;gap:4px;min-width:0;text-align:left;color:var(--c-c);font:600 var(--gd-fs-s) system-ui}
+@media(max-width:360px){
+ .gdSceneTop,.gdSceneFields,.gdSceneColorB{grid-template-columns:minmax(0,1fr)}
+ .gdScenePreview label{grid-template-columns:minmax(0,1fr) auto}
+ .gdScenePreview label input{grid-column:1/-1;grid-row:2}
+}
+@media(min-width:640px){
+ dialog.sheet.gdSceneDialog{margin:auto;width:min(720px,calc(100% - 32px));border-radius:var(--gd-r-l)}
+ .gdSceneActions,.gdSceneRandomActions{grid-template-columns:repeat(3,minmax(0,1fr))}
+ .gdSceneActions .gdScenePrimary,.gdSceneRandomActions .gdScenePrimary{grid-column:auto}
+}
+
+/* Legacy aliases are available to saved presets but not offered as new choices. */
+#fxlist .gdLegacyAlias:not(.selected){display:none!important}

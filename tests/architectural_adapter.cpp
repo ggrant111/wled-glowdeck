@@ -18,7 +18,7 @@ struct WS2812FX {
   void (*modes[255])()={};
   const char* meta[255]={};
   uint8_t addEffect(uint8_t i,void(*fn)(),const char* text) {
-    assert(i>=223&&i<233&&!modes[i]);modes[i]=fn;meta[i]=text;return i;
+    assert(i>=223&&i<237&&!modes[i]);modes[i]=fn;meta[i]=text;return i;
   }
 } strip;
 static uint32_t color_blend(uint32_t a,uint32_t b,uint8_t k) {
@@ -56,8 +56,9 @@ int main(){
    assert(memcmp(first,segment.pixels,segment.len*sizeof(uint32_t))!=0);
    segment.palette=0;
  }
- for(unsigned id=228;id<232;++id){
-   assert(strip.modes[id]&&strstr(strip.meta[id],"Layered ")==strip.meta[id]);
+ for(unsigned id=228;id<237;++id){
+   if(id==232)continue;
+   assert(strip.modes[id]&&strstr(strip.meta[id],id<232?"Layered ":"Architectural ")==strip.meta[id]);
    assert(strstr(strip.meta[id],"Overlay motion,Hide overlay,Hide detail,Reverse overlay"));
    segment.calls=0;strip.modes[id]();assert(segment.calls==20);
    // WLED setMode only calls setPalette when a pal default is present.

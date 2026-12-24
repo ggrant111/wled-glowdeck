@@ -5,7 +5,8 @@ Effects library or a segment's effect picker). This is an original GlowDeck
 compositor, not a Govee protocol or animation decoder.
 
 1. Choose one of eight controller-local slots. An empty slot opens a starter
-   scene. Optionally choose a different starter template.
+   scene. Optionally choose a different starter template, including Eave Wash,
+   Peak Sweep, Prism Chase and Starfall.
 2. Pick a name (up to 23 ASCII letters, digits, spaces, dashes or underscores)
    and a background color. Each scene can hold one to four stacked layers.
 3. Set each layer's pattern, direction, blend, independently chosen RGBW color
@@ -87,3 +88,6 @@ interrupt power during an explicit save, and compare the animation on a
 physical RGBW and RGB strip. Measure frame rate and free heap on the C3 with
 long strips, while Sports and network operations also run. The browser
 preview isn't a photometric or physical layout simulation.
+
+The editor adapts to small displays: controls wrap rather than extending beyond
+the dialog. Advanced layer controls stay available through vertical scrolling.

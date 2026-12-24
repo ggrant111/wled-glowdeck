@@ -1024,6 +1024,7 @@ function populateEffects()
 	}
 
 	gId('fxlist').innerHTML=html;
+	for(const row of gId('fxlist').querySelectorAll('.lstI'))if(row.querySelector('.lstIname')?.textContent.startsWith('Legacy alias:'))row.classList.add('gdLegacyAlias');
 }
 
 function populatePalettes()
@@ -4510,7 +4511,7 @@ function gdRender(){
  let all=[];
  for(let r of rows){
   let id=+r.dataset.id,name=r.querySelector('.lstIname').textContent.replace(/[🎨•⋮▦♪♫]/gu,'').trim();
-  if(!name||name==='-'||name.includes('RSVD'))continue;
+  if(!name||name==='-'||name.includes('RSVD')||name.startsWith('Legacy alias:'))continue;
   let caps=gdCaps(id);
   all.push({id,name,caps,cat:gdFamily(name,(r.dataset.opt||'').split(';')[3]||'')});
  }
@@ -4692,7 +4693,7 @@ function gdDot(id,i,t){
    case 214:b=.2+.8*max(0,sin(i*.9-t*12))*abs(s);c=i*15+h;break;
    case 215:b=max(0,1-abs(d-a*10)/1.5);c=h+d*20;break;
    case 216:b=0;for(let n=0;n<5;n++)if(abs(i-n*4-2-1.5*sin(t*5+n))<.8){b=1;c=n*72;break}break;
-   case 223:case 224:case 225:case 226:case 227:case 228:case 229:case 230:case 231:return [174,1]; // rendered by gdArchRGB below
+   case 223:case 224:case 225:case 226:case 227:case 228:case 229:case 230:case 231:case 233:case 234:case 235:case 236:return [174,1]; // rendered by gdArchRGB below
    default:return null
  }
  return [c,Number(b)];
@@ -4725,7 +4726,7 @@ function gdArchRGB(id,i,n,t,k={}){
 }
 // Layered compositor: same scene table, clocks, masks and integer blend math
 // as LayeredFX.h. Prepare once per frame rather than allocating per pixel.
-function gdLayered(id){return id>=228&&id<=231}
+function gdLayered(id){return (id>=228&&id<=231)||(id>=233&&id<=236)}
 function gdLayerPreset(id,k={}){
  const cl=(v,m)=>Math.max(0,Math.min(m,Math.floor(v))),f=Math.floor;
  const sx=cl(k.sx??80,255),ix=cl(k.ix??80,255),color=cl(k.c1??50,255),pulse=cl(k.c2??22,255),secondary=cl(k.c3??13,31);
@@ -4751,6 +4752,22 @@ function gdLayerPreset(id,k={}){
    [1,2,0,3,w,gap,first,color,pulse,90,255,205,0,25,20,0],
    [3,3,1,2,half,w,second,0,slowPulse,135,255,230,100,0,80,0],
    [5,2,2,0,1,half,detail,0,pulse,130,255,215,170,0,180,density*2]];break;
+  case 233:background=80;layers=[
+   [4,0,0,3,longer,half,f(first/8),slowColor,slowPulse,205,255,245,0,0,32,0],
+   [2,1,2,3,longer,longGap,f(second/4),slowColor,slowPulse,135,255,125,96,96,128,0],
+   [4,0,3,2,half,gap,detail,0,slowPulse,100,255,75,64,0,192,0]];break;
+  case 234:background=20;layers=[
+   [2,2,0,3,longer,longGap,first,color,slowPulse,160,255,240,0,0,40,0],
+   [3,2,1,2,half,longGap,second,0,pulse,130,255,205,0,0,0,0],
+   [4,3,2,3,w,gap,detail,slowColor,slowPulse,120,255,140,110,120,128,0]];break;
+  case 235:background=12;layers=[
+   [1,0,0,3,w,w,first,color,pulse,190,255,255,0,0,32,0],
+   [1,1,2,3,half,longGap,second,color,slowPulse,155,255,190,128,128,160,0],
+   [3,0,1,2,narrow,gap,detail,0,slowPulse,160,255,175,32,0,40,0]];break;
+  case 236:background=54;layers=[
+   [2,1,0,3,longer,longGap,f(first/3),slowColor,slowPulse,135,255,155,0,0,90,0],
+   [3,0,2,3,narrow,longGap,second,color,slowPulse,140,255,230,128,96,0,0],
+   [5,0,1,2,1,half,detail,0,slowPulse,150,255,230,44,0,72,3+f(w/3)]];break;
   default:return {background:0,layers:[]};
  }
  if(k.o1)layers[1][11]=0;
@@ -5176,7 +5193,7 @@ function gsFxAll(){
 	let out=[];
 	for(let r of gId('fxlist').querySelectorAll('.lstI[data-id]')){
 		let id=+r.dataset.id,name=r.querySelector('.lstIname')?.textContent.replace(/[🎨•⋮▦♪♫]/gu,'').trim();
-		if(!name||name==='-'||name.includes('RSVD'))continue;
+		if(!name||name==='-'||name.includes('RSVD')||name.startsWith('Legacy alias:'))continue;
 		out.push({id,name,caps:gdCaps(id),cat:gdFamily(name,(r.dataset.opt||'').split(';')[3]||'')});
 	}
 	return out;
@@ -6414,9 +6431,9 @@ function gdSceneCatalog(){
  gdSceneLoading=gdSceneFetch().catch(()=>{}).finally(()=>{if(gen===gdGen)gdSceneLoading=null});
 }
 function gdSceneStarter(id=228){
- const templates=['Roofline Ribbon','Skyline Sweep','Northern Lights','Celebration'];
+ const templates={228:'Roofline Ribbon',229:'Skyline Sweep',230:'Northern Lights',231:'Celebration',233:'Eave Wash',234:'Peak Sweep',235:'Prism Chase',236:'Starfall'};
  const s=gdLayerPreset(id);
- return {name:templates[id-228],base:[8,8,15,0],background:255,
+ return {name:templates[id],base:[8,8,15,0],background:255,
   layers:s.layers.map(l=>{l[3]=l[3]===3?3:0;return l}),
   from:[[240,25,18,0],[25,100,255,0],[255,190,80,0]],to:[[15,200,65,0],[140,25,255,0],[255,255,255,0]]};
 }
@@ -6455,7 +6472,7 @@ async function gdSceneOpen(targets=null,initialSlot=null){
    '<div class="gdScenePreview"><canvas id="gdSceneCanvas" width="720" height="64" aria-label="Animated preview"></canvas><label>Preview pixels <input type="range" id="gdSceneLength" min="20" max="180" value="72"><output id="gdSceneLengthOut">72</output></label></div>'+
    '<div class="gdSceneRandom"><label>Color harmony<select id="gdSceneHarmony"><option value="auto">Surprise me</option><option value="complementary">Complementary</option><option value="split">Split complementary</option><option value="analogous">Analogous</option><option value="triadic">Triadic</option><option value="monochromatic">Monochromatic</option></select></label><div class="gdSceneRandomActions"><button class="btn gdScenePrimary" type="button" id="gdSceneRandom">Randomize scene</button><button class="btn" type="button" id="gdSceneRandomColors">Colors only</button><button class="btn" type="button" id="gdSceneUndo" disabled>Undo</button></div></div>'+
    '<div class="gdSceneTop"><label>Background <input id="gdSceneBase" type="color"></label><label>White channel <input id="gdSceneBaseW" type="range" min="0" max="255"></label></div>'+
-   '<div class="gdSceneTop"><label>Start from <select id="gdSceneTemplate"><option value="">Choose a template</option><option value="228">Ribbon</option><option value="229">Skyline</option><option value="230">Aurora</option><option value="231">Celebration</option></select></label><button type="button" class="btn" id="gdSceneAdd">+ Add layer</button></div>'+
+   '<div class="gdSceneTop"><label>Start from <select id="gdSceneTemplate"><option value="">Choose a template</option><option value="228">Ribbon</option><option value="229">Skyline</option><option value="230">Aurora</option><option value="231">Celebration</option><option value="233">Eave Wash</option><option value="234">Peak Sweep</option><option value="235">Prism Chase</option><option value="236">Starfall</option></select></label><button type="button" class="btn" id="gdSceneAdd">+ Add layer</button></div>'+
    '<div id="gdSceneLayers"></div><div class="gdSceneActions"><button class="btn" type="button" id="gdSceneDelete">Clear slot</button><button class="btn" type="button" id="gdScenePlay">Play saved</button><button class="btn gdScenePrimary" type="button" id="gdSceneSave">Save scene</button></div></fieldset>'+
    '<p id="gdSceneStatus" role="status"></p><p class="gdSceneHelp">Layers blend bottom to top. Save then play on selected segments; save a normal WLED preset to recall the slot later. White is approximated on screen.</p>';
   d.body.append(dlg);
