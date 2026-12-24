@@ -59,6 +59,43 @@ const PALX={m:0,p:{0:[[0,85,0,171],[128,229,0,27],[255,85,0,171]],1:['r','r'],2:
 
    if(process.env.GD_LAYOUT_ONLY){
     await page.evaluate(()=>openTab(1));
+    // The holiday library is immediately available; native presets do not
+    // use scene slots or modify segment layout/brightness.
+    await page.locator('#gdHolidayLaunch').click();
+    await page.waitForFunction(()=>document.querySelectorAll('.gdHolidayCard').length===18);
+    for(const width of name==='phone'?[320,375,390,440]:[1280]){
+     const previous=page.viewportSize();await page.setViewportSize({width,height:previous.height});
+     await page.waitForTimeout(300);
+     const fit=await page.locator('#gdHolidayDialog').evaluate(d=>{
+      const r=d.getBoundingClientRect();
+      return d.scrollWidth<=d.clientWidth+1&&r.left>=-.5&&r.right<=innerWidth+.5&&[...d.querySelectorAll('article,canvas,select,button')].every(e=>{const b=e.getBoundingClientRect();return b.left>=r.left-1&&b.right<=r.right+1});
+     });
+     assert(fit,name+' holiday cards fit '+width);await page.setViewportSize(previous);
+    }
+    await page.locator('#gdHolidayFilter').selectOption('0');
+    assert.equal(await page.locator('.gdHolidayCard').count(),2);
+    const geometry=JSON.stringify(dev.state.seg.map(g=>[g.start,g.stop,g.bri]));
+    await page.locator('#gdHolidayList [data-kind="native"]').click();
+    await page.waitForTimeout(400);
+    assert.equal(dev.state.seg[0].fx,233);assert.equal(dev.state.seg[0].pal,0);
+    assert.deepEqual(dev.state.seg[0].col[0],[22,186,85]);
+    assert.equal(JSON.stringify(dev.state.seg.map(g=>[g.start,g.stop,g.bri])),geometry);
+    assert(scenes.slots.every(s=>s==='00'.repeat(129)));
+    // A template opens in the first vacant slot and stays unsaved.
+    const occupied=await page.evaluate(()=>gdSceneEncode(gdSceneStarter()));
+    scenes.slots[0]=occupied;
+    await page.locator('#gdHolidayLaunch').click();
+    await page.locator('#gdHolidayFilter').selectOption('0');
+    await page.locator('#gdHolidayList [data-kind="timeline"]').click();
+    await page.waitForFunction(()=>!document.getElementById('gdSceneForm').disabled);
+    assert.equal(await page.inputValue('#gdSceneSlot'),'1');
+    assert.equal(await page.inputValue('#gdSceneName'),'Candy Cane Parade');
+    assert.equal(await page.locator('.gdTimelineMarker').count(),7);
+    assert.equal(scenes.slots[0],occupied);assert.equal(scenes.slots[1],'00'.repeat(129));
+    assert(await page.locator('#gdScenePlay').isDisabled());
+    assert.equal(await page.locator('#gdSceneTemplate optgroup[data-holiday] option').count(),9);
+    page.once('dialog',dlg=>dlg.accept());await page.locator('#gdSceneClose').click();
+    scenes.slots[0]='00'.repeat(129);
     await page.locator('#gdSceneLaunch').click();
     await page.waitForFunction(()=>!document.getElementById('gdSceneForm').disabled);
     await page.locator('#gdSceneAdd').click();
@@ -128,6 +165,11 @@ const PALX={m:0,p:{0:[[0,85,0,171],[128,229,0,27],[255,85,0,171]],1:['r','r'],2:
     await page.locator('#gdSceneLaunch').click();
     await page.waitForFunction(()=>!document.getElementById('gdSceneForm').disabled);
     assert(!(await page.locator('#gdTimeline').isVisible()),'new UI works with legacy firmware');
+    await page.locator('#gdSceneClose').click();
+    await page.locator('#gdHolidayLaunch').click();
+    assert.equal(await page.locator('.gdHolidayCard').count(),9);
+    assert.equal(await page.locator('#gdHolidayList [data-kind="timeline"]').count(),0);
+    await page.locator('#gdHolidayClose').click();
     assert.deepEqual(errors,[]);
     await ctx.close();
     continue;

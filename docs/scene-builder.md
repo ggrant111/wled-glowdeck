@@ -64,6 +64,43 @@ preserving their timing and RGBW white values; Randomize scene replaces the
 layer identities and clears the timeline (Undo restores the draft).
 The new dashboard also supports v1 firmware, with the Timeline panel hidden.
 
+## Holiday presets
+
+In **Effects → Holiday presets**, browse native presets and animated timeline
+templates using the holiday filter. Native presets use a deliberate main,
+background and accent color combination on the Default palette, with
+recommended movement, width and overlay controls. Apply one to the selected
+segments, then use **Save as preset** on the Colors tab if you want it in your
+own WLED preset list. Applying an effect does not save a preset or change
+brightness, power, LED counts or segment geometry.
+
+| Holiday | Native effect preset | Editable timeline |
+|---|---|---|
+| Christmas | Holly and Gold | Candy Cane Parade |
+| Halloween | Pumpkin Glow | Haunted Night |
+| Thanksgiving | Harvest Ember | Autumn Cascade |
+| New Year | Midnight Gold | Midnight Finale |
+| Valentine's Day | Rose Quartz | Hearts Aglow |
+| St. Patrick's Day | Emerald and Gold | Celtic Shimmer |
+| Independence Day | Liberty Sweep | Stars and Stripes |
+| Easter | Spring Pastels | Easter Dawn |
+| Hanukkah | Blue and Silver | Festival Lights |
+
+Each timeline uses three layers, independently colored patterns and seven
+keyframes (one spare keyframe is available for customization). Loop templates
+fade the layers to the same dim background at both endpoints; the other
+templates use ping-pong for smooth returns. The animated previews use the
+same native effect or timeline parameters, not static illustrations.
+Timeline cards open as unsaved drafts in the first available scene slot.
+When all eight slots are occupied the interface asks before loading a draft
+over an existing slot; **Save scene** is still required to replace that slot.
+All nine timeline templates are also available from **Start from** inside
+the Scene Builder so you can explicitly choose the scene slot first.
+The library is built into the GDU package and does not use extra ESP32
+firmware flash or saved-scene storage until a user saves a timeline.
+If the controller has the previous scene firmware, only compatible native
+presets appear; update firmware to use timeline templates.
+
 ## Randomize a scene
 
 Select a **Color harmony**: Surprise me, Complementary, Split complementary,

@@ -24,6 +24,12 @@ keyframes across the layers, a 1–120 second duration, loop/ping-pong/play-once
 playback, smooth color/opacity/rate transitions and a scrubbable preview.
 Existing scenes continue to work. See [the Scene Builder guide](docs/scene-builder.md).
 
+**Holiday presets** provides 18 built-in animated designs for nine holidays:
+nine ready-to-apply native effects and nine customizable timeline templates.
+Browse the animation previews under Effects without using your saved slots.
+Timeline templates can be saved to a scene slot when you choose; no existing
+presets or scenes are automatically replaced.
+
 ## Architectural effects (experimental)
 
 Nine native 1D effects for rooflines and permanent outdoor lights: Accent, Color Bands,

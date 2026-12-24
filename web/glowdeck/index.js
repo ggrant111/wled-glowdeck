@@ -4500,6 +4500,7 @@ function gdBadges(c){
 function gdPick(c){gdCat=c;gId('gdSearch').value='';gdRender();gId('gdCats').querySelector('[aria-pressed=true]')?.scrollIntoView({block:'nearest',inline:'center'});gId('Effects').scrollTop=0}
 function gdRender(){
  gId('gdSceneLaunch').hidden=!gdSceneSupported();
+ const holidays=gId('gdHolidayLaunch');if(holidays)holidays.hidden=!gdHolidaySupported();
  if(gdSceneSupported())gdSceneCatalog();
  let grid=gId('gdGrid'),q=gId('gdSearch').value.trim().toLowerCase();
  let fav=gdList('fav'),recent=gdList('recent');
@@ -5003,6 +5004,60 @@ function gdSceneRandomize(scene,scheme='auto',colorsOnly=false,rng=Math.random){
   a[3]=k.from[3];b[3]=k.to[3];k.from=a;k.to=b;
  }
  return {scene:out,harmony:mode};
+}
+
+// Curated first-party holiday library. Everything here is ordinary scene
+// data or native effect state; no new firmware IDs, palette files or buffers.
+// Colors are RGB, with white zero by default for RGB/RGBW interoperability.
+const GD_HOLIDAY_CATALOG=[
+ {holiday:'Christmas',native:['Holly and Gold',233,'Deep evergreen pools with soft cranberry and champagne accents.',0x16ba55,0x300509,0xffcf83,[34,112,8,12,5]],scene:['Candy Cane Parade','Red and icy white ribbons turn into a warm green sparkle finale.',0x080906,0xd90f28,0xfffae5,0x12bf50,0xffd38a,18,0,1,2]},
+ {holiday:'Halloween',native:['Pumpkin Glow',233,'Slow amber pools against deep purple with a warm orange glint.',0xff7210,0x19002c,0xffbc39,[29,124,5,16,4]],scene:['Haunted Night','Violet waves, amber comets and drifting ember-like highlights.',0x080015,0x6f20d8,0x25104e,0xff7a15,0xffc149,24,1,2,1]},
+ {holiday:'Thanksgiving',native:['Harvest Ember',233,'Copper, golden maple and soft amber for a calm autumn roofline.',0xd65b18,0x200d04,0xffcd65,[22,128,6,12,4]],scene:['Autumn Cascade','Copper and honey light slowly sweeps through crimson accents.',0x100503,0xb4381a,0xffb742,0xe76b22,0xffe1a0,26,1,4,1]},
+ {holiday:'New Year',native:['Midnight Gold',236,'Champagne trails and sparse cool-white highlights on midnight blue.',0xd7a746,0x060e38,0xffedd0,[60,88,8,18,9]],scene:['Midnight Finale','Navy and gold build into a bright silver celebration, then settle.',0x03091f,0x2649b1,0xeab649,0xffd879,0xf4f9ff,20,0,2,2]},
+ {holiday:'Valentine’s Day',native:['Rose Quartz',233,'Warm rose, blush and soft berry light with no harsh flashing.',0xf57291,0x380e24,0xffd5da,[22,144,4,12,5]],scene:['Hearts Aglow','Blush and ruby gradients breathe into a soft champagne shimmer.',0x200410,0xe93868,0xffb8cc,0xa80d3e,0xfff0da,24,1,2,0]},
+ {holiday:'St. Patrick’s Day',native:['Emerald and Gold',235,'Rich emerald chase with darker green and golden highlights.',0x04c965,0x031c0b,0xf4cd51,[48,98,8,14,7]],scene:['Celtic Shimmer','Emerald pools meet mint and golden comets in a gentle sweep.',0x02180e,0x09863b,0x66eeb0,0xf5bf3f,0xffe9a5,20,1,4,2]},
+ {holiday:'Independence Day',native:['Liberty Sweep',234,'Red and white center-out waves over deep blue, with bright accent trails.',0xd9273e,0x10154b,0xf5f8ff,[54,96,6,12,9]],scene:['Stars and Stripes','Red and white bands give way to blue, with cool-white stars.',0x0a1238,0xe62f40,0xf6f7ff,0x2846ee,0xf7faff,18,0,1,2]},
+ {holiday:'Easter',native:['Spring Pastels',235,'Lavender, mint and soft peach with a slow colorful ribbon.',0xcba4fc,0x173638,0xffc9ab,[28,105,11,9,5]],scene:['Easter Dawn','Pastel mint and lavender roll through gentle coral and buttery gold.',0x101e26,0x91e5cc,0xba9bf6,0xffb5bc,0xffe8ab,24,1,2,1]},
+ {holiday:'Hanukkah',native:['Blue and Silver',236,'Royal blue drift with silver-white comets and gentle shimmer.',0x2c64e8,0x071232,0xeef6ff,[38,105,5,10,6]],scene:['Festival Lights','Sapphire and icy-white waves with luminous silver accent points.',0x07132b,0x1749cc,0xdcefff,0x62a9fa,0xfff8e8,20,1,4,2]}
+];
+function gdHolidayColor(hex){return [(hex>>>16)&255,(hex>>>8)&255,hex&255,0]}
+function gdHolidayNative(theme){
+ const [name,fx,description,main,bg,accent,ctrl]=theme.native;
+ const [sx,ix,c1,c2,c3]=ctrl;
+ return {name,description,state:{fx,fxdef:false,pal:0,col:[main,bg,accent].map(v=>gdHolidayColor(v).slice(0,3)),sx,ix,c1,c2,c3,o1:false,o2:false,o3:false},colors:[main,accent,bg]};
+}
+function gdHolidayScene(theme){
+ const [name,description,bg,a,b,c,d,duration,mode,pattern,direction]=theme.scene;
+ // Different holidays use bands, broad waves or pools and an independent
+ // comet/highlight layer. White is warm/cool RGB rather than forced RGBW.
+ const lively=theme.holiday==='Christmas'||theme.holiday==='Independence Day'||theme.holiday==='New Year';
+ const soft=theme.holiday==='Valentine’s Day'||theme.holiday==='Easter'||theme.holiday==='Thanksgiving';
+ const baseWidth=pattern===1?5:soft?24:18;
+ const scene={name,base:gdHolidayColor(bg),background:255,
+  layers:[
+   [pattern,direction,0,3,baseWidth,pattern===1?5:12,(lively?7:2)*256,lively?12:5,soft?8:12,205,255,235,0,0,40,0],
+   [3,direction^1,2,3,lively?7:12,lively?12:20,(lively?11:4)*256,8,10,185,255,150,90,128,155,0],
+   [5,direction,2,0,1,7,(lively?5:2)*256,0,8,200,255,lively?150:95,66,0,80,soft?7:12]
+  ],from:[a,c,d].map(gdHolidayColor),to:[b,d,d].map(gdHolidayColor),
+  timeline:{duration:duration*10,mode,keys:[]}};
+ // Loop templates fade to the same dim background at both endpoints, so
+ // a spatial clock reset is hidden instead of producing a visible jump.
+ if(mode===0)for(const l of scene.layers)l[11]=0;
+ const add=(fraction,layer,props)=>{
+  const k={...gdTimelineBase(scene,layer),tick:Math.round(duration*10*fraction),...props};
+  if(typeof k.from==='number')k.from=gdHolidayColor(k.from);
+  if(typeof k.to==='number')k.to=gdHolidayColor(k.to);
+  scene.timeline.keys.push(k);
+ };
+ // Intentional color and motion choreography, with the highlights rising
+ // toward the middle and settling. End states return to their base values.
+ add(.28,0,{from:b,to:a,motion:(lively?9:3)*256,opacity:220});
+ add(.42,1,{from:d,to:c,motion:(lively?12:5)*256,opacity:210});
+ add(.50,2,{from:d,opacity:lively?205:140,motion:(lively?6:3)*256});
+ add(.72,0,{from:pattern===1?c:a,to:b,opacity:235,motion:(lively?6:2)*256});
+ add(1,0,{});add(1,1,{});add(1,2,{});
+ scene.timeline.keys.sort(gdTimelineSort);
+ return {name,description,scene,colors:[a,b,c,d]};
 }
 
 function gdPaint(canvas,t){
@@ -6481,13 +6536,93 @@ if(location.protocol.startsWith('http')) {
 	d.head.append(link);
 }
 
+// ---------- Curated holiday presets (built-in, no automatic slot writes) ----------
+function gdHolidayHasFx(id){
+ return Array.isArray(eJson)&&eJson.some(e=>Number(e.id)===id&&e.name!=='RSVD'&&!e.name.startsWith('Legacy alias:'));
+}
+function gdHolidaySupported(){return GD_HOLIDAY_CATALOG.some(t=>gdHolidayHasFx(t.native[1]))||gdSceneSupported()}
+function gdHolidayItems(filter='all'){
+ const list=[];
+ GD_HOLIDAY_CATALOG.forEach((theme,i)=>{
+  if(filter!=='all'&&filter!==String(i))return;
+  if(gdHolidayHasFx(theme.native[1]))list.push({kind:'native',i,holiday:theme.holiday,...gdHolidayNative(theme)});
+  if(gdSceneSupported()&&gdSceneVersion===2)list.push({kind:'timeline',i,holiday:theme.holiday,...gdHolidayScene(theme)});
+ });
+ return list;
+}
+async function gdHolidayOpen(){
+ if(!gdHolidaySupported())return;
+ let dlg=gId('gdHolidayDialog');
+ if(!dlg){
+  dlg=d.createElement('dialog');dlg.id='gdHolidayDialog';dlg.className='sheet gdHolidayDialog';dlg.setAttribute('aria-labelledby','gdHolidayTitle');
+  dlg.innerHTML='<div class="sheeth"><span id="gdHolidayTitle">Holiday presets</span><button type="button" class="btn" id="gdHolidayClose">Close</button></div>'+
+   '<label class="gdHolidayFilter">Holiday<select id="gdHolidayFilter"><option value="all">All holidays</option>'+GD_HOLIDAY_CATALOG.map((t,i)=>'<option value="'+i+'">'+t.holiday+'</option>').join('')+'</select></label>'+
+   '<p id="gdHolidayNotice" role="status"></p><div id="gdHolidayList"></div>'+
+   '<p class="gdSceneHelp">Apply a native effect to selected segments, then use Save as preset on Colors to keep it. Timeline templates open as editable drafts; nothing is saved until you choose Save scene.</p>';
+  d.body.append(dlg);
+  gId('gdHolidayClose').onclick=()=>dlg.close();
+  gId('gdHolidayFilter').onchange=gdHolidayRender;
+  gId('gdHolidayList').onclick=e=>{
+   const b=e.target.closest('button[data-kind]');if(!b)return;
+   const theme=GD_HOLIDAY_CATALOG[+b.dataset.theme];
+   if(b.dataset.kind==='native'){
+    const p=gdHolidayNative(theme);
+    requestJson({seg:p.state});dlg.close();showToast('Holiday effect requested: '+p.name);
+   }else{
+    dlg.close();gdSceneOpen(null,null,gdHolidayScene(theme).scene);
+   }
+  };
+ }
+ if(dlg.open)return;
+ gId('gdHolidayFilter').value='all';dlg.showModal();gdHolidayRender();
+ // Refresh capabilities so a newly upgraded controller exposes timelines.
+ if(gdSceneSupported()){
+  const gen=gdGen;
+  try{await gdSceneFetch()}catch(e){}
+  if(gen===gdGen&&dlg.open)gdHolidayRender();
+ }
+}
+function gdHolidayRender(){
+ const list=gId('gdHolidayList'),items=gdHolidayItems(gId('gdHolidayFilter').value);
+ gId('gdHolidayNotice').textContent=gdSceneVersion===2?'':gdSceneSupported()?'Timeline presets require the timeline firmware update. Native effects are ready to use.':'';
+ list.innerHTML=items.map(p=>{
+  const sw=p.colors.map(c=>'<span style="background:#'+c.toString(16).padStart(6,'0')+'" title="#'+c.toString(16).padStart(6,'0').toUpperCase()+'"></span>').join('');
+  return '<article class="gdHolidayCard"><div class="gdHolidayCardTop"><span>'+p.holiday+'</span><small>'+(p.kind==='native'?'Native effect':(p.scene.timeline.duration/10)+'s · Timeline')+'</small></div>'+
+   '<canvas width="440" height="66" aria-label="Animated preview of '+p.name+'"></canvas><div class="gdHolidayName"><b>'+p.name+'</b><div class="gdHolidaySwatches" aria-label="Preset colors">'+sw+'</div></div>'+
+   '<p>'+p.description+'</p><button type="button" class="btn gdHolidayApply" data-theme="'+p.i+'" data-kind="'+p.kind+'" aria-label="'+(p.kind==='native'?'Apply ':'Edit ')+p.name+'">'+(p.kind==='native'?'Apply effect':'Edit timeline')+'</button></article>';
+ }).join('')||'<p>No compatible holiday presets are available for this controller.</p>';
+ list.querySelectorAll('canvas').forEach((cv,i)=>{cv.holidayPreset=items[i];cv.holidayEpoch=performance.now();cv.holidayOffset=items[i].scene?items[i].scene.timeline.duration*.035:.5;gdHolidayPaint(cv,cv.holidayOffset)});
+}
+function gdHolidayPaint(cv,t){
+ const p=cv.holidayPreset;if(!p)return;
+ const ctx=cv.getContext('2d'),n=56;
+ const scene=p.scene,frame=scene?gdSceneFrame(scene,t):gdLayerPrepare(p.state.fx,t,p.state);
+ const look=scene?null:{c1:p.state.col[0],bg:p.state.col[1],accent:p.state.col[2]};
+ ctx.fillStyle='#0c1016';ctx.fillRect(0,0,cv.width,cv.height);
+ const step=cv.width/n;
+ for(let i=0;i<n;i++){
+  const col=scene?gdSceneDisplay(gdSceneRGBA(scene,frame,i,n)):gdLayerRGB(frame,i,n,look);
+  const css='rgb('+col+')';ctx.fillStyle=css;ctx.shadowColor=css;ctx.shadowBlur=5;
+  ctx.beginPath();ctx.arc((i+.5)*step,cv.height/2,Math.min(3.1,step*.39),0,Math.PI*2);ctx.fill();
+ }
+ ctx.shadowBlur=0;
+}
+setInterval(()=>{
+ const dlg=gId('gdHolidayDialog');
+ if(!dlg?.open||d.hidden)return;
+ const bounds=dlg.getBoundingClientRect(),now=performance.now();
+ for(const cv of dlg.querySelectorAll('canvas')){
+  const r=cv.getBoundingClientRect();if(r.bottom>bounds.top&&r.top<bounds.bottom)gdHolidayPaint(cv,cv.holidayOffset+(gdMotion.matches?0:(now-cv.holidayEpoch)/1000));
+ }
+},120);
+
 // ---------- Custom scene builder (controller-local, native playback) ----------
 let gdSceneVersion=1,gdSceneSlots=[],gdSceneLoaded=false,gdSceneLoading=null,gdSceneDraft=null,gdSceneSlot=0,gdSceneBusy=false,gdSceneDirty=false,gdSceneBaseline='',gdSceneTargets=null,gdSceneUndo=null;
 function gdSceneSupported(){return Array.isArray(eJson)&&eJson.some(e=>Number(e.id)===232&&e.name.startsWith('Layered Custom Scene'))}
 function gdSceneReset(){
  gdSceneVersion=1;gdTimelineReset();
  gdSceneSlots=[];gdSceneLoaded=false;gdSceneLoading=null;gdSceneDraft=null;gdSceneBusy=false;gdSceneDirty=false;gdSceneBaseline='';gdSceneTargets=null;gdSceneUndo=null;
- gId('gdSceneDialog')?.close();
+ gId('gdSceneDialog')?.close();gId('gdHolidayDialog')?.close();
 }
 function gdSceneRequest(url,opts={}){const ac=new AbortController(),timer=setTimeout(()=>ac.abort(),5000);return fetch(url,{...opts,signal:ac.signal}).finally(()=>clearTimeout(timer))}
 async function gdSceneFetch(){
@@ -6537,6 +6672,9 @@ function gdSceneUndoRandom(){
 let gdTimelineLayer=0,gdTimelineSelected=null,gdTimelineClock={playing:false,offset:0,start:0,local:true};
 function gdTimelineReset(){
  gdTimelineLayer=0;gdTimelineSelected=null;gdTimelineClock={playing:false,offset:0,start:0,local:true};
+}
+function gdHolidayPreviewStart(scene){
+ gdTimelineReset();if(scene.timeline)gdTimelineClock={playing:!gdMotion.matches,offset:scene.timeline.duration*35,start:performance.now(),local:gdMotion.matches};
 }
 function gdTimelineRaw(){return Math.max(0,Math.floor(gdTimelineClock.offset+(gdTimelineClock.playing?performance.now()-gdTimelineClock.start:0)))}
 function gdTimelineCursor(){
@@ -6669,7 +6807,7 @@ function gdSceneLock(yes){
  gdSceneBusy=yes;const f=gId('gdSceneForm');if(f)f.disabled=yes;
  const close=gId('gdSceneClose');if(close)close.disabled=yes;
 }
-async function gdSceneOpen(targets=null,initialSlot=null){
+async function gdSceneOpen(targets=null,initialSlot=null,initialDraft=null){
  if(!gdSceneSupported())return;
  let dlg=gId('gdSceneDialog');
  if(!dlg){
@@ -6694,7 +6832,15 @@ async function gdSceneOpen(targets=null,initialSlot=null){
   gId('gdSceneName').oninput=e=>{gdSceneDraft.name=e.target.value;gdSceneChanged()};
   gId('gdSceneBase').oninput=e=>{gdSceneDraft.base.splice(0,3,...gdSceneParseColor(e.target.value));gdSceneChanged()};
   gId('gdSceneBaseW').oninput=e=>{gdSceneDraft.base[3]=+e.target.value;gdSceneChanged()};
-  gId('gdSceneTemplate').onchange=e=>{if(!e.target.value)return;if(!gdSceneDirty||confirm('Replace the current draft?')){gdSceneForgetUndo();gdSceneDraft=gdSceneStarter(+e.target.value);gdTimelineReset();gdSceneDirty=true;gdSceneRender()}e.target.value=''};
+  gId('gdSceneTemplate').onchange=e=>{
+   const value=e.target.value;if(!value)return;
+   if(!gdSceneDirty||confirm('Replace the current draft?')){
+    gdSceneForgetUndo();
+    gdSceneDraft=value.startsWith('holiday:')?gdHolidayScene(GD_HOLIDAY_CATALOG[+value.slice(8)]).scene:gdSceneStarter(+value);
+    if(value.startsWith('holiday:'))gdHolidayPreviewStart(gdSceneDraft);else gdTimelineReset();gdSceneDirty=true;gdSceneRender();
+   }
+   e.target.value='';
+  };
   gId('gdSceneAdd').onclick=()=>{if(gdSceneDraft.layers.length===4)return;gdSceneForgetUndo();gdSceneDraft.layers.push(gdSceneDefaultLayer());gdSceneDraft.from.push([255,150,30,0]);gdSceneDraft.to.push([20,130,255,0]);gdSceneDirty=true;gdSceneRender()};
   gId('gdSceneSave').onclick=()=>gdSceneSave(false);
   gId('gdSceneDelete').onclick=()=>{if(confirm('Clear this saved slot? Presets referencing it will use the segment fallback color.'))gdSceneSave(true)};
@@ -6714,8 +6860,20 @@ async function gdSceneOpen(targets=null,initialSlot=null){
  try{
   await gdSceneFetch();
   if(gen!==gdGen)return;
-  gdSceneSelect(initialSlot!==null?Math.min(7,initialSlot):selectedFx===232?Math.min(7,+gId('sliderC3').value):0);
-  gdSceneMessage('Scenes are saved on this controller.');
+  let slot=initialSlot!==null?Math.min(7,initialSlot):selectedFx===232?Math.min(7,+gId('sliderC3').value):0;
+  if(initialDraft){
+   if(initialDraft.timeline&&gdSceneVersion!==2)throw Error('This holiday timeline requires timeline-capable firmware.');
+   const empty=gdSceneSlots.findIndex(x=>!x);
+   if(initialSlot===null&&empty>=0)slot=empty;
+   if(gdSceneSlots[slot]&&!confirm('All scene slots may be in use. Load this holiday as an unsaved draft in slot '+(slot+1)+'? Saving will replace '+gdSceneSlots[slot].name+'.')){
+    dlg.close();gdSceneLock(false);return;
+   }
+  }
+  gdSceneSelect(slot);
+  if(initialDraft){
+   gdSceneDraft=JSON.parse(JSON.stringify(initialDraft));gdHolidayPreviewStart(gdSceneDraft);gdSceneDirty=true;gdSceneRender();
+   gdSceneMessage('Holiday timeline loaded into slot '+(slot+1)+' as an unsaved draft. Save scene, then play.');
+  }else gdSceneMessage('Scenes are saved on this controller.');
  }catch(e){if(gen===gdGen){gdSceneMessage(e.message);gId('gdSceneForm').disabled=true;gId('gdSceneClose').disabled=false;gdSceneBusy=false;}return}
  if(gen===gdGen)gdSceneLock(false);
 }
@@ -6728,6 +6886,12 @@ function gdSceneRender(){
  const s=gdSceneDraft;
  gId('gdSceneSlot').innerHTML=gdSceneSlots.map((c,i)=>'<option value="'+i+'">'+(i+1)+' · '+(c?c.name:'Empty')+'</option>').join('');
  gId('gdSceneSlot').value=gdSceneSlot;gId('gdSceneName').value=s.name;
+ const template=gId('gdSceneTemplate');template.querySelector('[data-holiday]')?.remove();
+ if(gdSceneVersion===2){
+  const group=d.createElement('optgroup');group.label='Holiday timelines';group.dataset.holiday='1';
+  GD_HOLIDAY_CATALOG.forEach((theme,i)=>{const opt=d.createElement('option');opt.value='holiday:'+i;opt.textContent=theme.scene[0]+' · '+theme.holiday;group.append(opt)});
+  template.append(group);
+ }
  gId('gdSceneBase').value=gdSceneHex(s.base);gId('gdSceneBaseW').value=s.base[3];
  gId('gdScenePlay').disabled=gdSceneDirty||!gdSceneSlots[gdSceneSlot];
  gId('gdSceneDelete').disabled=!gdSceneSlots[gdSceneSlot];gId('gdSceneAdd').disabled=s.layers.length===4;

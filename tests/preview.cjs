@@ -259,3 +259,39 @@ assert.equal(String(tf.timeline.keys.map(k=>k.from[3])),String(recolor.timeline.
 assert.notEqual(custom.encode(recolor),timelineOriginal);
 assert.equal(custom.randomize(tf,'triadic',false,rng(42)).scene.timeline,undefined);
 console.log('Timeline randomizer compatibility passed');
+
+// Curated presets ship as browser data. Every timeline is a valid v2
+// scene, every direct preset uses a registered roofline effect and the
+// default main/accent gradient, and all 18 animations have distinct frames.
+const holiday=vm.runInNewContext(source.slice(source.indexOf('function gdDot('),source.indexOf('const gdVisible='))+
+ '\n({catalog:GD_HOLIDAY_CATALOG,native:gdHolidayNative,scene:gdHolidayScene,encode:gdSceneEncode,decode:gdSceneDecode,frame:gdSceneFrame,pixel:gdSceneRGBA,prepare:gdLayerPrepare,rgb:gdLayerRGB})');
+assert.equal(holiday.catalog.length,9);
+const holidayNames=new Set(),holidayClips=new Set(),holidayEffects=new Set();
+for(const theme of holiday.catalog){
+ const native=holiday.native(theme),timeline=holiday.scene(theme),s=timeline.scene;
+ assert(!holidayNames.has(native.name)&&!holidayNames.has(timeline.name));holidayNames.add(native.name);holidayNames.add(timeline.name);
+ holidayEffects.add(native.state.fx);assert([233,234,235,236].includes(native.state.fx));
+ assert.equal(native.state.pal,0);assert.equal(native.state.fxdef,false);
+ assert(native.state.col.every(c=>c.length===3&&c.every(x=>Number.isInteger(x)&&x>=0&&x<=255)));
+ const encoded=holiday.encode(s);assert.equal(encoded.length,554);
+ assert.equal(holiday.encode(holiday.decode(encoded)),encoded);
+ assert(s.timeline.keys.length<=8&&s.timeline.keys.length>=2);
+ const n=56,look={c1:native.state.col[0],bg:native.state.col[1],accent:native.state.col[2]};
+ const nativeFrames=Array.from({length:12},(_,i)=>{
+  const f=holiday.prepare(native.state.fx,i/2,native.state);
+  return Array.from({length:n},(_,j)=>holiday.rgb(f,j,n,look));
+ });
+ const sceneFrames=Array.from({length:12},(_,i)=>{
+  const f=holiday.frame(s,s.timeline.duration/10*i/12);
+  return Array.from({length:n},(_,j)=>holiday.pixel(s,f,j,n));
+ });
+ assert(new Set(nativeFrames.map(String)).size>1,'animated native '+native.name);
+ assert(new Set(sceneFrames.map(String)).size>1,'animated scene '+s.name);
+ holidayClips.add(JSON.stringify(nativeFrames));holidayClips.add(JSON.stringify(sceneFrames));
+ if(s.timeline.mode===0){
+  const first=holiday.frame(s,0,true),last=holiday.frame(s,s.timeline.duration/10,true);
+  for(let j=0;j<n;j++)assert.equal(String(holiday.pixel(s,first,j,n)),String(holiday.pixel(s,last,j,n)),s.name+' seamless loop boundary');
+ }
+}
+assert.equal(holidayNames.size,18);assert.equal(holidayClips.size,18);assert.equal(holidayEffects.size,4);
+console.log('18 holiday presets: nine native, nine timeline, valid data, distinct animation clips and seamless loop boundaries');
