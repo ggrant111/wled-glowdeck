@@ -4860,6 +4860,61 @@ function gdSceneDecode(hex){
  return s;
 }
 
+// Browser-only scene suggestions. One hue family per layer; gradient endpoints
+// usually stay in the same family to avoid muddy opposite-hue RGB interpolation.
+// Result is ordinary scene v1 data, with no new ESP32 runtime or per-scene storage cost.
+const GD_SCENE_HARMONIES={
+ complementary:[0,180],split:[0,150,210],analogous:[0,30,-30],triadic:[0,120,240],monochromatic:[0]
+};
+const GD_SCENE_HARMONY_NAMES={complementary:'Complementary',split:'Split complementary',analogous:'Analogous',triadic:'Triadic',monochromatic:'Monochromatic'};
+function gdSceneHsl(h,s,l){
+ h=((h%360)+360)%360/60;
+ const c=(1-Math.abs(2*l-1))*s,x=c*(1-Math.abs(h%2-1)),m=l-c/2;
+ const rgb=h<1?[c,x,0]:h<2?[x,c,0]:h<3?[0,c,x]:h<4?[0,x,c]:h<5?[x,0,c]:[c,0,x];
+ return [...rgb.map(v=>Math.max(0,Math.min(255,Math.round((v+m)*255)))),0];
+}
+function gdSceneRandomize(scene,scheme='auto',colorsOnly=false,rng=Math.random){
+ const pick=a=>a[Math.floor(rng()*a.length)],integer=(a,b)=>a+Math.floor(rng()*(b-a+1));
+ const between=(a,b)=>a+rng()*(b-a);
+ const keys=Object.keys(GD_SCENE_HARMONIES);
+ const mode=keys.includes(scheme)?scheme:pick(keys),offsets=GD_SCENE_HARMONIES[mode],hue=integer(0,359);
+ // Never mutate the source draft: an undo can restore the entire previous scene.
+ const out=JSON.parse(JSON.stringify(scene));
+ if(!colorsOnly){
+  out.layers=[];out.from=[];out.to=[];out.background=255;
+  const count=pick([2,3,3,4]),direction=integer(0,3);
+  for(let i=0;i<count;i++){
+   const pattern=i===0?pick([1,2,4]):i===1?pick([1,2,3,4]):pick([3,4,5,5]);
+   const sparkle=pattern===5;
+   const width=sparkle?1:integer(i===0?8:3,i===0?32:18),gap=integer(3,18);
+   // Motion is Q8 pixels/sec. Keep random suggestions in a moderate speed
+   // range and avoid rapid global pulses or dense, high-speed flashing.
+   const rate=integer(sparkle?2:3,sparkle?7:18)*256;
+   const source=i===0||i===1&&rng()<.7?3:0;
+   out.layers.push([pattern,i===0?direction:i===1?direction^1:integer(0,3),
+    i===0?0:pick([0,2,3]),source,width,gap,rate,source===3?integer(4,36):0,
+    pick([0,integer(6,28)]),integer(175,225),255,
+    i===0?integer(205,255):i===1?integer(125,195):integer(85,165),
+    integer(0,255),integer(0,255),integer(0,255),sparkle?integer(6,20):0]);
+  }
+ }
+ // Choose a dim secondary/split hue for the background, so even a two-layer
+ // suggestion can use all three hues. Preserve explicitly configured white
+ // channels in Colors only mode; full suggestions introduce no RGBW white.
+ out.base=gdSceneHsl(hue+offsets[offsets.length-1],between(.45,.72),between(.035,.075));
+ if(colorsOnly)out.base[3]=scene.base[3];
+ for(let i=0;i<out.layers.length;i++){
+  const h=hue+offsets[i%offsets.length],highlight=i>=2;
+  const sat=between(highlight ? .48 : .68,highlight ? .78 : .92);
+  const light=between(highlight ? .62 : .43,highlight ? .78 : .59);
+  const a=gdSceneHsl(h,sat,light);
+  const b=gdSceneHsl(h+integer(-9,9),Math.max(.4,sat-.10),Math.min(.88,light+between(.12,.22)));
+  if(colorsOnly){a[3]=scene.from[i][3];b[3]=scene.to[i][3]}
+  out.from[i]=a;out.to[i]=b;
+ }
+ return {scene:out,harmony:mode};
+}
+
 function gdPaint(canvas,t){
  const id=canvas.fx,ctx=canvas.getContext('2d'),custom=id===232?canvas.look?.custom:null,layerFrame=custom?gdLayerPrepareScene(custom,t):gdLayered(id)?gdLayerPrepare(id,t,canvas.look?.arch):null;
  ctx.clearRect(0,0,200,40);
@@ -6337,10 +6392,10 @@ if(location.protocol.startsWith('http')) {
 }
 
 // ---------- Custom scene builder (controller-local, native playback) ----------
-let gdSceneSlots=[],gdSceneLoaded=false,gdSceneLoading=null,gdSceneDraft=null,gdSceneSlot=0,gdSceneBusy=false,gdSceneDirty=false,gdSceneBaseline='',gdSceneTargets=null;
+let gdSceneSlots=[],gdSceneLoaded=false,gdSceneLoading=null,gdSceneDraft=null,gdSceneSlot=0,gdSceneBusy=false,gdSceneDirty=false,gdSceneBaseline='',gdSceneTargets=null,gdSceneUndo=null;
 function gdSceneSupported(){return Array.isArray(eJson)&&eJson.some(e=>Number(e.id)===232&&e.name.startsWith('Layered Custom Scene'))}
 function gdSceneReset(){
- gdSceneSlots=[];gdSceneLoaded=false;gdSceneLoading=null;gdSceneDraft=null;gdSceneBusy=false;gdSceneDirty=false;gdSceneBaseline='';gdSceneTargets=null;
+ gdSceneSlots=[];gdSceneLoaded=false;gdSceneLoading=null;gdSceneDraft=null;gdSceneBusy=false;gdSceneDirty=false;gdSceneBaseline='';gdSceneTargets=null;gdSceneUndo=null;
  gId('gdSceneDialog')?.close();
 }
 function gdSceneRequest(url,opts={}){const ac=new AbortController(),timer=setTimeout(()=>ac.abort(),5000);return fetch(url,{...opts,signal:ac.signal}).finally(()=>clearTimeout(timer))}
@@ -6368,9 +6423,24 @@ function gdSceneStarter(id=228){
 function gdSceneDefaultLayer(){return [1,0,0,0,8,8,1024,0,0,255,255,255,0,0,0,18]}
 function gdSceneSelect(slot){
  gdSceneSlot=slot;gdSceneDraft=gdSceneSlots[slot]?JSON.parse(JSON.stringify(gdSceneSlots[slot])):gdSceneStarter();
- gdSceneBaseline=gdSceneEncode(gdSceneSlots[slot]);gdSceneDirty=false;gdSceneRender();
+ gdSceneBaseline=gdSceneEncode(gdSceneSlots[slot]);gdSceneDirty=false;gdSceneUndo=null;gdSceneRender();
 }
 function gdSceneMessage(msg){gId('gdSceneStatus').textContent=msg}
+function gdSceneForgetUndo(){
+ gdSceneUndo=null;const b=gId('gdSceneUndo');if(b)b.disabled=true;
+}
+function gdSceneRandomizeDraft(colorsOnly){
+ if(gdSceneBusy||!gdSceneDraft)return;
+ const previous={scene:gdSceneDraft,dirty:gdSceneDirty};
+ const generated=gdSceneRandomize(gdSceneDraft,gId('gdSceneHarmony').value,colorsOnly);
+ gdSceneUndo=previous;gdSceneDraft=generated.scene;gdSceneDirty=true;gdSceneRender();
+ gdSceneMessage(GD_SCENE_HARMONY_NAMES[generated.harmony]+(colorsOnly?' colors':' scene')+' generated · Unsaved changes');
+}
+function gdSceneUndoRandom(){
+ if(!gdSceneUndo||gdSceneBusy)return;
+ gdSceneDraft=gdSceneUndo.scene;gdSceneDirty=gdSceneUndo.dirty;gdSceneUndo=null;gdSceneRender();
+ gdSceneMessage(gdSceneDirty?'Previous draft restored · Unsaved changes':'Previous draft restored');
+}
 function gdSceneLock(yes){
  gdSceneBusy=yes;const f=gId('gdSceneForm');if(f)f.disabled=yes;
  const close=gId('gdSceneClose');if(close)close.disabled=yes;
@@ -6383,6 +6453,7 @@ async function gdSceneOpen(targets=null,initialSlot=null){
   dlg.innerHTML='<div class="sheeth"><span id="gdSceneTitle">Scene Builder</span><button id="gdSceneClose" class="btn" type="button">Close</button></div>'+
    '<fieldset id="gdSceneForm"><div class="gdSceneTop"><label>Scene slot<select id="gdSceneSlot"></select></label><label>Scene name<input id="gdSceneName" maxlength="23" autocomplete="off"></label></div>'+
    '<div class="gdScenePreview"><canvas id="gdSceneCanvas" width="720" height="64" aria-label="Animated preview"></canvas><label>Preview pixels <input type="range" id="gdSceneLength" min="20" max="180" value="72"><output id="gdSceneLengthOut">72</output></label></div>'+
+   '<div class="gdSceneRandom"><label>Color harmony<select id="gdSceneHarmony"><option value="auto">Surprise me</option><option value="complementary">Complementary</option><option value="split">Split complementary</option><option value="analogous">Analogous</option><option value="triadic">Triadic</option><option value="monochromatic">Monochromatic</option></select></label><div class="gdSceneRandomActions"><button class="btn gdScenePrimary" type="button" id="gdSceneRandom">Randomize scene</button><button class="btn" type="button" id="gdSceneRandomColors">Colors only</button><button class="btn" type="button" id="gdSceneUndo" disabled>Undo</button></div></div>'+
    '<div class="gdSceneTop"><label>Background <input id="gdSceneBase" type="color"></label><label>White channel <input id="gdSceneBaseW" type="range" min="0" max="255"></label></div>'+
    '<div class="gdSceneTop"><label>Start from <select id="gdSceneTemplate"><option value="">Choose a template</option><option value="228">Ribbon</option><option value="229">Skyline</option><option value="230">Aurora</option><option value="231">Celebration</option></select></label><button type="button" class="btn" id="gdSceneAdd">+ Add layer</button></div>'+
    '<div id="gdSceneLayers"></div><div class="gdSceneActions"><button class="btn" type="button" id="gdSceneDelete">Clear slot</button><button class="btn" type="button" id="gdScenePlay">Play saved</button><button class="btn gdScenePrimary" type="button" id="gdSceneSave">Save scene</button></div></fieldset>'+
@@ -6391,11 +6462,14 @@ async function gdSceneOpen(targets=null,initialSlot=null){
   gId('gdSceneClose').onclick=()=>{if(!gdSceneBusy&&(!gdSceneDirty||confirm('Discard unsaved scene edits?')))dlg.close()};
   dlg.addEventListener('cancel',e=>{if(gdSceneBusy||gdSceneDirty&&!confirm('Discard unsaved scene edits?'))e.preventDefault()});
   gId('gdSceneSlot').onchange=e=>{if(gdSceneDirty&&!confirm('Discard unsaved scene edits?')){e.target.value=gdSceneSlot;return}gdSceneSelect(+e.target.value)};
+  gId('gdSceneRandom').onclick=()=>gdSceneRandomizeDraft(false);
+  gId('gdSceneRandomColors').onclick=()=>gdSceneRandomizeDraft(true);
+  gId('gdSceneUndo').onclick=gdSceneUndoRandom;
   gId('gdSceneName').oninput=e=>{gdSceneDraft.name=e.target.value;gdSceneChanged()};
   gId('gdSceneBase').oninput=e=>{gdSceneDraft.base.splice(0,3,...gdSceneParseColor(e.target.value));gdSceneChanged()};
   gId('gdSceneBaseW').oninput=e=>{gdSceneDraft.base[3]=+e.target.value;gdSceneChanged()};
-  gId('gdSceneTemplate').onchange=e=>{if(!e.target.value)return;if(!gdSceneDirty||confirm('Replace the current draft?')){gdSceneDraft=gdSceneStarter(+e.target.value);gdSceneDirty=true;gdSceneRender()}e.target.value=''};
-  gId('gdSceneAdd').onclick=()=>{if(gdSceneDraft.layers.length===4)return;gdSceneDraft.layers.push(gdSceneDefaultLayer());gdSceneDraft.from.push([255,150,30,0]);gdSceneDraft.to.push([20,130,255,0]);gdSceneDirty=true;gdSceneRender()};
+  gId('gdSceneTemplate').onchange=e=>{if(!e.target.value)return;if(!gdSceneDirty||confirm('Replace the current draft?')){gdSceneForgetUndo();gdSceneDraft=gdSceneStarter(+e.target.value);gdSceneDirty=true;gdSceneRender()}e.target.value=''};
+  gId('gdSceneAdd').onclick=()=>{if(gdSceneDraft.layers.length===4)return;gdSceneForgetUndo();gdSceneDraft.layers.push(gdSceneDefaultLayer());gdSceneDraft.from.push([255,150,30,0]);gdSceneDraft.to.push([20,130,255,0]);gdSceneDirty=true;gdSceneRender()};
   gId('gdSceneSave').onclick=()=>gdSceneSave(false);
   gId('gdSceneDelete').onclick=()=>{if(confirm('Clear this saved slot? Presets referencing it will use the segment fallback color.'))gdSceneSave(true)};
   gId('gdScenePlay').onclick=()=>{
@@ -6422,7 +6496,7 @@ async function gdSceneOpen(targets=null,initialSlot=null){
 function gdSceneParseColor(s){return [1,3,5].map(i=>parseInt(s.slice(i,i+2),16))}
 function gdSceneHex(c){return '#'+c.slice(0,3).map(x=>x.toString(16).padStart(2,'0')).join('')}
 function gdSceneChanged(){
- gdSceneDirty=true;gId('gdScenePlay').disabled=true;gdSceneMessage('Unsaved changes');
+ gdSceneForgetUndo();gdSceneDirty=true;gId('gdScenePlay').disabled=true;gdSceneMessage('Unsaved changes');
 }
 function gdSceneRender(){
  const s=gdSceneDraft;
@@ -6431,6 +6505,7 @@ function gdSceneRender(){
  gId('gdSceneBase').value=gdSceneHex(s.base);gId('gdSceneBaseW').value=s.base[3];
  gId('gdScenePlay').disabled=gdSceneDirty||!gdSceneSlots[gdSceneSlot];
  gId('gdSceneDelete').disabled=!gdSceneSlots[gdSceneSlot];gId('gdSceneAdd').disabled=s.layers.length===4;
+ gId('gdSceneUndo').disabled=!gdSceneUndo;
  const select=(label,k,options,value)=>'<label>'+label+'<select data-k="'+k+'">'+options.map(([v,n])=>'<option value="'+v+'"'+(v===value?' selected':'')+'>'+n+'</option>').join('')+'</select></label>';
  const range=(name,k,value,max,min=0,step=1)=>'<label>'+name+' <output>'+value+'</output><input type="range" min="'+min+'" max="'+max+'" step="'+step+'" value="'+value+'" data-k="'+k+'"></label>';
  const pick=(name,k,c)=>'<label>'+name+'<input type="color" data-color="'+k+'" value="'+gdSceneHex(c)+'"></label>'+range('White',k+'w',c[3],255);
@@ -6459,7 +6534,7 @@ function gdSceneRender(){
    for(const a of [s.layers,s.from,s.to]){
     if(op==='remove')a.splice(i,1);else [a[i],a[j]]=[a[j],a[i]];
    }
-   gdSceneDirty=true;gdSceneRender();
+   gdSceneForgetUndo();gdSceneDirty=true;gdSceneRender();
   };
  }
  if(gdSceneDirty)gdSceneMessage('Unsaved changes');

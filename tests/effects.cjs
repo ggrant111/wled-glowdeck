@@ -154,6 +154,24 @@ const PALX={m:0,p:{0:[[0,85,0,171],[128,229,0,27],[255,85,0,171]],1:['r','r'],2:
    await page.locator('#gdSceneAdd').click();
    assert.equal(await page.locator('.gdSceneLayer').count(),4);
    assert(await page.locator('#gdScenePlay').isDisabled());
+   // Suggestions change only the draft. Undo restores it, and Colors only
+   // leaves all timing/pattern settings and the scene name intact.
+   const before=await page.evaluate(()=>JSON.stringify(gdSceneDraft));
+   const layerSettings=await page.evaluate(()=>JSON.stringify(gdSceneDraft.layers));
+   await page.locator('#gdSceneHarmony').selectOption('complementary');
+   await page.locator('#gdSceneRandom').click();
+   assert.match(await page.locator('#gdSceneStatus').textContent(),/Complementary scene generated/);
+   assert(await page.locator('.gdSceneLayer').count()>=2&&await page.locator('.gdSceneLayer').count()<=4);
+   assert.equal(await page.inputValue('#gdSceneName'),'Holiday Roofline');
+   assert.equal(scenes.slots[0],'00'.repeat(129));
+   await page.locator('#gdSceneUndo').click();
+   assert.equal(await page.evaluate(()=>JSON.stringify(gdSceneDraft)),before);
+   await page.locator('#gdSceneRandomColors').click();
+   assert.match(await page.locator('#gdSceneStatus').textContent(),/Complementary colors generated/);
+   assert.equal(await page.evaluate(()=>JSON.stringify(gdSceneDraft.layers)),layerSettings);
+   assert.notEqual(await page.evaluate(()=>JSON.stringify(gdSceneDraft)),before);
+   assert.equal(scenes.slots[0],'00'.repeat(129));
+   assert(await page.locator('#gdScenePlay').isDisabled());
    sceneLocked=true;
    await page.locator('#gdSceneSave').click();
    await page.waitForFunction(()=>document.getElementById('gdSceneStatus').textContent.includes('Unlock WLED'));

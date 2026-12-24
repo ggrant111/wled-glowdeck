@@ -2267,3 +2267,9 @@ dialog.sheet {color:var(--c-f);padding-bottom:max(env(safe-area-inset-bottom),16
 .gdSceneActions .gdScenePrimary{background:var(--accent);color:var(--gd-on-brand)}
 #gdSceneStatus{color:var(--accent);font:600 var(--gd-fs-s) system-ui;min-height:1.4em}
 .gdSceneHelp{font:var(--gd-fs-s) system-ui;color:var(--c-b);line-height:1.45}
+/* Browser-only coordinated scene suggestions. */
+.gdSceneRandom{display:grid;gap:8px;border:1px solid var(--line);border-radius:var(--gd-r-l);background:var(--c-2);padding:12px}
+.gdSceneRandom>label{display:grid;gap:4px;color:var(--c-c);font:600 var(--gd-fs-s) system-ui}
+.gdSceneRandomActions{display:flex;flex-wrap:wrap;gap:6px}
+.gdSceneRandomActions .btn{flex:1 1 auto;margin:0}
+.gdSceneRandomActions .gdScenePrimary{background:var(--accent);color:var(--gd-on-brand)}

@@ -24,6 +24,23 @@ compositor, not a Govee protocol or animation decoder.
    scene slot. Editing/clearing that slot consequently changes any presets
    referencing it. An empty or invalid slot renders the segment's primary color.
 
+## Randomize a scene
+
+Select a **Color harmony**: Surprise me, Complementary, Split complementary,
+Analogous, Triadic or Monochromatic. **Randomize scene** generates two to four
+layers, coordinated RGB colors/gradients, a dim tinted background, patterns,
+directions, blend modes and moderate movement, pulse and sparkle settings.
+It keeps the scene name and selected slot. **Colors only** changes the color
+combinations without touching existing layer order, patterns, timing, or
+dedicated RGBW white-channel values. **Undo** restores the previous draft
+until another manual edit, a slot change or a save.
+
+Both actions update only the local preview; they never save or start playback
+automatically. Repeated randomization is possible without flash writes. The
+randomizer runs in the browser and uses the existing scene v1 format, so it
+does not add firmware code, runtime buffers, or bytes to each saved scene.
+Only the filesystem interface package grows slightly.
+
 ## Firmware contract
 
 - Native effect **232** uses the existing WLED segment field `c3` as a
@@ -57,7 +74,9 @@ compositor, not a Govee protocol or animation decoder.
 
 The host codec tests check round trips, invalid records, CRC corruption,
 sequence wrap, and RGBW samples at five times. Browser parity exercises the
-same 129-byte fixture and four-channel composite hash; the mock WLED adapter
+same 129-byte fixture and four-channel composite hash; the randomizer tests
+500 full and 500 color-only suggestions for hue relationships, valid wire
+encoding, bounded parameters and preservation of the original draft; the mock WLED adapter
 checks native ID, slot selection, and empty-slot fallback. Browser UI tests
 use the mocked controller, not real LEDs.
 

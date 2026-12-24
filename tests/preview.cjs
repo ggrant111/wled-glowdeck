@@ -119,7 +119,7 @@ console.log('Four layered previews and native RGB sample parity passed');
 
 // Custom scene codec and native RGBW parity (same fixture as tests/scenes.cpp).
 const custom=vm.runInNewContext(source.slice(source.indexOf('function gdDot('),source.indexOf('const gdVisible='))+
- '\n({encode:gdSceneEncode,decode:gdSceneDecode,crc:gdSceneCRC,prepare:gdLayerPrepareScene,rgba:gdSceneRGBA,color:gdSceneColor,preset:gdLayerPreset})');
+ '\n({encode:gdSceneEncode,decode:gdSceneDecode,crc:gdSceneCRC,prepare:gdLayerPrepareScene,rgba:gdSceneRGBA,color:gdSceneColor,preset:gdLayerPreset,randomize:gdSceneRandomize,hsl:gdSceneHsl})');
 const fixture=custom.preset(228,layeredControls[0]);
 fixture.name='Roofline Test';fixture.base=custom.color(0x07030509);fixture.background=255;
 fixture.layers[2][3]=0;fixture.layers.push([2,3,3,3,64,63,65535,255,255,0,255,120,255,255,255,255]);
@@ -138,3 +138,48 @@ for(const ms of [0,400,1000,999999,0xffffffff]){
 assert.equal(customHash,0xb5dd877e);
 assert.equal(sample(232,.3,{custom:fixture}).length,20);
 console.log('Custom scene wire codec and native RGBW sample parity passed');
+
+// Random suggestions are valid native scene records, use the requested hue
+// relationships, and never mutate or alter timing in the original draft.
+function rng(seed){let x=seed>>>0;return ()=>{x^=x<<13;x^=x>>>17;x^=x<<5;return (x>>>0)/4294967296}}
+function hue(c){
+ const [r,g,b]=c.map(x=>x/255),m=Math.max(r,g,b),d=m-Math.min(r,g,b);
+ return d?((m===r?(g-b)/d:m===g?2+(b-r)/d:4+(r-g)/d)*60+360)%360:0;
+}
+const circularError=(a,b)=>Math.abs((a-b+540)%360-180);
+const modes={complementary:180,split:150,analogous:30,triadic:120,monochromatic:0};
+assert.equal(String(custom.hsl(0,1,.5)),'255,0,0,0');
+assert.equal(String(custom.hsl(120,1,.5)),'0,255,0,0');
+assert.equal(String(custom.hsl(240,1,.5)),'0,0,255,0');
+const original=custom.encode(fixture),randomScenes=new Set(),autoModes=new Set();
+for(let k=1;k<=100;k++){
+ // Mix the seeds to cover each harmony in automatic selection, not just
+ // nearby xorshift states whose first sample would be nearly identical.
+ const seed=Math.imul(k,0x9e3779b9);
+ for(const [mode,delta] of Object.entries(modes)){
+  const generated=custom.randomize(fixture,mode,false,rng(seed));
+  const s=generated.scene,encoded=custom.encode(s);
+  assert.equal(generated.harmony,mode);
+  assert.equal(custom.encode(custom.decode(encoded)),encoded);
+  assert.equal(s.name,fixture.name);
+  assert(s.layers.length>=2&&s.layers.length<=4);
+  assert(s.layers.every(l=>l[6]>=512&&l[6]<=18*256&&l[8]<=28&&l[9]>=175));
+  assert(circularError((hue(s.from[1])-hue(s.from[0])+360)%360,delta)<2.1,mode+' hue relationship');
+  for(const c of [s.base,...s.from,...s.to])assert.equal(c[3],0);
+  randomScenes.add(encoded);
+  const frame=custom.prepare(s,1.25);
+  for(let i=0;i<72;i++)assert(custom.rgba(s,frame,i,72).every(x=>Number.isInteger(x)&&x>=0&&x<=255));
+  const recolor=custom.randomize(fixture,mode,true,rng(seed)).scene;
+  assert.equal(JSON.stringify(recolor.layers),JSON.stringify(fixture.layers));
+  assert.equal(recolor.name,fixture.name);
+  assert.equal(recolor.base[3],fixture.base[3]);
+  assert.equal(String(recolor.from.map(c=>c[3])),String(fixture.from.map(c=>c[3])));
+  assert.equal(String(recolor.to.map(c=>c[3])),String(fixture.to.map(c=>c[3])));
+  assert.notEqual(custom.encode(recolor),original);
+  assert.equal(custom.encode(fixture),original);
+ }
+ autoModes.add(custom.randomize(fixture,'auto',false,rng(seed)).harmony);
+}
+assert.equal(autoModes.size,5);
+assert(randomScenes.size>480);
+console.log('Scene randomizer: 500 generated and 500 recolored scenes, harmony, bounds and immutability verified');
