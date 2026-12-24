@@ -15,7 +15,10 @@ a single WLED segment/effect can now render several independently timed patterns
 | 231 | Layered Celebration | center-out bands / inward comet / synchronized-center sparkle |
 
 Select **Effects → Layered**, or use the segment effect picker. Standard WLED
-color slots and palettes apply. The metadata exposes:
+color slots and palettes apply. Entering a layered effect retains the selected
+palette while loading recommended slider defaults. Gradient layers use that
+palette; fixed-color and background layers use the corresponding segment colors.
+With Default selected, gradient layers interpolate main/accent. The metadata exposes:
 
 | WLED field | Control | Meaning |
 |---|---|---|

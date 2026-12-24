@@ -11,7 +11,7 @@ struct MockSegment {
   uint32_t pixels[64]={};
   uint32_t colors[3]={0xff0000,0x0000ff,0x00ff00};
   void setPixelColor(unsigned i,uint32_t c){assert(i<len && i<64);pixels[i]=c;++calls;}
-  uint32_t color_from_palette(unsigned p,bool,bool,unsigned){++paletteCalls;return uint32_t(p)<<8;}
+  uint32_t color_from_palette(unsigned p,bool,bool,unsigned){++paletteCalls;return palette==1?(0xff0000u|uint32_t(p)<<8):(0x0000ffu|uint32_t(p)<<8);}
 } segment;
 struct WS2812FX {
   unsigned long now=0;
@@ -46,14 +46,28 @@ int main(){
  for(unsigned id=223;id<228;++id){
    assert(strip.modes[id]&&strstr(strip.meta[id],"Architectural ")==strip.meta[id]);
    segment.calls=0;strip.modes[id]();assert(segment.calls==20);
-   segment.palette=1;segment.paletteCalls=0;strip.modes[id]();assert(segment.paletteCalls>0);
+   // WLED setMode only calls setPalette when a pal default is present.
+   // Preserve the existing palette without disabling recommended slider defaults.
+   assert(!strstr(strip.meta[id],"pal="));
+   assert(strstr(strip.meta[id],"sx=")&&strstr(strip.meta[id],"ix="));
+   segment.palette=1;segment.paletteCalls=0;strip.modes[id]();assert(segment.paletteCalls>0&&segment.palette==1);
+   uint32_t first[64];memcpy(first,segment.pixels,sizeof(first));
+   segment.palette=2;segment.paletteCalls=0;strip.modes[id]();assert(segment.paletteCalls>0&&segment.palette==2);
+   assert(memcmp(first,segment.pixels,segment.len*sizeof(uint32_t))!=0);
    segment.palette=0;
  }
  for(unsigned id=228;id<232;++id){
    assert(strip.modes[id]&&strstr(strip.meta[id],"Layered ")==strip.meta[id]);
    assert(strstr(strip.meta[id],"Overlay motion,Hide overlay,Hide detail,Reverse overlay"));
    segment.calls=0;strip.modes[id]();assert(segment.calls==20);
-   segment.palette=1;segment.paletteCalls=0;strip.modes[id]();assert(segment.paletteCalls>0);
+   // WLED setMode only calls setPalette when a pal default is present.
+   // Preserve the existing palette without disabling recommended slider defaults.
+   assert(!strstr(strip.meta[id],"pal="));
+   assert(strstr(strip.meta[id],"sx=")&&strstr(strip.meta[id],"ix="));
+   segment.palette=1;segment.paletteCalls=0;strip.modes[id]();assert(segment.paletteCalls>0&&segment.palette==1);
+   uint32_t first[64];memcpy(first,segment.pixels,sizeof(first));
+   segment.palette=2;segment.paletteCalls=0;strip.modes[id]();assert(segment.paletteCalls>0&&segment.palette==2);
+   assert(memcmp(first,segment.pixels,segment.len*sizeof(uint32_t))!=0);
    segment.palette=0;
    segment.check1=true;segment.check2=true;segment.check3=true;
    segment.calls=0;strip.modes[id]();assert(segment.calls==20);

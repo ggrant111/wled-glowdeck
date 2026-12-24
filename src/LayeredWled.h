@@ -23,7 +23,8 @@ static void modeRibbon(){render(Ribbon);}
 static void modeSkyline(){render(Skyline);}
 static void modeAurora(){render(Aurora);}
 static void modeCelebration(){render(Celebration);}
-#define GD_LAYER_META "@Main motion,Pattern width,Color cycle,Brightness pulse,Overlay motion,Hide overlay,Hide detail,Reverse overlay;Main,Background,Accent;!;1;sx=80,ix=80,c1=50,c2=22,c3=13,o1=0,o2=0,o3=0,pal=0"
+// Preserve the selected WLED palette even when loading effect slider defaults.
+#define GD_LAYER_META "@Main motion,Pattern width,Color cycle,Brightness pulse,Overlay motion,Hide overlay,Hide detail,Reverse overlay;Main,Background,Accent;!;1;sx=80,ix=80,c1=50,c2=22,c3=13,o1=0,o2=0,o3=0"
 static const char ribbonMeta[] PROGMEM="Layered Ribbon" GD_LAYER_META;
 static const char skylineMeta[] PROGMEM="Layered Skyline" GD_LAYER_META;
 static const char auroraMeta[] PROGMEM="Layered Aurora" GD_LAYER_META;
