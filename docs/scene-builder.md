@@ -13,17 +13,20 @@ compositor, not a Govee protocol or animation decoder.
    or two-color gradient, width, gap, movement speed and opacity. Advanced
    controls include color cycle, brightness pulse, phase offsets and sparkle
    density. Move layers up/down to change their composition order.
-4. Preview locally; the preview count is adjustable and does not change
-   your LED configuration. White pixels are approximated using RGB on screen.
-5. **Save scene** persists the slot on the selected controller. If the WLED
-   settings PIN is locked, unlock settings before saving. **Play saved**
-   requests native playback on the selected segments; when opened from the
-   segment effect picker it targets those explicit segments. You may close
-   the browser after playback starts.
-6. Save a regular WLED preset to recall the selected custom scene slot,
-   brightness and segment geometry. It references, rather than copies, the
-   scene slot. Editing/clearing that slot consequently changes any presets
-   referencing it. An empty or invalid slot renders the segment's primary color.
+4. On live-capable firmware, **Play on lights** starts the native effect.
+   While **Live updates on lights** is checked, edits are debounced and
+   applied to the selected segments; turn it off for on-screen editing only.
+   The preview pixel count never changes LED geometry.
+5. **Save scene** persists the slot. Unlock the WLED settings PIN before
+   saving, if enabled. Saved playback uses **Play saved**; live playback
+   continues after closing the browser but is discarded at controller reboot.
+   With older firmware the editor retains the explicit save-then-play flow.
+6. Use **Colors → Save as preset** to keep the current animation and
+   brightness/layout. GlowDeck first promotes a live scene into an identical
+   saved slot or the first vacant slot, verifies it, and switches the affected
+   segments before saving the normal WLED preset. It never silently replaces
+   an existing slot. A full scene bank requires choosing a replacement in
+   Scene Builder. Presets reference their saved slot, not a copy.
 
 ## Animate with keyframes
 
@@ -44,7 +47,7 @@ compositor, not a Govee protocol or animation decoder.
    set the base opacity to zero, add a zero-opacity key at the desired
    start time, and a higher-opacity key at the end of the fade.
 6. **Play preview**, **Pause**, **Restart** or scrub manually. Save the scene
-   when happy, then **Play saved** to run on the controller.
+   when happy to keep it across reboot; live firmware already plays edits.
 
 Playback uses the native segment effect 232, not streaming from the
 browser. A timeline begins on activation, a slot change, or a saved edit;
@@ -64,15 +67,27 @@ preserving their timing and RGBW white values; Randomize scene replaces the
 layer identities and clears the timeline (Undo restores the draft).
 The new dashboard also supports v1 firmware, with the Timeline panel hidden.
 
-## Holiday presets
+## Color themes and holiday presets
 
-In **Effects → Holiday presets**, browse native presets and animated timeline
-templates using the holiday filter. Native presets use a deliberate main,
-background and accent color combination on the Default palette, with
-recommended movement, width and overlay controls. Apply one to the selected
-segments, then use **Save as preset** on the Colors tab if you want it in your
-own WLED preset list. Applying an effect does not save a preset or change
-brightness, power, LED counts or segment geometry.
+**Colors → Color theme** and **Effects → Color themes** change the active
+animation's colors without choosing a new animation. There are nine curated
+holiday themes. The native GlowDeck effects use the primary/background/accent
+slots and a Main-to-Accent gradient when palette 0 is selected; the UI labels
+that source **Your colors**, instead of the misleading Default. Stock WLED
+palette-compatible effects use the dynamic three-color palette (4).
+Selecting an alternate actual WLED palette is still supported for native
+effects. Effects with fixed colors may not support themes.
+
+On timeline firmware with live support, applying a theme makes a recolored
+temporary copy of the active scene, mapping the same original RGB value to
+the same theme color across layers and all keyframes (preserving white
+channels, movement, opacity and timing). The motion and intensity sliders
+scale the base layers and keyframes together without moving their times.
+
+**Effects → Holiday presets** shows all compatible animations. Tap **Play on
+lights** to apply either a native effect or a timeline immediately. Use
+**Customize** to open the timeline editor. Earlier firmware still offers the
+editable timeline draft and explicit save-then-play flow.
 
 | Holiday | Native effect preset | Editable timeline |
 |---|---|---|
@@ -91,15 +106,11 @@ keyframes (one spare keyframe is available for customization). Loop templates
 fade the layers to the same dim background at both endpoints; the other
 templates use ping-pong for smooth returns. The animated previews use the
 same native effect or timeline parameters, not static illustrations.
-Timeline cards open as unsaved drafts in the first available scene slot.
-When all eight slots are occupied the interface asks before loading a draft
-over an existing slot; **Save scene** is still required to replace that slot.
-All nine timeline templates are also available from **Start from** inside
-the Scene Builder so you can explicitly choose the scene slot first.
-The library is built into the GDU package and does not use extra ESP32
-firmware flash or saved-scene storage until a user saves a timeline.
-If the controller has the previous scene firmware, only compatible native
-presets appear; update firmware to use timeline templates.
+Live timeline cards do not use saved slots. Customizing a holiday opens a
+draft with the first vacant saved slot preselected if one is available.
+Saving over an occupied slot always asks for confirmation.
+The library lives in the GDU. Older firmware without the live capability
+continues to offer the compatible legacy behavior.
 
 ## Randomize a scene
 
@@ -112,14 +123,15 @@ combinations without touching existing layer order, patterns, timing, or
 dedicated RGBW white-channel values. **Undo** restores the previous draft
 until another manual edit, a slot change or a save.
 
-Both actions update only the local preview; they never save or start playback
-automatically. Repeated randomization is possible without flash writes. The
-randomizer runs in the browser; it does not itself add runtime buffers or bytes to each saved scene.
+Both actions update the actual lights when Live updates is enabled. Undo
+restores the prior draft on the lights too. Live updates are coalesced and
+written only to RAM. With preview-only mode or older firmware, they affect
+only the preview. No randomization writes flash.
 
 ## Firmware contract
 
 - Native effect **232** uses the existing WLED segment field `c3` as a
-  zero-based slot (0–7), e.g. `{"seg":{"fx":232,"c3":0,"fxdef":false}}`.
+  zero-based saved slot (0–7), or volatile slot 8 when supported, e.g. `{"seg":{"fx":232,"c3":0,"fxdef":false}}`.
   Existing phase 1/2 effects retain all their IDs. WLED global and segment
   brightness, mapping, grouping, reverse and mirror apply normally.
 - An immutable, bounded scene holds one to four layers with individual solid
@@ -132,7 +144,16 @@ randomizer runs in the browser; it does not itself add runtime buffers or bytes 
   save to the main loop. A conflicting write is rejected. The UI polls for
   confirmed persistence before enabling playback. All-zero payload clears
   a slot. Reads do not mutate state; writes respect the WLED settings PIN.
-- Each slot has two alternating files, `/gd-scN-0.bin` and
+- New controllers advertise `liveSlot:8` and `live` (canonical hex) in
+  `GET /gd-scenes`. A CRC-checked command for slot 8 updates one additional
+  RAM entry only, even when the settings PIN is locked (ordinary lighting
+  control). Saved slots 0–7 still require the PIN. The optional `restart`
+  flag defaults to true; live edits send false to preserve the epoch unless
+  duration/mode changes. Play requests use the existing effect 232, c3=8.
+  This one scratch scene is shared by the controller; UI refuses to replace
+  it when non-target segments already reference it. External WLED API
+  clients should not save presets with c3=8 or expect it to persist on reboot.
+- Each saved slot has two alternating files, `/gd-scN-0.bin` and
   `/gd-scN-1.bin`: magic GDS1 (141 bytes) or GDS2 (289 bytes), little-endian
   sequence, 129- or 277-byte canonical payload and CRC32. Load selects the newest valid copy, including a
   deliberate clear. The preceding valid copy is retained if a new write

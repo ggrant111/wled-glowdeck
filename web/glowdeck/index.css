@@ -2343,3 +2343,21 @@ dialog.sheet.gdHolidayDialog{box-sizing:border-box;width:min(760px,100%);max-wid
 .gdHolidayCard p{font:var(--gd-fs-s) system-ui;line-height:1.35;color:var(--c-c);margin:0;overflow-wrap:anywhere}
 .gdHolidayDialog .gdHolidayApply{width:100%;background:var(--accent);color:var(--gd-on-brand);font-weight:650}
 @media(min-width:640px){dialog.sheet.gdHolidayDialog{margin:auto;width:min(760px,calc(100% - 32px));border-radius:var(--gd-r-l)}#gdHolidayList{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* Live scene controls and shared theme chooser. */
+#gdSceneLiveBox{border:1px solid var(--line);padding:10px;min-width:0;border-radius:var(--gd-r-l);background:var(--c-2)}
+#gdSceneLiveBox .btn{width:100%;background:var(--accent);color:var(--gd-on-brand)}
+#gdSceneLiveBox .gdSceneLiveToggle{display:flex;align-items:center;gap:10px;padding:8px 0;min-width:0}
+.gdSceneDialog #gdSceneLiveToggle{width:20px;min-height:20px;flex:none;accent-color:var(--accent)}
+.gdSceneDialog #gdSceneQuick{min-width:0}
+dialog.sheet.gdThemeDialog{box-sizing:border-box;width:min(550px,100%);max-width:100%;max-height:85dvh;padding:0 12px 16px;overflow:auto;text-align:left}
+.gdThemeDialog *{box-sizing:border-box}
+.gdThemeDialog .sheeth{gap:8px;padding:12px 0}
+.gdThemeDialog .sheeth .btn{width:auto;min-width:0;margin:0;padding:8px 14px}
+#gdThemeList{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
+.gdThemeChoice{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0;width:100%;margin:0;padding:12px;border:1px solid var(--line);border-radius:var(--gd-r-m);background:var(--c-2);color:var(--c-f);text-align:left;font:inherit;min-height:52px}
+.gdThemeChoice b{min-width:0;overflow-wrap:anywhere}
+.gdThemeSwatches{display:flex;flex:none;gap:3px}
+.gdThemeSwatches i{display:block;width:clamp(18px,6vw,30px);height:28px;border-radius:6px;border:1px solid #ffffff26}
+.gdHolidayCard button[data-kind=edit]{width:100%}
+@media(min-width:640px){dialog.sheet.gdThemeDialog{margin:auto;border-radius:var(--gd-r-l)}}

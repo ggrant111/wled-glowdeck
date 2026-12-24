@@ -40,10 +40,10 @@ static uint32_t millis(){return mockNow;}
 namespace gd { namespace scenes {
   static uint32_t mockRevision=7;
   bool snapshot(uint8_t slot,Custom& out,uint32_t* revision){
-    if(slot!=2&&slot!=3)return false;
+    if(slot!=2&&slot!=3&&slot!=8)return false;
     if(revision)*revision=mockRevision;
     out={};out.scene.count=1;out.scene.layers[0]={Pattern::Solid,Direction::Forward,Blend::Over,Source::Main,1,0,0,0,0,255,255,255,0,0,0,0};out.from[0]=0x44332211;
-    if(slot==3){out.timeline.duration=10;out.timeline.mode=Playback::Once;out.timeline.count=1;
+    if(slot==3||slot==8){out.timeline.duration=10;out.timeline.mode=Playback::Once;out.timeline.count=1;
      out.timeline.keys[0]={0x00ff0000,0,10,0,0,0,0,255,0,0};}
     return true;
   }
@@ -91,6 +91,12 @@ int main(){
  mockNow=12000;segment.calls=0;strip.modes[232]();assert(segment.pixels[0]==0x00ff0000);
  segment.custom3=2;segment.calls=0;strip.modes[232]();assert(segment.pixels[0]==0x44332211);
  segment.custom3=3;segment.calls=0;strip.modes[232]();assert(segment.pixels[0]==0x44332211);
+ // Slot 8 is the volatile renderer input. It uses exactly the same
+ // native timeline path and revision/epoch behavior as a saved slot.
+ segment.custom3=8;segment.call=1;mockNow=13000;segment.calls=0;strip.modes[232]();
+ assert(segment.pixels[0]==0x44332211 && segment.calls==20);
+ mockNow=14000;strip.modes[232]();assert(segment.pixels[0]==0x00ff0000);
+ segment.custom3=9;strip.modes[232]();assert(segment.pixels[0]==segment.colors[0]);
  segment.len=0;segment.calls=0;strip.modes[223]();assert(segment.calls==0);
  segment.len=1;strip.modes[226]();assert(segment.calls==1);
  puts("Architectural and layered adapter IDs, metadata, palette and segment writes verified");

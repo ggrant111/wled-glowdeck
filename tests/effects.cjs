@@ -44,13 +44,19 @@ const PALX={m:0,p:{0:[[0,85,0,171],[128,229,0,27],[255,85,0,171]],1:['r','r'],2:
    const dev=device();
    await attach(page,dev);
    const scenes={version:2,timelineMax:8,id:0,result:'idle',slots:Array(8).fill('00'.repeat(129))};
-   let sceneLocked=false;
+   let sceneLocked=false,sceneWrites=0,liveWrites=0;
    await page.route('**/gd-scenes',r=>r.fulfill({contentType:'application/json',body:JSON.stringify(scenes)}));
    await page.route('**/json/state',r=>{
     if(r.request().method()!=='POST')return r.fallback();
     const c=r.request().postDataJSON().gdScene;if(!c)return r.fallback();
-    scenes.id=c.id;scenes.result=sceneLocked?'locked':'saved';
-    if(!sceneLocked)scenes.slots[c.slot]=c.data;
+    scenes.id=c.id;
+    if(c.slot===8){
+     scenes.result=scenes.liveSlot===8?'saved':'invalid';
+     if(scenes.result==='saved'){scenes.live=c.data;liveWrites++}
+    }else{
+     scenes.result=sceneLocked?'locked':'saved';
+     if(!sceneLocked){scenes.slots[c.slot]=c.data;sceneWrites++}
+    }
     return r.fulfill({contentType:'application/json',body:'{"success":true}'});
    });
    await page.route('**/json/palx*',r=>r.fulfill({contentType:'application/json',headers:{'Access-Control-Allow-Origin':'*'},body:JSON.stringify(PALX)}));
@@ -161,6 +167,56 @@ const PALX={m:0,p:{0:[[0,85,0,171],[128,229,0,27],[255,85,0,171]],1:['r','r'],2:
     await page.waitForFunction(()=>document.getElementById('gdSceneStatus').textContent.includes('Slot cleared.'));
     assert.equal(scenes.slots[0],'00'.repeat(129));
     await page.locator('#gdSceneClose').click();
+    // Live-capable firmware: one-tap holiday playback, real state changes,
+    // color-only edit preserves timeline timing and existing saved slots.
+    scenes.liveSlot=8;scenes.live='00'.repeat(129);scenes.slots[0]=occupied;
+    const savedBank=JSON.stringify(scenes.slots),writesBefore=sceneWrites;
+    await page.locator('#gdHolidayLaunch').click();
+    await page.waitForFunction(()=>document.querySelector('#gdHolidayList [data-kind="timeline"]')?.textContent==='Play on lights');
+    await page.locator('#gdHolidayFilter').selectOption('0');
+    await page.locator('#gdHolidayList [data-kind="timeline"]').click();
+    await page.waitForFunction(()=>!document.getElementById('gdHolidayDialog').open);
+    assert.equal(dev.state.seg[0].fx,232);assert.equal(dev.state.seg[0].c3,8);
+    assert.equal(JSON.stringify(scenes.slots),savedBank);
+    assert.equal(sceneWrites,writesBefore);assert(liveWrites>0);
+    const firstLive=scenes.live;
+    await page.locator('#gdThemeLaunchEffects').click();
+    await page.locator('#gdThemeList [data-theme="1"]').click();
+    await page.waitForFunction(()=>!document.getElementById('gdThemeDialog').open);
+    assert.notEqual(scenes.live,firstLive);assert.equal(dev.state.seg[0].fx,232);
+    assert.equal(await page.locator('#gdThemeNameEffects').textContent(),'Halloween');
+    const liveBefore=await page.evaluate(()=>gdSceneDecode(gdSceneEncode(gdLiveScene)));
+    await page.locator('#gdSceneLaunch').click();
+    await page.waitForFunction(()=>!document.getElementById('gdSceneForm').disabled);
+    assert.equal(await page.inputValue('#gdSceneName'),'Candy Cane Parade');
+    await page.locator('#gdSceneRandomColors').click();
+    await page.waitForFunction(()=>document.getElementById('gdSceneStatus').textContent.includes('Playing on lights'));
+    const liveAfter=await page.evaluate(()=>gdSceneDecode(gdSceneEncode(gdLiveScene)));
+    assert.deepEqual(liveAfter.layers,liveBefore.layers);
+    assert.deepEqual(liveAfter.timeline.keys.map(({from,to,...k})=>k),liveBefore.timeline.keys.map(({from,to,...k})=>k));
+    assert.notDeepEqual(liveAfter.from,liveBefore.from);
+    assert.equal(sceneWrites,writesBefore);assert.equal(JSON.stringify(scenes.slots),savedBank);
+    await page.locator('#gdSceneMotion').evaluate(e=>{e.value=50;e.dispatchEvent(new Event('input',{bubbles:true}))});
+    await page.waitForFunction(()=>document.getElementById('gdSceneStatus').textContent.includes('Playing on lights'));
+    assert.equal(await page.evaluate(()=>gdLiveScene.layers[0][6]),Math.round(liveAfter.layers[0][6]/2));
+    await assertSceneFits(page,name);
+    await page.locator('#gdSceneClose').click();
+    assert.equal(dev.state.seg[0].c3,8);
+    // Save-as-preset promotes the temporary scene into the first free slot.
+    await page.evaluate(()=>gdSaveLiveForPreset());
+    assert.equal(dev.state.seg[0].c3,1);
+    assert.equal(sceneWrites,writesBefore+1);assert.equal(scenes.slots[0],occupied);
+    assert.equal(scenes.slots[1],scenes.live);
+    // Apply a theme to a native animation, then change effect without losing its color roles.
+    await page.evaluate(async()=>{await gdApplyState([{id:0,fx:233,fxdef:false}]);await gdApplyTheme(0)});
+    assert.equal(dev.state.seg[0].pal,0);
+    const themeCols=JSON.stringify(dev.state.seg[0].col);
+    await page.evaluate(()=>setFX(234));await page.waitForTimeout(500);
+    assert.equal(dev.state.seg[0].fx,234);assert.equal(JSON.stringify(dev.state.seg[0].col),themeCols);
+    assert.equal(dev.state.seg[0].pal,0);
+    assert.equal(JSON.stringify(dev.state.seg.map(g=>[g.start,g.stop,g.bri])),geometry);
+    // Legacy firmware still uses the saved-scene-only path.
+    delete scenes.liveSlot;delete scenes.live;
     scenes.version=1;delete scenes.timelineMax;
     await page.locator('#gdSceneLaunch').click();
     await page.waitForFunction(()=>!document.getElementById('gdSceneForm').disabled);

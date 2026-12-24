@@ -4,9 +4,11 @@
 #include "SceneFX.h"
 namespace gd { namespace scenes {
 struct Entry {Custom custom;uint32_t revision;int8_t copy;};
-struct Command {Custom custom;uint32_t id,expected;uint8_t slot;};
+struct Command {Custom custom;uint32_t id,expected;uint8_t slot;bool restart;};
 enum Result : uint8_t {Idle,Pending,Saved,Invalid,Locked,Busy,StorageError,Conflict};
-static Entry bank[SlotCount]={};
+// Slot 8 is volatile: ordinary playback, not a saved scene.
+constexpr uint8_t LiveSlot=SlotCount;
+static Entry bank[SlotCount+1]={};
 static portMUX_TYPE mux=portMUX_INITIALIZER_UNLOCKED;
 static QueueHandle_t commands=nullptr;
 static uint32_t lastId=0;
@@ -19,7 +21,7 @@ static void status(uint32_t id,Result r){
   portENTER_CRITICAL(&mux);lastId=id;lastResult=r;portEXIT_CRITICAL(&mux);
 }
 bool snapshot(uint8_t slot,Custom& out,uint32_t* revision){
-  if(slot>=SlotCount)return false;
+  if(slot>LiveSlot)return false;
   portENTER_CRITICAL(&mux);out=bank[slot].custom;if(revision)*revision=bank[slot].revision;portEXIT_CRITICAL(&mux);return out.scene.count!=0;
 }
 static void filename(char* p,uint8_t slot,int copy){snprintf(p,20,"/gd-sc%u-%d.bin",unsigned(slot),copy);}
@@ -48,9 +50,10 @@ static int nibble(char c){return c>='0'&&c<='9'?c-'0':c>='a'&&c<='f'?c-'a'+10:c>
 static void readCommand(JsonObject& root){
   JsonObject obj=root["gdScene"].as<JsonObject>();if(obj.isNull()||!obj["id"].is<uint32_t>())return;
   const uint32_t id=obj["id"];if(!id)return;
-  if(!correctPIN){status(id,Locked);return;}
-  if(!commands||!obj["expected"].is<uint32_t>()||!obj["slot"].is<uint8_t>()||obj["slot"].as<uint8_t>()>=SlotCount){status(id,Invalid);return;}
-  Command cmd={};cmd.id=id;cmd.slot=obj["slot"];cmd.expected=obj["expected"];
+  if(!commands||!obj["expected"].is<uint32_t>()||!obj["slot"].is<uint8_t>()||obj["slot"].as<uint8_t>()>LiveSlot){status(id,Invalid);return;}
+  // Keep persistent writes PIN protected; live changes are ordinary effect control.
+  if(obj["slot"].as<uint8_t>()!=LiveSlot&&!correctPIN){status(id,Locked);return;}
+  Command cmd={};cmd.id=id;cmd.slot=obj["slot"];cmd.expected=obj["expected"];cmd.restart=obj["restart"]|true;
   const char* hex=obj["data"]|"";
   uint8_t data[TimelinePayloadBytes];const unsigned length=strlen(hex);
   if(length!=PayloadBytes*2&&length!=TimelinePayloadBytes*2){status(id,Invalid);return;}
@@ -79,19 +82,29 @@ static void setup(){
     portENTER_CRITICAL(&mux);id=lastId;r=lastResult;portEXIT_CRITICAL(&mux);
     res->printf("{\"version\":2,\"timelineMax\":8,\"id\":%lu,\"result\":\"%s\",\"slots\":[",(unsigned long)id,resultName(r));
     const char chars[]="0123456789abcdef";
-    for(uint8_t s=0;s<SlotCount;s++){
+    for(uint8_t s=0;s<=LiveSlot;s++){
       Custom c={};snapshot(s,c,nullptr);uint8_t data[TimelinePayloadBytes];const unsigned len=encodeRecord(c,data);
       char hex[TimelinePayloadBytes*2+1];for(unsigned i=0;i<len;i++){hex[i*2]=chars[data[i]>>4];hex[i*2+1]=chars[data[i]&15];}hex[len*2]=0;
-      res->printf("%s\"%s\"",s?",":"",hex);
+      if(s==LiveSlot)res->print("],\"liveSlot\":8,\"live\":");
+      else if(s)res->print(",");
+      res->printf("\"%s\"",hex);
     }
-    res->print("]}");req->send(res);
+    res->print("}");req->send(res);
   });
 }
 static void loop(){
   Command cmd;
   if(commands&&xQueueReceive(commands,&cmd,0)==pdTRUE){
     uint8_t current[TimelinePayloadBytes];const unsigned len=encodeRecord(bank[cmd.slot].custom,current);
-    status(cmd.id,crc(current,len)!=cmd.expected?Conflict:persist(cmd)?Saved:StorageError);
+    if(crc(current,len)!=cmd.expected){status(cmd.id,Conflict);return;}
+    if(cmd.slot==LiveSlot){
+      portENTER_CRITICAL(&mux);
+      Entry& live=bank[LiveSlot];
+      if(cmd.restart||!live.custom.scene.count||live.custom.timeline.duration!=cmd.custom.timeline.duration||
+         live.custom.timeline.mode!=cmd.custom.timeline.mode)++live.revision;
+      live.custom=cmd.custom;portEXIT_CRITICAL(&mux);
+      status(cmd.id,Saved); // RAM only; never opens a scene file.
+    }else status(cmd.id,persist(cmd)?Saved:StorageError);
   }
 }
 } }

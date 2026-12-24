@@ -295,3 +295,30 @@ for(const theme of holiday.catalog){
 }
 assert.equal(holidayNames.size,18);assert.equal(holidayClips.size,18);assert.equal(holidayEffects.size,4);
 console.log('18 holiday presets: nine native, nine timeline, valid data, distinct animation clips and seamless loop boundaries');
+
+// Theme recolor: stable repeated endpoints, no mutation or timing changes,
+// RGBW preserved, all nine themes and all nine timeline templates.
+const themes=vm.runInNewContext(source.slice(source.indexOf('function gdDot('),source.indexOf('const gdVisible='))+
+ '\n({theme:gdColorTheme,recolor:gdThemeRecolor,scale:gdSceneScale,scene:gdHolidayScene,catalog:GD_HOLIDAY_CATALOG,encode:gdSceneEncode,decode:gdSceneDecode})');
+for(const original of themes.catalog){
+ const scene=themes.scene(original).scene;
+ const before=themes.encode(scene);
+ for(let i=0;i<9;i++){
+  const themed=themes.recolor(scene,themes.theme(i));
+  assert.equal(themes.encode(themes.decode(themes.encode(themed))),themes.encode(themed));
+  assert.equal(JSON.stringify(themed.layers),JSON.stringify(scene.layers));
+  assert.equal(JSON.stringify(themed.timeline.keys.map(({from,to,...k})=>k)),JSON.stringify(scene.timeline.keys.map(({from,to,...k})=>k)));
+  for(const k of themed.timeline.keys.filter(k=>k.tick===themed.timeline.duration)){
+   assert.equal(String(k.from),String(themed.from[k.layer]));
+   assert.equal(String(k.to),String(themed.to[k.layer]));
+  }
+  const scaled=themes.scale(themed,50,50);
+  assert.equal(scaled.layers[0][6],Math.round(themed.layers[0][6]/2));
+  assert.equal(scaled.timeline.keys[0].opacity,Math.round(themed.timeline.keys[0].opacity/2));
+  assert.equal(themes.encode(themes.decode(themes.encode(scaled))),themes.encode(scaled));
+ }
+ assert.equal(themes.encode(scene),before);
+}
+const withWhite=JSON.parse(JSON.stringify(tf));withWhite.from[0][3]=87;
+assert.equal(themes.recolor(withWhite,themes.theme(0)).from[0][3],87);
+console.log('81 theme/timeline combinations, endpoint continuity, color preservation and live motion/intensity scaling verified');
