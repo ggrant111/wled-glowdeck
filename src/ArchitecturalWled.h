@@ -27,8 +27,9 @@ static void modeBands(){render(Bands);}
 static void modeComet(){render(Comet);}
 static void modeGable(){render(Gable);}
 static void modeAurora(){render(Aurora);}
-#define GD_ARCH_META "Motion speed,Pattern width,Spacing,Background level,Color drift;Main,Background,Accent;!;1;sx=88,ix=48,c1=56,c2=48,c3=0,pal=0"
-static const char accentMeta[] PROGMEM="Architectural Accent@,Pattern width,Spacing,Background level,Color drift;Main,Background,Accent;!;1;sx=0,ix=48,c1=56,c2=48,c3=0,pal=0";
+// Do not specify a pal default: WLED would replace the segment's selected palette.
+#define GD_ARCH_META "Motion speed,Pattern width,Spacing,Background level,Color drift;Main,Background,Accent;!;1;sx=88,ix=48,c1=56,c2=48,c3=0"
+static const char accentMeta[] PROGMEM="Architectural Accent@,Pattern width,Spacing,Background level,Color drift;Main,Background,Accent;!;1;sx=0,ix=48,c1=56,c2=48,c3=0";
 static const char bandsMeta[] PROGMEM="Architectural Color Bands@" GD_ARCH_META;
 static const char cometMeta[] PROGMEM="Architectural Comet Trails@" GD_ARCH_META;
 static const char gableMeta[] PROGMEM="Architectural Gable Burst@" GD_ARCH_META;

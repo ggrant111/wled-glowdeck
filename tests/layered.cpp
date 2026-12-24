@@ -84,7 +84,8 @@ int main() {
     assert(coordinate(Direction::Outward,j,n)==coordinate(Direction::Outward,n-1-j,n));
     assert(coordinate(Direction::Inward,j,n)==coordinate(Direction::Inward,n-1-j,n));
   }
-  for(unsigned v=0;v<256;v++)for(unsigned id=Ribbon;id<End;id++){
+  for(unsigned v=0;v<256;v++)for(unsigned id=Ribbon;id<RooflineEnd;id++){
+    if(id==End)continue;
     Controls c={uint8_t(v),uint8_t(v),uint8_t(255-v),uint8_t(v),uint8_t(v%32),bool(v&1),bool(v&2),bool(v&4)};
     assert(prepare(preset(Effect(id),c),v*12345u,a));
   }
@@ -105,5 +106,32 @@ int main() {
   assert(prepare(preset(Aurora,max),0xffffffffu,a));
   for(uint16_t i=0;i<1556;i++) (void)pixel(a,i,1556,colors,palette);
   assert(checksum==0xabc2a204u);
+  uint32_t roofHash=2166136261u, roofPerEffect[4]={};
+  for(auto c:variants)for(unsigned id=EaveWash;id<RooflineEnd;id++)for(uint32_t ms:{0u,400u,1000u,999999u,0xffffffffu}) {
+    Frame f={};assert(prepare(preset(Effect(id),c),ms,f));
+    for(unsigned i=0;i<31;i++){
+      uint32_t px=pixel(f,i,31,colors,palette);
+      for(int bit:{16,8,0})roofHash=(roofHash^uint8_t(px>>bit))*16777619u;
+      if(c.motion==defaults.motion && ms==400)roofPerEffect[id-EaveWash]=roofPerEffect[id-EaveWash]*31+px;
+      if(id==PeakSweep)assert(px==pixel(f,30-i,31,colors,palette));
+    }
+    assert(pixel(f,31,31,colors,palette)==0);
+  }
+  for(unsigned i=0;i<4;i++)for(unsigned j=i+1;j<4;j++)assert(roofPerEffect[i]!=roofPerEffect[j]);
+  for(unsigned id=EaveWash;id<RooflineEnd;id++){
+    assert(prepare(preset(Effect(id),max),0xffffffffu,a));
+    for(uint16_t i=0;i<1556;i++)(void)pixel(a,i,1556,colors,palette);
+    assert(prepare(preset(Effect(id),defaults),1234,a));
+    assert(prepare(preset(Effect(id),defaults),4321,b));
+    bool moving=false,usesPalette=false;
+    for(uint16_t i=0;i<72;i++){
+      const auto px=pixel(a,i,72,colors,palette);
+      moving|=px!=pixel(b,i,72,colors,palette);
+      usesPalette|=px!=pixel(a,i,72,colors,[](uint8_t){return uint32_t(0x00ff00);});
+    }
+    assert(moving&&usesPalette);
+  }
+  assert(roofHash==0x2bd11a02u);
+  std::printf("Roofline native parity=%08x\n",roofHash);
   std::printf("Layered compositor: all tests passed, scene=%zu, frame=%zu, parity=%08x\n",sizeof(Scene),sizeof(Frame),checksum);
 }

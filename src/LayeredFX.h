@@ -7,7 +7,7 @@ namespace gd {
 namespace layered {
 
 constexpr uint8_t MaxLayers=4;
-enum Effect : uint8_t { Ribbon=228, Skyline, Aurora, Celebration, End };
+enum Effect : uint8_t { Ribbon=228, Skyline, Aurora, Celebration, End, EaveWash=233, PeakSweep, PrismChase, Starfall, RooflineEnd };
 enum class Pattern : uint8_t { Solid, Bands, Wave, Comet, Pools, Spark, Count };
 enum class Direction : uint8_t { Forward, Reverse, Outward, Inward, Count };
 enum class Blend : uint8_t { Over, Add, Screen, Lighten, Count };
@@ -90,23 +90,26 @@ inline bool valid(const Scene& scene) {
   }
   return true;
 }
+// Resolve a layer from already integrated clocks. Native presets supply a
+// constant rate; custom timelines integrate changing rates per interval.
+inline void prepareLayer(const Layer& l,uint64_t travel,uint64_t color,uint64_t pulse,LayerFrame& f) {
+  f.layer=l;
+  f.width=uint16_t(l.width)*256u;
+  f.period=uint16_t(l.width+l.gap)*256u;
+  f.shift=uint16_t((travel+uint32_t(l.phase)*f.period/256u)%f.period);
+  f.hue=uint8_t(l.colorPhase+color);
+  f.envelope=l.pulseRate?lerp8(l.pulseMin,l.pulseMax,tri(uint8_t(l.pulsePhase+pulse))):l.pulseMax;
+  f.sparkleTick=uint32_t(travel/256u);
+  f.sparkleGlow=l.motionRate?tri(uint8_t(travel)):255;
+}
 inline bool prepare(const Scene& scene,uint32_t ms,Frame& out) {
   out.count=0;
   if(!valid(scene)) return false;
   out.background=scene.background;
   for(unsigned i=0;i<scene.count;i++) {
     const Layer& l=scene.layers[i];
-    LayerFrame& f=out.layers[i];
-    f.layer=l;
-    f.width=uint16_t(l.width)*256u;
-    f.period=uint16_t(l.width+l.gap)*256u;
-    const uint64_t travel=uint64_t(ms)*l.motionRate/1000u;
-    f.shift=uint16_t((travel+uint32_t(l.phase)*f.period/256u)%f.period);
-    f.hue=uint8_t(l.colorPhase+uint64_t(ms)*l.colorRate/1000u);
-    const uint8_t pulse=uint8_t(l.pulsePhase+uint64_t(ms)*l.pulseRate/1000u);
-    f.envelope=l.pulseRate?lerp8(l.pulseMin,l.pulseMax,tri(pulse)):l.pulseMax;
-    f.sparkleTick=uint32_t(travel/256u);
-    f.sparkleGlow=l.motionRate?tri(uint8_t(travel)):255;
+    prepareLayer(l,uint64_t(ms)*l.motionRate/1000u,uint64_t(ms)*l.colorRate/1000u,
+      uint64_t(ms)*l.pulseRate/1000u,out.layers[i]);
   }
   out.count=scene.count;
   return true;
@@ -220,6 +223,30 @@ inline Scene preset(Effect effect,const Controls& c) {
       s.layers[1]={Pattern::Comet,Direction::Inward,Blend::Add,Source::Accent,half,w,second,0,slowPulse,135,255,230,100,0,80,0};
       s.layers[2]={Pattern::Spark,Direction::Outward,Blend::Screen,Source::Main,1,half,detail,0,c.pulse,130,255,215,170,0,180,uint8_t(density*2u)};
       break;
+    case EaveWash:
+      s.background=80;
+      s.layers[0]={Pattern::Pools,Direction::Forward,Blend::Over,Source::Gradient,longer,half,uint16_t(first/8u),slowColor,slowPulse,205,255,245,0,0,32,0};
+      s.layers[1]={Pattern::Wave,Direction::Reverse,Blend::Screen,Source::Gradient,longer,longGap,uint16_t(second/4u),slowColor,slowPulse,135,255,125,96,96,128,0};
+      s.layers[2]={Pattern::Pools,Direction::Forward,Blend::Lighten,Source::Accent,half,gap,detail,0,slowPulse,100,255,75,64,0,192,0};
+      break;
+    case PeakSweep:
+      s.background=20;
+      s.layers[0]={Pattern::Wave,Direction::Outward,Blend::Over,Source::Gradient,longer,longGap,first,c.color,slowPulse,160,255,240,0,0,40,0};
+      s.layers[1]={Pattern::Comet,Direction::Outward,Blend::Add,Source::Accent,half,longGap,second,0,c.pulse,130,255,205,0,0,0,0};
+      s.layers[2]={Pattern::Pools,Direction::Inward,Blend::Screen,Source::Gradient,w,gap,detail,slowColor,slowPulse,120,255,140,110,120,128,0};
+      break;
+    case PrismChase:
+      s.background=12;
+      s.layers[0]={Pattern::Bands,Direction::Forward,Blend::Over,Source::Gradient,w,w,first,c.color,c.pulse,190,255,255,0,0,32,0};
+      s.layers[1]={Pattern::Bands,Direction::Reverse,Blend::Screen,Source::Gradient,half,longGap,second,c.color,slowPulse,155,255,190,128,128,160,0};
+      s.layers[2]={Pattern::Comet,Direction::Forward,Blend::Add,Source::Accent,narrow,gap,detail,0,slowPulse,160,255,175,32,0,40,0};
+      break;
+    case Starfall:
+      s.background=54;
+      s.layers[0]={Pattern::Wave,Direction::Reverse,Blend::Over,Source::Gradient,longer,longGap,uint16_t(first/3u),slowColor,slowPulse,135,255,155,0,0,90,0};
+      s.layers[1]={Pattern::Comet,Direction::Forward,Blend::Screen,Source::Gradient,narrow,longGap,second,c.color,slowPulse,140,255,230,128,96,0,0};
+      s.layers[2]={Pattern::Spark,Direction::Forward,Blend::Add,Source::Accent,1,half,detail,0,slowPulse,150,255,230,44,0,72,uint8_t(3u+w/3u)};
+      break;
     default: s.count=0;return s;
   }
   if(c.disableOverlay) s.layers[1].opacity=0;
@@ -227,7 +254,7 @@ inline Scene preset(Effect effect,const Controls& c) {
   if(c.reverseOverlay) s.layers[1].direction=reversed(s.layers[1].direction);
   return s;
 }
-static_assert(MaxLayers==4 && Ribbon==228 && End==232,"Layered engine ID contract");
+static_assert(MaxLayers==4 && Ribbon==228 && End==232 && EaveWash==233 && RooflineEnd==237,"Layered engine ID contract");
 
 } // namespace layered
 } // namespace gd
