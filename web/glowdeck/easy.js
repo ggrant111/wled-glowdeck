@@ -335,7 +335,7 @@ function ezSettings(){
  const n=ezLive().length;
  const rows=[['zones','Zones',isM?`${mw} × ${mh} matrix`:`${n} zone${n===1?'':'s'} on ${ledCount} LEDs`],
   ['ctl','Controllers and sync','Choose a controller, or link lights together'],
-  ['sound','Microphone and speaker','Sound reactive effects and game sounds'],
+  ['sound','Microphone and speaker',gdSound==null?'Game sounds':'Sound reactive effects are '+(gdSound?'on':'off')],
   ['look2',cfg.theme.base==='light'?'Use the dark theme':'Use the light theme','Changes this phone or computer only'],
   ...(navigator.standalone||matchMedia('(display-mode:standalone)').matches?[]:[['install','Add to Home Screen','Open GlowDeck like an app']]),
   ['update','Updates',gdVersion?'GlowDeck '+gdVersion.replace(/^v/,''):'Check for a new version'],
@@ -392,7 +392,7 @@ function ezClick(e){
   case 'discard':gsDiscard();gs.hist=[];return;
   case 'apply':return gsApply();
   case 'sound':return gsMenu('Microphone and speaker',[
-   ...(gdSound==null?[]:[[gdSound?'Turn off sound reactive effects':'Turn on sound reactive effects',()=>requestJson({AudioReactive:{on:!gdSound}})],
+   ...(gdSound==null?[]:[[gdSound?'Turn off sound reactive effects':'Turn on sound reactive effects',()=>gdSetSound(!gdSound)],
     ['Set up a microphone',()=>{location.href=getURL('/settings/um')}]]),
    ['Game sounds and speaker',()=>ezGo('sports'),'',gdSound==null?'In Sports. This controller’s firmware has no microphone support.':'In Sports, under Sound']]);
   case 'look2':tglTheme();return ezDraw();

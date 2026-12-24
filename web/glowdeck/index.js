@@ -3724,7 +3724,7 @@ function gdInit(){
  gId('fx').classList.add('library');
  gId('gdCats').onclick=e=>{const b=e.target.closest('[data-c]');if(b)gdPick(b.dataset.c)};
  gId('gdGrid').addEventListener('click',e=>{
-  if(e.target.closest('[data-ar]'))requestJson({AudioReactive:{on:true}});
+  if(e.target.closest('[data-ar]'))gdSetSound(true);
  });
  gdRender();
 }
@@ -3863,6 +3863,13 @@ function gdSegRender(){
  if(!segs.length)list.textContent='No zones on this controller.';
 }
 let gdKey,gdCat='',gdSound;
+// Audio Reactive reports "on" but only listens to "enabled". The settings copy keeps it after a restart.
+async function gdSetSound(enabled){
+ const AudioReactive={enabled};
+ await requestJson({AudioReactive});
+ const r=await fetch(getURL('/json/cfg'),{method:'post',headers:{'Content-Type':'application/json'},body:JSON.stringify({um:{AudioReactive}})}).catch(()=>0);
+ showToast('Sound reactive effects are '+(enabled?'on':'off')+(r.ok?'':' until the controller restarts'));
+}
 // Effect families. An effect goes in the first family that matches its flags or name; sections
 // are shown in GD_SECTIONS order.
 const GD_CATS=[

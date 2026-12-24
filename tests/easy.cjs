@@ -219,6 +219,8 @@ function device(leds=150){
   await shot(p,'light');await p.click('[data-z=look2]');
   await p.click('[data-z=sound]');await p.click('#gsAct .gsMi >> nth=0');await settle(p);
   assert.equal(dev.state.AudioReactive.on,true,'sound reactive effects');
+  assert.deepEqual(dev.cfgLog.at(-1),{um:{AudioReactive:{enabled:true}}},'kept after a restart');
+  assert.match(await text(p,'#ezRows'),/Sound reactive effects are on/);
   delete dev.state.AudioReactive;await p.evaluate(()=>requestJson());await settle(p);
   await p.click('[data-z=sound]');
   assert.match(await text(p,'#gsAct'),/no microphone support/,'a board without a microphone says so');

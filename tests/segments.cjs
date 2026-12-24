@@ -45,7 +45,7 @@ function post(dev,body){
     dev.presets[psave]=o?rest:{n:body.n};
   }
   for(const k of ['on','bri','mainseg','transition','bs','ledmap'])if(k in body)st[k]=body[k];
-  if(body.AudioReactive&&st.AudioReactive)Object.assign(st.AudioReactive,body.AudioReactive);
+  if(typeof body.AudioReactive?.enabled==='boolean'&&st.AudioReactive)st.AudioReactive.on=body.AudioReactive.enabled; // WLED reports "on" but only accepts "enabled"
   if(body.seg){
     if(Array.isArray(body.seg))body.seg.forEach((e,i)=>applySeg(dev,e,i));
     else if(body.seg.id===undefined){for(const s of st.seg.filter(s=>s.sel))applySeg(dev,{...body.seg,id:s.id})}
