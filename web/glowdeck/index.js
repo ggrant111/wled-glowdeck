@@ -1748,6 +1748,7 @@ async function gdBoot() {
 // Forget everything that belongs to the controller we are leaving.
 function gdReset() {
 	gdGen++;
+	gdSceneReset();
 	if (ws) {ws.onclose = ws.onmessage = ws.onerror = null; ws.close(); ws = null;}
 	wsRpt = 0;
 	clearTimeout(jsonTimeout); jsonTimeout = null;
@@ -4290,6 +4291,7 @@ function gdBackdropClose(dlg){
 }
 // Colors → Effect: the playing effect's name and only the sliders and options it uses.
 function gdOpenFx(){
+ if(selectedFx===232)return gdSceneOpen();
  const sheet=gId('gdAdjust');
  if(!sheet)return openTab(1);
  if(sheet.open)sheet.close();
@@ -4496,6 +4498,8 @@ function gdBadges(c){
 }
 function gdPick(c){gdCat=c;gId('gdSearch').value='';gdRender();gId('gdCats').querySelector('[aria-pressed=true]')?.scrollIntoView({block:'nearest',inline:'center'});gId('Effects').scrollTop=0}
 function gdRender(){
+ gId('gdSceneLaunch').hidden=!gdSceneSupported();
+ if(gdSceneSupported())gdSceneCatalog();
  let grid=gId('gdGrid'),q=gId('gdSearch').value.trim().toLowerCase();
  let fav=gdList('fav'),recent=gdList('recent');
  let rows=Array.from(gId('fxlist').querySelectorAll('.lstI[data-id]:not(.hide)'));
@@ -4528,6 +4532,7 @@ function gdRender(){
   play.setAttribute('aria-label',[e.name,...gdCaption(e.caps)].join('. '));
   play.title=gdCaption(e.caps).join(' · ');
   play.onclick=()=>{
+   if(e.id===232)return gdSceneOpen();
    let sheet=gId('gdAdjust');
    if(e.id!==selectedFx)setFX(e.id);
    gdStore('recent',[e.id,...gdList('recent').filter(x=>x!==e.id)].slice(0,10));
@@ -4757,7 +4762,10 @@ function gdLayerTri(p){return p<128?p*2:(255-p)*2}
 function gdLayerMul(a,b){return Math.floor(a*b/255)}
 function gdLayerLerp(a,b,f){return Math.floor((a*(255-f)+b*f)/255)}
 function gdLayerPrepare(id,t,k={}){
- const scene=gdLayerPreset(id,k),ms=Math.floor(t*1000)>>>0;
+ return gdLayerPrepareScene(gdLayerPreset(id,k),t);
+}
+function gdLayerPrepareScene(scene,t){
+ const ms=Math.floor(t*1000)>>>0;
  return {background:scene.background,layers:scene.layers.map(l=>{
   const width=l[4]*256,period=(l[4]+l[5])*256,travel=Math.floor(ms*l[6]/1000);
   return {l,width,period,shift:(travel+Math.floor(l[12]*period/256))%period,
@@ -4804,11 +4812,59 @@ function gdLayerRGB(frame,i,n,k={}){
  }
  return out;
 }
+// Custom scene v1 wire format: WWRRGGBB little endian, canonical 129 bytes.
+// Reuse the native preset compositor's clock, sample and blend functions.
+function gdSceneColor(n){return [(n>>>16)&255,(n>>>8)&255,n&255,n>>>24]}
+function gdScenePacked(c){return ((c[3]<<24)|(c[0]<<16)|(c[1]<<8)|c[2])>>>0}
+function gdSceneDisplay(c){return c.slice(0,3).map(x=>Math.min(255,x+c[3]))}
+function gdSceneRGBA(scene,frame,i,n){
+ let out=scene.base.slice();
+ for(let k=0;k<frame.layers.length;k++){
+  const f=frame.layers[k],[h,a]=gdLayerSample(f,i,n);
+  if(!a)continue;
+  const fg=f.l[3]===3?scene.from[k].map((x,j)=>gdLayerLerp(x,scene.to[k][j],h)):scene.from[k];
+  out=out.map((b,j)=>gdLayerBlend(b,fg[j],a,f.l[2]));
+ }
+ return out;
+}
+function gdSceneCRC(hex){let x=0xffffffff;for(const b of hex.match(/../g)){x^=parseInt(b,16);for(let j=0;j<8;j++)x=(x>>>1)^((x&1)?0xedb88320:0)}return (~x)>>>0}
+function gdSceneEncode(s){
+ const buf=new Uint8Array(129),v=new DataView(buf.buffer);
+ if(!s)return '00'.repeat(129);
+ if(!/^[A-Za-z0-9 _-]{1,23}$/.test(s.name)||!s.name.trim()||s.layers.length<1||s.layers.length>4)throw Error('Use a name of 1–23 letters, numbers, spaces, dashes or underscores.');
+ const integer=(x,max,min=0)=>{if(!Number.isInteger(x)||x<min||x>max)throw Error('Layer setting out of range');return x};
+ const color=(c)=>{if(!Array.isArray(c)||c.length!==4)throw Error('Invalid color');c.forEach(x=>integer(x,255));return gdScenePacked(c)};
+ for(let i=0;i<s.name.length;i++)buf[i]=s.name.charCodeAt(i);
+ v.setUint32(24,color(s.base),true);buf[28]=s.layers.length;
+ s.layers.forEach((l,i)=>{
+  if(l.length!==16||![0,3].includes(l[3])||l[9]>l[10])throw Error('Invalid layer or pulse range');
+  const bounds=[5,3,3,3,64,63,65535,255,255,255,255,255,255,255,255,255];
+  l.forEach((x,j)=>integer(x,bounds[j],j===4?1:0));
+  const p=29+i*25;buf.set(l.slice(0,6),p);v.setUint16(p+6,l[6],true);buf.set(l.slice(7),p+8);
+  v.setUint32(p+17,color(s.from[i]),true);v.setUint32(p+21,color(s.to[i]),true);
+ });
+ return Array.from(buf,x=>x.toString(16).padStart(2,'0')).join('');
+}
+function gdSceneDecode(hex){
+ if(typeof hex!=='string'||!/^([0-9a-f]{2}){129}$/.test(hex))throw Error('Invalid scene data');
+ const b=Uint8Array.from(hex.match(/../g),x=>parseInt(x,16)),v=new DataView(b.buffer);
+ if(!b[28]){if(b.some(Boolean))throw Error('Invalid empty scene');return null}
+ if(b[28]>4)throw Error('Invalid layer count');
+ const zero=b.slice(0,24).indexOf(0);if(zero<1)throw Error('Invalid scene name');
+ const s={name:String.fromCharCode(...b.slice(0,zero)),base:gdSceneColor(v.getUint32(24,true)),background:255,layers:[],from:[],to:[]};
+ for(let i=0;i<b[28];i++){
+  const p=29+i*25;s.layers.push([...b.slice(p,p+6),v.getUint16(p+6,true),...b.slice(p+8,p+17)]);
+  s.from.push(gdSceneColor(v.getUint32(p+17,true)));s.to.push(gdSceneColor(v.getUint32(p+21,true)));
+ }
+ if(gdSceneEncode(s)!==hex)throw Error('Noncanonical scene data');
+ return s;
+}
+
 function gdPaint(canvas,t){
- const id=canvas.fx,ctx=canvas.getContext('2d'),layerFrame=gdLayered(id)?gdLayerPrepare(id,t,canvas.look?.arch):null;
+ const id=canvas.fx,ctx=canvas.getContext('2d'),custom=id===232?canvas.look?.custom:null,layerFrame=custom?gdLayerPrepareScene(custom,t):gdLayered(id)?gdLayerPrepare(id,t,canvas.look?.arch):null;
  ctx.clearRect(0,0,200,40);
  for(let i=0;i<20;i++){
-  if(layerFrame||gdArch(id)){ctx.fillStyle='rgb('+(layerFrame?gdLayerRGB(layerFrame,i,20,canvas.look):gdArchRGB(id,i,20,t,canvas.look))+')';ctx.beginPath();ctx.arc(5+i*10,20,4,0,7);ctx.fill();continue;}
+  if(id===232||layerFrame||gdArch(id)){ctx.fillStyle='rgb('+(id===232?(custom?gdSceneDisplay(gdSceneRGBA(custom,layerFrame,i,20)):[35,35,35]):layerFrame?gdLayerRGB(layerFrame,i,20,canvas.look):gdArchRGB(id,i,20,t,canvas.look))+')';ctx.beginPath();ctx.arc(5+i*10,20,4,0,7);ctx.fill();continue;}
   let o=gdDot(id,i,t),x=i/20;
   if(!o){canvas.remove();return}
   let [c,b]=o;
@@ -4839,6 +4895,7 @@ function gdPalette(id=selectedPal,slot=gdRGB){
  };
 }
 function gdLook(id){
+ if(id===232)return {custom:selectedFx===232?gdSceneSlots[+gId('sliderC3').value]:gdSceneSlots.find(Boolean)};
  const arch={sx:+gId('sliderSpeed').value,ix:+gId('sliderIntensity').value,c1:+gId('sliderC1').value,c2:+gId('sliderC2').value,c3:+gId('sliderC3').value,o1:gId('checkO1').checked,o2:gId('checkO2').checked,o3:gId('checkO3').checked};
  let key=selectedPal+'|'+!!(typeof palettesData==='object'&&palettesData&&palettesData[selectedPal])+'|'+[0,1,2].map(gdRGB).join('|')+'|'+selectedFx+'|'+Object.values(arch).join(',');
  if(key!==gdLookKey){gdLookKey=key;gdLooks={};gdPal=gdPalette()}
@@ -4980,6 +5037,7 @@ function gsChanges(){
 // stacked in draft order with its blend mode and opacity. Unapplied layout changes included.
 let gsLooks={};
 function gsLookOf(g){
+ if(g.fx===232)return {custom:gdSceneSlots[g.c3],c0:g.col?.[0]?.slice(0,3)||[0,0,0]};
 	let col=[0,1,2].map(i=>Array.isArray(g.col?.[i])&&g.col[i].length>=3?g.col[i].slice(0,3):[0,0,0]);
 	let key=[g.fx,g.pal,col.join(),!!(isObj(palettesData)&&palettesData[g.pal]),...((gdArch(g.fx)||gdLayered(g.fx))?[g.sx,g.ix,g.c1,g.c2,g.c3,g.o1,g.o2,g.o3]:[])].join('|');
 	if(gsLooks[key])return gsLooks[key];
@@ -5009,7 +5067,7 @@ function gsCompose(t){
 		let e=Math.min(s.stop,N),len=e-s.start;
 		if(!g.on||!(g.bri>0)||len<=0)continue;
 		let k=gsLookOf(g),grp=Math.max(1,s.grp||1),step=grp+(s.spc||0),VL=Math.ceil(len/step),vl=s.mi?Math.ceil(VL/2):VL;
-		let tt=t*(.35+(g.sx??128)/170),op=(g.bri??255)/255,bm=g.bm|0,f=GS_MIX[bm]||GS_MIX[0],dots=[],layerFrame=gdLayered(g.fx)?gdLayerPrepare(g.fx,t,k.arch):null;
+		let tt=t*(.35+(g.sx??128)/170),op=(g.bri??255)/255,bm=g.bm|0,f=GS_MIX[bm]||GS_MIX[0],dots=[],layerFrame=k.custom?gdLayerPrepareScene(k.custom,t):gdLayered(g.fx)?gdLayerPrepare(g.fx,t,k.arch):null;
 		for(let li=0;li<len;li++){
 			if(li%step>=grp)continue; // spacing leaves the layers below visible
 			let v=Math.floor(li/step);
@@ -5017,7 +5075,7 @@ function gsCompose(t){
 			if(s.rev)v=vl-1-v;
 			// The simulation has 20 dots; on longer segments blend between neighbours so it isn't blocky.
 			let q=vl>40?gsC(v/vl*20-.5,0,19):Math.min(19,Math.floor(v/vl*20)),i=Math.floor(q),fr=q-i,dot=n=>dots[n]||(dots[n]=gsDotRGB(g.fx,n,tt,k));
-			let top=layerFrame?gdLayerRGB(layerFrame,v,vl,k):gdArch(g.fx)?gdArchRGB(g.fx,v,vl,t,k):fr>0&&i<19?dot(i).map((c,j)=>c+(dot(i+1)[j]-c)*fr):dot(i),px=out[s.start+li];
+			let top=k.custom?gdSceneDisplay(gdSceneRGBA(k.custom,layerFrame,v,vl)):layerFrame?gdLayerRGB(layerFrame,v,vl,k):gdArch(g.fx)?gdArchRGB(g.fx,v,vl,t,k):fr>0&&i<19?dot(i).map((c,j)=>c+(dot(i+1)[j]-c)*fr):dot(i),px=out[s.start+li];
 			let m=bm===16?(top.some(x=>x>4)?top:px):top.map((a,j)=>f(a,px[j]));
 			out[s.start+li]=px.map((b,j)=>b+(m[j]-b)*op);
 		}
@@ -5099,6 +5157,7 @@ function gsFxOpen(keys){
 }
 function gsFxSet(fx){
 	let segs=gsFxSegs();if(!segs.length)return;
+	if(fx===232){const ids=segs.map(g=>g.id),slot=segs[0].fx===232?segs[0].c3:0;gId('gsFx').close();return gdSceneOpen(ids,slot??0)}
 	requestJson({seg:segs.map(g=>({id:g.id,fx,fxdef:cfg.comp.fxdef}))});
 	for(let g of segs)g.fx=fx; // show the choice before the controller answers
 	gdStore('recent',[fx,...gdList('recent').filter(x=>x!==fx)].slice(0,10));
@@ -5123,7 +5182,7 @@ function gsFxFill(force){
 	[['sx','Speed'],['ix','Intensity'],['c1','Custom 1'],['c2','Custom 2'],['c3','Custom 3']].forEach(([k,def],i)=>{
 		let n=fd?names[i]:i<2?'!':'';
 		if(!n||g.fx===0)return;
-		let v=g[k]??128,max=k==='c3'?31:255,id='gsFx_'+k;
+		let v=g[k]??128,max=k==='c3'?(g.fx===232?7:31):255,id='gsFx_'+k;
 		h+=`<label class="gsLbl" for="${id}">${esc(n==='!'?def:n)} <output for="${id}">${Math.round(v/max*100)}%</output></label><input id="${id}" type="range" class="noslide gsR" min="0" max="${max}" value="${v}" data-s="${k}" style="--p:${v/max*100}%">`;
 	});
 	if(gdLayered(g.fx)){
@@ -5164,7 +5223,7 @@ setInterval(()=>{
 	let g=gsFxSegs()[0];if(!g)return;
 	let t=gdMotion.matches?.35:performance.now()/1600,pv=gId('gsFxPv');
 	for(let c of gsFxSeen){if(!c.isConnected)continue;c.look=gsLookOf({...g,fx:c.fx});gdPaint(c,t)}
-	if(pv){pv.fx=g.fx;pv.look=gsLookOf(g);if(gdDot(g.fx,0,0))gdPaint(pv,(gdArch(g.fx)||gdLayered(g.fx))?t:t*(.35+(g.sx??128)/170));else{let x=pv.getContext('2d');x.fillStyle=`rgb(${pv.look.c0})`;x.fillRect(0,0,200,40)}}
+	if(pv){pv.fx=g.fx;pv.look=gsLookOf(g);if(g.fx===232||gdDot(g.fx,0,0))gdPaint(pv,(gdArch(g.fx)||gdLayered(g.fx))?t:t*(.35+(g.sx??128)/170));else{let x=pv.getContext('2d');x.fillStyle=`rgb(${pv.look.c0})`;x.fillRect(0,0,200,40)}}
 },100);
 
 // ---------- analysis ----------
@@ -6276,3 +6335,172 @@ if(location.protocol.startsWith('http')) {
 	}
 	d.head.append(link);
 }
+
+// ---------- Custom scene builder (controller-local, native playback) ----------
+let gdSceneSlots=[],gdSceneLoaded=false,gdSceneLoading=null,gdSceneDraft=null,gdSceneSlot=0,gdSceneBusy=false,gdSceneDirty=false,gdSceneBaseline='',gdSceneTargets=null;
+function gdSceneSupported(){return Array.isArray(eJson)&&eJson.some(e=>Number(e.id)===232&&e.name.startsWith('Layered Custom Scene'))}
+function gdSceneReset(){
+ gdSceneSlots=[];gdSceneLoaded=false;gdSceneLoading=null;gdSceneDraft=null;gdSceneBusy=false;gdSceneDirty=false;gdSceneBaseline='';gdSceneTargets=null;
+ gId('gdSceneDialog')?.close();
+}
+function gdSceneRequest(url,opts={}){const ac=new AbortController(),timer=setTimeout(()=>ac.abort(),5000);return fetch(url,{...opts,signal:ac.signal}).finally(()=>clearTimeout(timer))}
+async function gdSceneFetch(){
+ const gen=gdGen,r=await gdSceneRequest(getURL('/gd-scenes'),{cache:'no-store'});
+ if(!r.ok)throw Error('Could not read scenes (HTTP '+r.status+')');
+ const v=await r.json();
+ if(gen!==gdGen)throw Error('Controller changed');
+ if(v.version!==1||!Array.isArray(v.slots)||v.slots.length!==8)throw Error('Unsupported scene format');
+ const slots=v.slots.map(gdSceneDecode);
+ gdSceneSlots=slots;gdSceneLoaded=true;return v;
+}
+function gdSceneCatalog(){
+ if(gdSceneLoaded||gdSceneLoading)return;
+ const gen=gdGen;
+ gdSceneLoading=gdSceneFetch().catch(()=>{}).finally(()=>{if(gen===gdGen)gdSceneLoading=null});
+}
+function gdSceneStarter(id=228){
+ const templates=['Roofline Ribbon','Skyline Sweep','Northern Lights','Celebration'];
+ const s=gdLayerPreset(id);
+ return {name:templates[id-228],base:[8,8,15,0],background:255,
+  layers:s.layers.map(l=>{l[3]=l[3]===3?3:0;return l}),
+  from:[[240,25,18,0],[25,100,255,0],[255,190,80,0]],to:[[15,200,65,0],[140,25,255,0],[255,255,255,0]]};
+}
+function gdSceneDefaultLayer(){return [1,0,0,0,8,8,1024,0,0,255,255,255,0,0,0,18]}
+function gdSceneSelect(slot){
+ gdSceneSlot=slot;gdSceneDraft=gdSceneSlots[slot]?JSON.parse(JSON.stringify(gdSceneSlots[slot])):gdSceneStarter();
+ gdSceneBaseline=gdSceneEncode(gdSceneSlots[slot]);gdSceneDirty=false;gdSceneRender();
+}
+function gdSceneMessage(msg){gId('gdSceneStatus').textContent=msg}
+function gdSceneLock(yes){
+ gdSceneBusy=yes;const f=gId('gdSceneForm');if(f)f.disabled=yes;
+ const close=gId('gdSceneClose');if(close)close.disabled=yes;
+}
+async function gdSceneOpen(targets=null,initialSlot=null){
+ if(!gdSceneSupported())return;
+ let dlg=gId('gdSceneDialog');
+ if(!dlg){
+  dlg=d.createElement('dialog');dlg.id='gdSceneDialog';dlg.className='sheet gdSceneDialog';dlg.setAttribute('aria-labelledby','gdSceneTitle');
+  dlg.innerHTML='<div class="sheeth"><span id="gdSceneTitle">Scene Builder</span><button id="gdSceneClose" class="btn" type="button">Close</button></div>'+
+   '<fieldset id="gdSceneForm"><div class="gdSceneTop"><label>Scene slot<select id="gdSceneSlot"></select></label><label>Scene name<input id="gdSceneName" maxlength="23" autocomplete="off"></label></div>'+
+   '<div class="gdScenePreview"><canvas id="gdSceneCanvas" width="720" height="64" aria-label="Animated preview"></canvas><label>Preview pixels <input type="range" id="gdSceneLength" min="20" max="180" value="72"><output id="gdSceneLengthOut">72</output></label></div>'+
+   '<div class="gdSceneTop"><label>Background <input id="gdSceneBase" type="color"></label><label>White channel <input id="gdSceneBaseW" type="range" min="0" max="255"></label></div>'+
+   '<div class="gdSceneTop"><label>Start from <select id="gdSceneTemplate"><option value="">Choose a template</option><option value="228">Ribbon</option><option value="229">Skyline</option><option value="230">Aurora</option><option value="231">Celebration</option></select></label><button type="button" class="btn" id="gdSceneAdd">+ Add layer</button></div>'+
+   '<div id="gdSceneLayers"></div><div class="gdSceneActions"><button class="btn" type="button" id="gdSceneDelete">Clear slot</button><button class="btn" type="button" id="gdScenePlay">Play saved</button><button class="btn gdScenePrimary" type="button" id="gdSceneSave">Save scene</button></div></fieldset>'+
+   '<p id="gdSceneStatus" role="status"></p><p class="gdSceneHelp">Layers blend bottom to top. Save then play on selected segments; save a normal WLED preset to recall the slot later. White is approximated on screen.</p>';
+  d.body.append(dlg);
+  gId('gdSceneClose').onclick=()=>{if(!gdSceneBusy&&(!gdSceneDirty||confirm('Discard unsaved scene edits?')))dlg.close()};
+  dlg.addEventListener('cancel',e=>{if(gdSceneBusy||gdSceneDirty&&!confirm('Discard unsaved scene edits?'))e.preventDefault()});
+  gId('gdSceneSlot').onchange=e=>{if(gdSceneDirty&&!confirm('Discard unsaved scene edits?')){e.target.value=gdSceneSlot;return}gdSceneSelect(+e.target.value)};
+  gId('gdSceneName').oninput=e=>{gdSceneDraft.name=e.target.value;gdSceneChanged()};
+  gId('gdSceneBase').oninput=e=>{gdSceneDraft.base.splice(0,3,...gdSceneParseColor(e.target.value));gdSceneChanged()};
+  gId('gdSceneBaseW').oninput=e=>{gdSceneDraft.base[3]=+e.target.value;gdSceneChanged()};
+  gId('gdSceneTemplate').onchange=e=>{if(!e.target.value)return;if(!gdSceneDirty||confirm('Replace the current draft?')){gdSceneDraft=gdSceneStarter(+e.target.value);gdSceneDirty=true;gdSceneRender()}e.target.value=''};
+  gId('gdSceneAdd').onclick=()=>{if(gdSceneDraft.layers.length===4)return;gdSceneDraft.layers.push(gdSceneDefaultLayer());gdSceneDraft.from.push([255,150,30,0]);gdSceneDraft.to.push([20,130,255,0]);gdSceneDirty=true;gdSceneRender()};
+  gId('gdSceneSave').onclick=()=>gdSceneSave(false);
+  gId('gdSceneDelete').onclick=()=>{if(confirm('Clear this saved slot? Presets referencing it will use the segment fallback color.'))gdSceneSave(true)};
+  gId('gdScenePlay').onclick=()=>{
+   if(gdSceneDirty||!gdSceneSlots[gdSceneSlot])return;
+   const fx={fx:232,c3:gdSceneSlot,fxdef:false};
+   requestJson({seg:gdSceneTargets?gdSceneTargets.map(id=>({id,...fx})):fx});
+   gdSceneMessage('Play requested for the selected segments.');dlg.close();
+  };
+ }
+ if(dlg.open)return;
+ if(gId('gdAdjust')?.open)gId('gdAdjust').close();
+ gdSceneTargets=targets;gdSceneDraft=null;
+ gId('gdScenePlay').textContent=targets?'Play on '+targets.length+' segment'+(targets.length===1?'':'s'):'Play saved';
+ dlg.showModal();gdSceneLock(true);gdSceneMessage('Reading scenes from controller…');
+ const gen=gdGen;
+ try{
+  await gdSceneFetch();
+  if(gen!==gdGen)return;
+  gdSceneSelect(initialSlot!==null?Math.min(7,initialSlot):selectedFx===232?Math.min(7,+gId('sliderC3').value):0);
+  gdSceneMessage('Scenes are saved on this controller.');
+ }catch(e){if(gen===gdGen){gdSceneMessage(e.message);gId('gdSceneForm').disabled=true;gId('gdSceneClose').disabled=false;gdSceneBusy=false;}return}
+ if(gen===gdGen)gdSceneLock(false);
+}
+function gdSceneParseColor(s){return [1,3,5].map(i=>parseInt(s.slice(i,i+2),16))}
+function gdSceneHex(c){return '#'+c.slice(0,3).map(x=>x.toString(16).padStart(2,'0')).join('')}
+function gdSceneChanged(){
+ gdSceneDirty=true;gId('gdScenePlay').disabled=true;gdSceneMessage('Unsaved changes');
+}
+function gdSceneRender(){
+ const s=gdSceneDraft;
+ gId('gdSceneSlot').innerHTML=gdSceneSlots.map((c,i)=>'<option value="'+i+'">'+(i+1)+' · '+(c?c.name:'Empty')+'</option>').join('');
+ gId('gdSceneSlot').value=gdSceneSlot;gId('gdSceneName').value=s.name;
+ gId('gdSceneBase').value=gdSceneHex(s.base);gId('gdSceneBaseW').value=s.base[3];
+ gId('gdScenePlay').disabled=gdSceneDirty||!gdSceneSlots[gdSceneSlot];
+ gId('gdSceneDelete').disabled=!gdSceneSlots[gdSceneSlot];gId('gdSceneAdd').disabled=s.layers.length===4;
+ const select=(label,k,options,value)=>'<label>'+label+'<select data-k="'+k+'">'+options.map(([v,n])=>'<option value="'+v+'"'+(v===value?' selected':'')+'>'+n+'</option>').join('')+'</select></label>';
+ const range=(name,k,value,max,min=0,step=1)=>'<label>'+name+' <output>'+value+'</output><input type="range" min="'+min+'" max="'+max+'" step="'+step+'" value="'+value+'" data-k="'+k+'"></label>';
+ const pick=(name,k,c)=>'<label>'+name+'<input type="color" data-color="'+k+'" value="'+gdSceneHex(c)+'"></label>'+range('White',k+'w',c[3],255);
+ const controls=(l)=>select('Pattern',0,[[0,'Solid'],[1,'Bands'],[2,'Wave'],[3,'Comet'],[4,'Pools'],[5,'Sparkle']],l[0])+select('Direction',1,[[0,'Forward'],[1,'Reverse'],[2,'Center out'],[3,'Ends in']],l[1])+select('Blend',2,[[0,'Over'],[1,'Add'],[2,'Screen'],[3,'Lighten']],l[2])+select('Colors',3,[[0,'Solid'],[3,'Gradient']],l[3])+range('Width (pixels)',4,l[4],64,1)+range('Gap (pixels)',5,l[5],63)+range('Motion speed',6,l[6],65535)+range('Opacity',11,l[11],255);
+ const advanced=l=>range('Color cycle',7,l[7],255)+range('Pulse rate',8,l[8],255)+range('Pulse minimum',9,l[9],255)+range('Pulse maximum',10,l[10],255)+range('Position offset',12,l[12],255)+range('Color offset',13,l[13],255)+range('Pulse offset',14,l[14],255)+range('Sparkle density',15,l[15],255);
+ gId('gdSceneLayers').innerHTML=s.layers.map((l,i)=>'<section class="gdSceneLayer" data-layer="'+i+'"><header><b>Layer '+(i+1)+'</b><div><button type="button" data-op="up" aria-label="Move layer earlier" '+(!i?'disabled':'')+'>↑</button><button type="button" data-op="down" aria-label="Move layer later" '+(i===s.layers.length-1?'disabled':'')+'>↓</button><button type="button" data-op="remove" aria-label="Remove layer" '+(s.layers.length===1?'disabled':'')+'>×</button></div></header><div class="gdSceneFields">'+controls(l)+pick('Color A','a',s.from[i])+'<div class="gdSceneColorB" '+(l[3]!==3?'hidden':'')+'>'+pick('Color B','b',s.to[i])+'</div></div><details><summary>Advanced timing and sparkle</summary><div class="gdSceneFields">'+advanced(l)+'</div></details></section>').join('');
+ for(const el of gId('gdSceneLayers').querySelectorAll('[data-layer]')){
+  const i=+el.dataset.layer,l=s.layers[i];
+  el.oninput=e=>{
+   const x=e.target,k=x.dataset.k;
+   if(x.dataset.color){const c=x.dataset.color==='a'?s.from[i]:s.to[i];c.splice(0,3,...gdSceneParseColor(x.value))}
+   else if(k==='aw'||k==='bw'){(k==='aw'?s.from[i]:s.to[i])[3]=+x.value}
+   else if(k!==undefined){
+    l[+k]=+x.value;
+    if(+k===9&&l[9]>l[10]){l[10]=l[9];const y=el.querySelector('[data-k="10"]');y.value=l[10];y.previousElementSibling.textContent=l[10]}
+    if(+k===10&&l[10]<l[9]){l[9]=l[10];const y=el.querySelector('[data-k="9"]');y.value=l[9];y.previousElementSibling.textContent=l[9]}
+    if(+k===3)el.querySelector('.gdSceneColorB').hidden=l[3]!==3;
+   }else return;
+   if(x.type==='range')x.previousElementSibling.textContent=x.value;
+   gdSceneChanged();
+  };
+  el.onclick=e=>{
+   const op=e.target.dataset.op;
+   if(!op)return;
+   const j=op==='up'?i-1:i+1;
+   for(const a of [s.layers,s.from,s.to]){
+    if(op==='remove')a.splice(i,1);else [a[i],a[j]]=[a[j],a[i]];
+   }
+   gdSceneDirty=true;gdSceneRender();
+  };
+ }
+ if(gdSceneDirty)gdSceneMessage('Unsaved changes');
+}
+async function gdSceneSave(clear){
+ if(gdSceneBusy)return;
+ const gen=gdGen,slot=gdSceneSlot,url=getURL('/json/state');
+ gdSceneLock(true);gdSceneMessage('Saving to controller…');
+ try{
+  const data=gdSceneEncode(clear?null:gdSceneDraft);
+  const existing=gdSceneBaseline,latest=await gdSceneFetch();
+  if(latest.slots[slot]!==existing)throw Error('This slot changed elsewhere. Reopen the editor before saving.');
+  const id=(Date.now()>>>0)||1;
+  const r=await gdSceneRequest(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({gdScene:{id,slot,data,expected:gdSceneCRC(existing)}})});
+  if(!r.ok)throw Error('Controller refused save (HTTP '+r.status+')');
+  const deadline=Date.now()+7000;
+  while(Date.now()<deadline){
+   if(gen!==gdGen)throw Error('Controller changed');
+   const v=await gdSceneFetch();
+   if(v.id===id&&v.result!=='pending'){
+    if(v.result==='conflict')throw Error('Scene changed on the controller. Reopen the editor before saving.');
+    if(v.result==='locked')throw Error('Unlock WLED settings with your PIN, then try again.');
+    if(v.result!=='saved'||v.slots[slot]!==data)throw Error('Scene not saved: '+v.result);
+    gdSceneSelect(slot);gdSceneMessage(clear?'Slot cleared.':'Scene saved. Select Play saved to run it.');return;
+   }
+   await new Promise(r=>setTimeout(r,250));
+  }
+  throw Error('Save was not confirmed. Reopen the editor to check the controller.');
+ }catch(e){if(gen===gdGen)gdSceneMessage(e.message)}
+ finally{if(gen===gdGen)gdSceneLock(false)}
+}
+setInterval(()=>{
+ const dlg=gId('gdSceneDialog');
+ if(!dlg?.open||!gdSceneDraft||d.hidden)return;
+ const cv=gId('gdSceneCanvas'),ctx=cv.getContext('2d'),n=+gId('gdSceneLength').value;
+ gId('gdSceneLengthOut').textContent=n;
+ const t=gdMotion.matches?.35:performance.now()/1000,s=gdSceneDraft,f=gdLayerPrepareScene(s,t);
+ ctx.clearRect(0,0,cv.width,cv.height);
+ const step=cv.width/n;
+ for(let i=0;i<n;i++){
+  ctx.fillStyle='rgb('+gdSceneDisplay(gdSceneRGBA(s,f,i,n))+')';
+  ctx.beginPath();ctx.arc((i+.5)*step,cv.height/2,Math.max(1,Math.min(12,step*.40)),0,Math.PI*2);ctx.fill();
+ }
+},80);

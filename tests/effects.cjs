@@ -13,9 +13,11 @@ function device(){
  architectural.forEach(n=>dev.fx.push('Architectural '+n));
  const layered=['Ribbon','Skyline','Aurora','Celebration'];
  layered.forEach(n=>dev.fx.push('Layered '+n));
+ dev.fx.push('Layered Custom Scene');
  dev.info.fxcount=dev.fx.length;
  dev.fxdata=dev.fx.map(()=>'');
  layered.forEach((n,i)=>dev.fxdata[228+i]='Main motion,Pattern width,Color cycle,Brightness pulse,Overlay motion,Hide overlay,Hide detail,Reverse overlay;Main,Background,Accent;!;1');
+ dev.fxdata[232]=',,,,Scene slot;;;1;c3=0';
  architectural.forEach((n,i)=>dev.fxdata[223+i]='Motion speed,Pattern width,Spacing,Background level,Color drift;Main,Background,Accent;!;1');
  Object.assign(dev.fxdata,{1:'!,Duty cycle;!,!;!;01',9:'!,Size;;!',64:'!,# of balls;!,!;!;1v',66:'Cooling,Spark rate;;!;1;pal=35',68:'!,Bin;!,!;!;1f'});
  dev.state.AudioReactive={on:false};
@@ -36,6 +38,16 @@ const PALX={m:0,p:{0:[[0,85,0,171],[128,229,0,27],[255,85,0,171]],1:['r','r'],2:
    const errors=[];page.on('pageerror',e=>errors.push(e.message));
    const dev=device();
    await attach(page,dev);
+   const scenes={version:1,id:0,result:'idle',slots:Array(8).fill('00'.repeat(129))};
+   let sceneLocked=false;
+   await page.route('**/gd-scenes',r=>r.fulfill({contentType:'application/json',body:JSON.stringify(scenes)}));
+   await page.route('**/json/state',r=>{
+    if(r.request().method()!=='POST')return r.fallback();
+    const c=r.request().postDataJSON().gdScene;if(!c)return r.fallback();
+    scenes.id=c.id;scenes.result=sceneLocked?'locked':'saved';
+    if(!sceneLocked)scenes.slots[c.slot]=c.data;
+    return r.fulfill({contentType:'application/json',body:'{"success":true}'});
+   });
    await page.route('**/json/palx*',r=>r.fulfill({contentType:'application/json',headers:{'Access-Control-Allow-Origin':'*'},body:JSON.stringify(PALX)}));
    await page.goto('http://wled.local/');
    await page.waitForTimeout(2500);
@@ -67,7 +79,7 @@ const PALX={m:0,p:{0:[[0,85,0,171],[128,229,0,27],[255,85,0,171]],1:['r','r'],2:
    assert(secs.some(x=>x.id==='audio'&&x.n===2),name+': sound-reactive effects grouped by their flags');
    assert(secs.some(x=>x.id==='architectural'&&x.n===5),name+': five native architectural effects');
    assert(await page.isVisible('#gdCats [data-c=architectural]'));
-   assert(secs.some(x=>x.id==='layered'&&x.n===4),name+': four layered effects');
+   assert(secs.some(x=>x.id==='layered'&&x.n===5),name+': four presets and one custom layered effect');
    assert(await page.isVisible('#gdCats [data-c=layered]'));
    // Rows scroll sideways.
    const row=await page.$eval('#gdGrid .gdSec .gdRow',r=>({o:getComputedStyle(r).overflowX,w:r.scrollWidth>r.clientWidth}));
@@ -126,7 +138,7 @@ const PALX={m:0,p:{0:[[0,85,0,171],[128,229,0,27],[255,85,0,171]],1:['r','r'],2:
    // Layered effects expose control names and checkboxes via ordinary WLED state.
    await page.locator('#gdCats [data-c=layered]').click();
    await page.waitForTimeout(300);
-   assert.equal(await page.locator('#gdGrid .gdTile').count(),4);
+   assert.equal(await page.locator('#gdGrid .gdTile').count(),5);
    await page.locator('#gdGrid [data-fx="228"] button').first().click();
    await page.waitForTimeout(500);
    assert.equal(dev.state.seg[0].fx,228);
@@ -135,6 +147,34 @@ const PALX={m:0,p:{0:[[0,85,0,171],[128,229,0,27],[255,85,0,171]],1:['r','r'],2:
    await page.locator('#opt0').click();
    await page.waitForTimeout(350);
    assert.equal(dev.state.seg[0].o1,true);
+   // The editor saves independently of WLED state and applies only confirmed scenes.
+   await page.locator('#gdSceneLaunch').click();
+   await page.waitForFunction(()=>!document.getElementById('gdSceneForm').disabled);
+   await page.fill('#gdSceneName','Holiday Roofline');
+   await page.locator('#gdSceneAdd').click();
+   assert.equal(await page.locator('.gdSceneLayer').count(),4);
+   assert(await page.locator('#gdScenePlay').isDisabled());
+   sceneLocked=true;
+   await page.locator('#gdSceneSave').click();
+   await page.waitForFunction(()=>document.getElementById('gdSceneStatus').textContent.includes('Unlock WLED'));
+   assert(await page.locator('#gdScenePlay').isDisabled());
+   sceneLocked=false;
+   await page.locator('#gdSceneSave').click();
+   await page.waitForFunction(()=>document.getElementById('gdSceneStatus').textContent.includes('Scene saved.'));
+   assert.notEqual(scenes.slots[0],'00'.repeat(129));
+   await page.locator('#gdScenePlay').click();
+   await page.waitForTimeout(500);
+   assert.equal(dev.state.seg[0].fx,232);
+   assert.equal(dev.state.seg[0].c3,0);
+   await page.locator('#gdSceneLaunch').click();
+   await page.waitForFunction(()=>!document.getElementById('gdSceneForm').disabled);
+   assert.equal(await page.inputValue('#gdSceneName'),'Holiday Roofline');
+   assert.equal(await page.locator('.gdSceneLayer').count(),4);
+   page.once('dialog',dlg=>dlg.accept());
+   await page.locator('#gdSceneDelete').click();
+   await page.waitForFunction(()=>document.getElementById('gdSceneStatus').textContent.includes('Slot cleared.'));
+   assert.equal(scenes.slots[0],'00'.repeat(129));
+   await page.locator('#gdSceneClose').click();
    assert.deepEqual(errors,[]);
    await ctx.close();
   }

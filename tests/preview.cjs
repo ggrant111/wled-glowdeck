@@ -116,3 +116,25 @@ assert.equal(disabled.layers[2].l[11],0);
 assert(Array.from({length:31},(_,i)=>i).some(i=>String(layered.rgb(start,i,31,layeredLook))!==String(layered.rgb(disabled,i,31,layeredLook))));
 assert.equal(layered.preset(228,{o3:true}).layers[1][1],0);
 console.log('Four layered previews and native RGB sample parity passed');
+
+// Custom scene codec and native RGBW parity (same fixture as tests/scenes.cpp).
+const custom=vm.runInNewContext(source.slice(source.indexOf('function gdDot('),source.indexOf('const gdVisible='))+
+ '\n({encode:gdSceneEncode,decode:gdSceneDecode,crc:gdSceneCRC,prepare:gdLayerPrepareScene,rgba:gdSceneRGBA,color:gdSceneColor,preset:gdLayerPreset})');
+const fixture=custom.preset(228,layeredControls[0]);
+fixture.name='Roofline Test';fixture.base=custom.color(0x07030509);fixture.background=255;
+fixture.layers[2][3]=0;fixture.layers.push([2,3,3,3,64,63,65535,255,255,0,255,120,255,255,255,255]);
+fixture.from=Array.from({length:4},(_,i)=>custom.color(0x48300011+i*0x01234567));
+fixture.to=Array.from({length:4},(_,i)=>custom.color(0x10ffb400+i*0x01001011));
+const hex=custom.encode(fixture);assert.equal(hex.length,258);assert.equal(custom.crc(hex),0xaf40f33f);
+assert.equal(custom.encode(custom.decode(hex)),hex);
+assert.equal(custom.decode(custom.encode(null)),null);
+assert.throws(()=>custom.decode(hex.slice(0,56)+'05'+hex.slice(58)));
+assert.throws(()=>custom.encode({...fixture,name:'"bad'}));
+let customHash=2166136261;
+for(const ms of [0,400,1000,999999,0xffffffff]){
+ const frame=custom.prepare(fixture,ms/1000);
+ for(let i=0;i<31;i++)for(const x of custom.rgba(fixture,frame,i,31))customHash=Math.imul(customHash^x,16777619)>>>0;
+}
+assert.equal(customHash,0xb5dd877e);
+assert.equal(sample(232,.3,{custom:fixture}).length,20);
+console.log('Custom scene wire codec and native RGBW sample parity passed');

@@ -42,9 +42,11 @@ apply_once('wled-lwip-dns.patch')
 # The layered patch extends the architectural patch's registration and count.
 # On a reused checkout its successful reverse check also confirms that the
 # overlapping phase-one hunks are no longer independently reversible.
-if not patch_applied('wled-layered-fx.patch'):
-    apply_once('wled-architectural-fx.patch')
-    apply_once('wled-layered-fx.patch')
+if not patch_applied('wled-scene-fx.patch'):
+    if not patch_applied('wled-layered-fx.patch'):
+        apply_once('wled-architectural-fx.patch')
+        apply_once('wled-layered-fx.patch')
+    apply_once('wled-scene-fx.patch')
 run(sys.executable, str(ROOT/'tools/embed.py'),cwd=ROOT)
 run('node', str(ROOT/'tests/preview.cjs'),cwd=ROOT)
 

@@ -18,7 +18,7 @@ struct WS2812FX {
   void (*modes[255])()={};
   const char* meta[255]={};
   uint8_t addEffect(uint8_t i,void(*fn)(),const char* text) {
-    assert(i>=223&&i<232&&!modes[i]);modes[i]=fn;meta[i]=text;return i;
+    assert(i>=223&&i<233&&!modes[i]);modes[i]=fn;meta[i]=text;return i;
   }
 } strip;
 static uint32_t color_blend(uint32_t a,uint32_t b,uint8_t k) {
@@ -32,9 +32,17 @@ static uint32_t color_blend(uint32_t a,uint32_t b,uint8_t k) {
 #define SEGCOLOR(i) segment.colors[i]
 #include "../src/ArchitecturalWled.h"
 #include "../src/LayeredWled.h"
+#include "../src/SceneWled.h"
+namespace gd { namespace scenes {
+  bool snapshot(uint8_t slot,Custom& out){
+    if(slot!=2)return false;
+    out={};out.scene.count=1;out.scene.layers[0]={Pattern::Solid,Direction::Forward,Blend::Over,Source::Main,1,0,0,0,0,255,255,255,0,0,0,0};out.from[0]=0x44332211;return true;
+  }
+} }
 int main(){
  gd::architecture::registerEffects(strip);
  gd::layered::registerEffects(strip);
+ gd::scenes::registerEffects(strip);
  for(unsigned id=223;id<228;++id){
    assert(strip.modes[id]&&strstr(strip.meta[id],"Architectural ")==strip.meta[id]);
    segment.calls=0;strip.modes[id]();assert(segment.calls==20);
@@ -51,6 +59,8 @@ int main(){
    segment.calls=0;strip.modes[id]();assert(segment.calls==20);
    segment.check1=segment.check2=segment.check3=false;
  }
+ segment.custom3=2;segment.calls=0;strip.modes[232]();assert(segment.calls==20&&segment.pixels[0]==0x44332211);
+ segment.custom3=7;segment.calls=0;strip.modes[232]();assert(segment.calls==20&&segment.pixels[0]==segment.colors[0]);
  segment.len=0;segment.calls=0;strip.modes[223]();assert(segment.calls==0);
  segment.len=1;strip.modes[226]();assert(segment.calls==1);
  puts("Architectural and layered adapter IDs, metadata, palette and segment writes verified");

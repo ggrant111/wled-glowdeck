@@ -17,6 +17,10 @@ patterns in one segment. Adjust main motion, overlay motion, color cycling,
 brightness pulse, pattern width and layer visibility independently.
 See [layered FX engine and controls](docs/layered-fx.md).
 
+**Scene Builder** lets you create and preview your own animations using up to four
+independently colored layers. Save up to eight scenes on each controller and
+play them natively, even with the browser closed. See [the Scene Builder guide](docs/scene-builder.md).
+
 ## Architectural effects (experimental)
 
 Five native 1D effects for rooflines and permanent outdoor lights: Accent, Color Bands,

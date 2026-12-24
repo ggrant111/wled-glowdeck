@@ -26,7 +26,7 @@ assert keys==ids and len(ids)==12
 print('Embedded page, 32 team palettes and 12 event mappings verified',flush=True)
 subprocess.run([sys.executable,str(root/'tools/tokens.py'),'--check'],check=True)
 with tempfile.TemporaryDirectory() as tmp:
-    suites = () if args.store_only else ('engine','parser','espn','sound','lights','controller','dns','architectural','architectural_adapter','layered')
+    suites = () if args.store_only else ('engine','parser','espn','sound','lights','controller','dns','architectural','architectural_adapter','layered','scenes')
     for part in suites:
         exe = Path(tmp)/(part+('.exe' if os.name=='nt' else ''))
         flags=['-std=c++11'] if part in ('engine','parser','espn','sound') else ['-std=c++17']
