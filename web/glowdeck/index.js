@@ -3338,6 +3338,8 @@ function setPreset(i)
 	if (isPlaylist(i)) obj.on = true; // force on
 	showToast("Loading " + pName(i));
 	requestJson(obj);
+	// The preset may bring its own scene. Read it for the names and previews.
+	if (gdSceneSupported()) setTimeout(()=>gdSceneFetch().catch(()=>{}), 600);
 }
 
 async function saveP(i,pl)
@@ -5205,12 +5207,19 @@ function gdSceneToPortable(scene){
   keyframes:scene.timeline.keys.map(k=>({time:k.tick/10,layer:k.layer+1,...target(k)}))};
  return out;
 }
+// What copying from a chat on a phone does to JSON: words around it, curly quotes, odd
+// spaces, line breaks inside names and numbers, and a comma too many.
+function gdSceneRepair(text){
+ const a=text.indexOf('{'),b=text.lastIndexOf('}');if(a<0||b<a)throw Error('No JSON');
+ return text.slice(a,b+1).replace(/[\u201c\u201d\u201e\u201f\u2033\uff02]/g,'"').replace(/[\u00a0\u2000-\u200a\u202f\u3000]/g,' ').replace(/[\u200b-\u200d\u2060\ufeff]/g,'').replace(/[\u2010-\u2015\u2212]/g,'-')
+  .replace(/"[^"]*"/g,s=>s.replace(/\s*[\r\n]+\s*/g,/^"#/.test(s)?'':' ')).replace(/,\s*([}\]])/g,'$1');
+}
 function gdSceneImportText(text){
  if(typeof text!=='string'||text.length>GD_PORTABLE_LIMIT)throw Error('Choose a JSON file smaller than 64 KB.');
  let input=text.replace(/^\uFEFF/,'').trim();
  // AI chat output is often wrapped in a single Markdown JSON code fence.
  const fence=input.match(/^```(?:json)?\s*\n([\s\S]*?)\n?```$/i);if(fence)input=fence[1];
- let obj;try{obj=JSON.parse(input)}catch(e){throw Error('Invalid JSON. Paste the complete JSON object with no extra commentary.')}
+ let obj;try{obj=JSON.parse(input)}catch(e){try{obj=JSON.parse(gdSceneRepair(input))}catch(e2){throw Error('Invalid JSON. Copy the whole answer, from the first { to the last }. If the AI split it over lines, ask for it on a single line.')}}
  if(!obj||typeof obj!=='object'||Array.isArray(obj))throw Error('Expected one scene JSON object.');
  if(obj.format===GD_PORTABLE_FORMAT)return gdSceneFromPortable(obj);
  // Older installer JSON: read the canonical data ONLY. Ignore its id, slot,
@@ -5223,28 +5232,9 @@ function gdSceneImportText(text){
  throw Error('Expected a GlowDeck scene JSON (format "glowdeck-scene", version 1).');
 }
 function gdSceneAIPrompt(){
- return `Create one original LED scene for GlowDeck outdoor house lights. Ask which holiday, mood, colors and animation length I want if not specified. Return only a valid JSON object using the following format, no extra text.
+ return `Create one original LED scene for GlowDeck outdoor house lights. Ask which holiday, mood, colors and animation length I want if not specified. Return the scene as minified JSON on ONE single line in a code block, so that it can be copied and imported: no line breaks, no indentation, no comments, no trailing commas, straight double quotes only, and no other text. Use exactly this format:
 
-{
-  "format": "glowdeck-scene",
-  "version": 1,
-  "name": "Festive Roofline",
-  "background": "#081409",
-  "layers": [
-    {"pattern":"bands","direction":"forward","source":"gradient","blend":"over","colorA":"#CC1234","colorB":"#FFF3DC","width":8,"gap":8,"speed":4,"opacity":0},
-    {"pattern":"comet","direction":"center-out","source":"gradient","blend":"screen","colorA":"#0DBB53","colorB":"#FFD478","width":12,"gap":18,"speed":8,"opacity":0}
-  ],
-  "timeline": {
-    "duration": 24,
-    "mode": "loop",
-    "keyframes": [
-      {"time":6,"layer":1,"opacity":240,"speed":6},
-      {"time":15,"layer":2,"opacity":220,"speed":14},
-      {"time":24,"layer":1,"opacity":0,"speed":4},
-      {"time":24,"layer":2,"opacity":0,"speed":8}
-    ]
-  }
-}
+{"format":"glowdeck-scene","version":1,"name":"Festive Roofline","background":"#081409","layers":[{"pattern":"bands","direction":"forward","source":"gradient","blend":"over","colorA":"#CC1234","colorB":"#FFF3DC","width":8,"gap":8,"speed":4,"opacity":0},{"pattern":"comet","direction":"center-out","source":"gradient","blend":"screen","colorA":"#0DBB53","colorB":"#FFD478","width":12,"gap":18,"speed":8,"opacity":0}],"timeline":{"duration":24,"mode":"loop","keyframes":[{"time":6,"layer":1,"opacity":240,"speed":6},{"time":15,"layer":2,"opacity":220,"speed":14},{"time":24,"layer":1,"opacity":0,"speed":4},{"time":24,"layer":2,"opacity":0,"speed":8}]}}
 
 Rules:
 - Use 1–4 layers, ordered back to front; name 1–23 ASCII letters, digits, spaces, _ or -.
@@ -5253,6 +5243,7 @@ Rules:
 - width 1–64 pixels; gap 0–63 pixels; speed 0–255.996 pixels/sec (decimal allowed); opacity, colorCycle, pulseRate, pulseMin, pulseMax, positionOffset, colorOffset, pulseOffset, sparkleDensity integer 0–255. pulseMin <= pulseMax. Default opacity 255, speed 4, pulseMin and pulseMax 255, no color cycle or pulse.
 - Timeline optional; duration 1–120 seconds; mode loop, ping-pong or once. At most 8 keyframes TOTAL. Each time 0.1–duration, one decimal at most. layer is 1-based. No duplicate layer/time. At time zero base layer settings apply. Each keyframe may set pattern, direction, colorA, colorB, whiteA, whiteB, speed, opacity, colorCycle, pulseRate; omitted settings inherit the prior keyframe on that layer. Other fields cannot vary over time. Color, rates and opacity interpolate; pattern/direction change at the keyframe.
 - Make motion and color changes complementary and deliberate. Avoid rapid whole-house flashing. For seamless loops make moving layers fade to zero at both ends, leaving the same background; or use ping-pong. Keep within all limits, do not include LED counts, Wi-Fi settings, segment IDs, preset commands, or binary data.
+- Before answering, check that the whole answer is one line of JSON that JSON.parse accepts.
 `;
 }
 
@@ -6824,8 +6815,10 @@ setInterval(()=>{
 let gdLiveSupported=false,gdLiveScene=null,gdLiveBusy=false,gdLiveTimer=null,gdLivePending=null,gdLiveTask=null,gdEditorTargets=[],gdEditorLive=false,gdEditorColors=null,gdEditorScaleBase=null,gdLiveSerial=0;
 let gdSceneVersion=1,gdSceneSlots=[],gdSceneLoaded=false,gdSceneLoading=null,gdSceneDraft=null,gdSceneSlot=0,gdSceneBusy=false,gdSceneDirty=false,gdSceneBaseline='',gdSceneTargets=null,gdSceneUndo=null;
 function gdSceneSupported(){return Array.isArray(eJson)&&eJson.some(e=>Number(e.id)===232&&e.name.startsWith('Layered Custom Scene'))}
+// Firmware that writes the playing scene into the preset itself. No scene slot is needed.
+let gdPresetScenes=false;
 function gdSceneReset(){
- gdSceneVersion=1;gdTimelineReset();gdLiveSupported=false;gdLiveScene=null;gdLiveBusy=false;gdLivePending=null;gdLiveTask=null;clearTimeout(gdLiveTimer);gdEditorLive=false;gdEditorTargets=[];gdEditorColors=null;
+ gdSceneVersion=1;gdTimelineReset();gdLiveSupported=false;gdPresetScenes=false;gdLiveScene=null;gdLiveBusy=false;gdLivePending=null;gdLiveTask=null;clearTimeout(gdLiveTimer);gdEditorLive=false;gdEditorTargets=[];gdEditorColors=null;
  gdSceneSlots=[];gdSceneLoaded=false;gdSceneLoading=null;gdSceneDraft=null;gdSceneBusy=false;gdSceneDirty=false;gdSceneBaseline='';gdSceneTargets=null;gdSceneUndo=null;
  gId('gdSceneImportDialog')?.close();gId('gdSceneDialog')?.close();gId('gdHolidayDialog')?.close();gId('gdThemeDialog')?.close();
 }
@@ -6837,7 +6830,7 @@ async function gdSceneFetch(){
  if(gen!==gdGen)throw Error('Controller changed');
  if(![1,2].includes(v.version)||!Array.isArray(v.slots)||v.slots.length!==8)throw Error('Unsupported scene format');
  const slots=v.slots.map(gdSceneDecode);
- gdSceneVersion=v.version;gdSceneSlots=slots;gdLiveSupported=v.version===2&&v.liveSlot===8&&typeof v.live==='string';gdLiveScene=gdLiveSupported?gdSceneDecode(v.live):null;gdSceneLoaded=true;gdThemeRenderCurrent();return v;
+ gdSceneVersion=v.version;gdSceneSlots=slots;gdLiveSupported=v.version===2&&v.liveSlot===8&&typeof v.live==='string';gdLiveScene=gdLiveSupported?gdSceneDecode(v.live):null;gdPresetScenes=gdLiveSupported&&v.presetScenes===true;gdSceneLoaded=true;gdThemeRenderCurrent();return v;
 }
 function gdSceneAt(slot){return slot===8?gdLiveScene:gdSceneSlots[slot]}
 function gdSceneTargetSegs(ids=null,segs=gdSegLive(),main=gs.main){
@@ -6999,6 +6992,7 @@ async function gdSaveLiveForPreset(){
  if(!targets.length)return;
  const v=await gdSceneFetch();
  if(!gdLiveSupported||!gdLiveScene)throw Error('The temporary animation is no longer available. Play it again first.');
+ if(gdPresetScenes)return; // the preset will hold the scene
  let slot=v.slots.indexOf(v.live);
  if(slot<0)slot=gdSceneSlots.findIndex(x=>!x);
  if(slot<0)throw Error('All 8 scene slots are full. Open Scene Builder to choose a slot to replace.');
@@ -7021,6 +7015,8 @@ function gdImportRefresh(){
  gId('gdImportPlay').hidden=!gdLiveSupported;
  gId('gdImportPlay').disabled=gdImportBusy||!compatible||!gdLiveSupported;
  gId('gdImportSave').disabled=gdImportBusy||!compatible;
+ gId('gdImportPreset').hidden=!gdPresetScenes;
+ gId('gdImportPreset').disabled=gdImportBusy||!compatible||!gdPresetScenes;
  gId('gdImportEdit').disabled=gdImportBusy||!compatible;
  if(!scene)return;
  gId('gdImportName').textContent=scene.name;
@@ -7030,7 +7026,7 @@ function gdImportRefresh(){
  gdHolidayPaint(cv,cv.holidayOffset);
  if(!gdImportReady)gdImportStatus('Preview only. Reading controller capabilities…');
  else if(!compatible)gdImportStatus('This timeline needs newer firmware. Static scenes can still be imported.');
- else gdImportStatus('Ready. Play without saving, or save to the first available scene slot.');
+ else gdImportStatus(gdPresetScenes?'Ready. Play it, or save it as a preset.':'Ready. Play without saving, or save to the first available scene slot.');
 }
 function gdImportValidate(){
  clearTimeout(gdImportTimer);gdImportedScene=null;
@@ -7045,7 +7041,7 @@ function gdImportLock(yes){
  gdImportBusy=yes;
  const dlg=gId('gdSceneImportDialog');if(!dlg)return;
  for(const id of ['gdImportFile','gdImportText','gdImportPromptBtn','gdImportExample','gdImportClose'])gId(id).disabled=yes;
- for(const id of ['gdImportPlay','gdImportSave','gdImportEdit'])gId(id).disabled=yes||!gdImportedScene||!gdImportReady||!!gdImportedScene.timeline&&gdSceneVersion!==2||(id==='gdImportPlay'&&!gdLiveSupported);
+ for(const id of ['gdImportPlay','gdImportPreset','gdImportSave','gdImportEdit'])gId(id).disabled=yes||!gdImportedScene||!gdImportReady||!!gdImportedScene.timeline&&gdSceneVersion!==2||(id==='gdImportPlay'&&!gdLiveSupported)||(id==='gdImportPreset'&&!gdPresetScenes);
 }
 async function gdImportAction(action){
  const dlg=gId('gdSceneImportDialog'),gen=gdGen,session=gdImportGeneration,scene=gdImportedScene;
@@ -7053,7 +7049,7 @@ async function gdImportAction(action){
  const editor=gId('gdSceneDialog'),wasOpen=editor?.open;
  if(wasOpen&&gdSceneDirty&&!confirm('Replace the current unsaved scene draft? Your saved scenes will not change.'))return;
  const ids=gdImportTargets.slice();gdImportLock(true);
- let committedSlot=null;
+ let committedSlot=null,savedPreset=0;
  try{
   if(wasOpen)await gdFlushLive();
   if(gen!==gdGen||session!==gdImportGeneration)throw Error('Controller changed');
@@ -7070,11 +7066,19 @@ async function gdImportAction(action){
   if(action==='play'){
    gdImportStatus('Playing on selected lights…');
    await gdPlayLive(scene,ids,null,gen);
+  }else if(action==='preset'){
+   const id=gdFreeP();if(!id)throw Error('All 250 preset slots are in use. Delete one on the Presets tab.');
+   gdImportStatus('Saving as preset '+id+'…');
+   await gdPlayLive(scene,ids,null,gen);
+   const r=await gdSceneRequest(getURL('/json/state'),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({psave:id,n:scene.name,ib:true,sb:true})});
+   if(!r.ok)throw Error('It is playing, but the preset was not saved (HTTP '+r.status+').');
+   if(gen!==gdGen)return;
+   pJson[id]={n:scene.name};populatePresets();setTimeout(loadPresets,750);savedPreset=id;
   }else{
    const data=gdSceneEncode(scene);
    let slot=v.slots.indexOf(data);
    if(slot<0)slot=v.slots.findIndex(x=>x===gdSceneEncode(null));
-   if(slot<0)throw Error('All eight scene slots are full. Open in Scene Builder to select a slot to replace.');
+   if(slot<0)throw Error(gdPresetScenes?'All eight scene slots are full. Use Save as preset, which needs no slot.':'All eight scene slots are full. Open in Scene Builder to select a slot to replace.');
    gdImportStatus('Saving to scene '+(slot+1)+'…');
    if(v.slots[slot]!==data)await gdWriteScene(slot,data,v.slots[slot],gen);
    committedSlot=slot;
@@ -7082,7 +7086,7 @@ async function gdImportAction(action){
   }
   if(gen!==gdGen||session!==gdImportGeneration)return;
   dlg.close();if(wasOpen)editor.close();
-  showToast(action==='play'?(isOn?'Playing ':'Applied (lights off): ')+scene.name:
+  showToast(savedPreset?'Saved '+scene.name+' as preset '+savedPreset:action==='play'?(isOn?'Playing ':'Applied (lights off): ')+scene.name:
    'Saved '+scene.name+' in scene '+(committedSlot+1)+(isOn?' · Playing':' · Lights off'));
  }catch(e){if(gen===gdGen&&session===gdImportGeneration)gdImportStatus((committedSlot===null?'':'Scene '+(committedSlot+1)+' was saved, but playback was not confirmed. ')+e.message)}
  finally{if(gen===gdGen&&session===gdImportGeneration)gdImportLock(false)}
@@ -7098,8 +7102,8 @@ async function gdSceneImportOpen(){
    '<div class="gdImportTools"><button type="button" class="btn" id="gdImportPromptBtn">Copy AI prompt</button><button type="button" class="btn" id="gdImportExample">Download example</button></div>'+
    '<div id="gdImportPromptBox" hidden><label>AI instructions<textarea id="gdImportPrompt" readonly rows="6" spellcheck="false"></textarea></label><p class="gdSceneHelp">Paste these instructions into an AI chat, ask for your animation, then import the JSON it returns.</p></div>'+
    '<section id="gdImportPreview" hidden><b id="gdImportName"></b><small id="gdImportSummary"></small><canvas id="gdImportCanvas" width="440" height="66" aria-label="Animated scene preview"></canvas>'+
-   '<div class="gdImportActions"><button type="button" class="btn gdImportPrimary" id="gdImportPlay" hidden>Play on lights</button><button type="button" class="btn gdImportPrimary" id="gdImportSave">Save &amp; play</button><button type="button" class="btn" id="gdImportEdit">Open in Scene Builder</button></div></section>'+
-   '<p id="gdImportStatus" role="status"></p><p class="gdSceneHelp">Previewing a file never changes your lights. Saving uses an empty slot or reuses an identical scene. No existing slots are overwritten.</p>';
+   '<div class="gdImportActions"><button type="button" class="btn gdImportPrimary" id="gdImportPlay" hidden>Play on lights</button><button type="button" class="btn gdImportPrimary" id="gdImportPreset" hidden>Save as preset</button><button type="button" class="btn gdImportPrimary" id="gdImportSave">Save to scene slot</button><button type="button" class="btn" id="gdImportEdit">Open in Scene Builder</button></div></section>'+
+   '<p id="gdImportStatus" role="status"></p><p class="gdSceneHelp">Previewing a file never changes your lights. Saving never overwrites a preset or a scene slot you already use.</p>';
   d.body.append(dlg);
   gId('gdImportClose').onclick=()=>{if(!gdImportBusy)dlg.close()};
   dlg.addEventListener('cancel',e=>{if(gdImportBusy)e.preventDefault()});
@@ -7129,6 +7133,7 @@ async function gdSceneImportOpen(){
   };
   gId('gdImportExample').onclick=()=>gdSceneDownload(gdHolidayScene(GD_HOLIDAY_CATALOG[0]).scene);
   gId('gdImportPlay').onclick=()=>gdImportAction('play');
+  gId('gdImportPreset').onclick=()=>gdImportAction('preset');
   gId('gdImportSave').onclick=()=>gdImportAction('save');
   gId('gdImportEdit').onclick=()=>gdImportAction('edit');
  }

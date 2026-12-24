@@ -1,0 +1,22 @@
+diff --git a/wled00/presets.cpp b/wled00/presets.cpp
+index e3ad2e9..19a14d3 100644
+--- a/wled00/presets.cpp
++++ b/wled00/presets.cpp
+@@ -1,4 +1,7 @@
+ #include "wled.h"
++#ifdef GD_ARCHITECTURAL_FX
++namespace gd { namespace scenes { void addToPreset(JsonObject root); } }
++#endif
+ 
+ /*
+  * Methods to handle saving and loading presets to/from the filesystem
+@@ -43,6 +46,9 @@ static void doSaveState() {
+     if (includeBri) sObj["on"] = true;
+   } else {
+     serializeState(sObj, true, includeBri, segBounds, selectedOnly);
++#ifdef GD_ARCHITECTURAL_FX
++    gd::scenes::addToPreset(sObj);   // the preset keeps the scene it plays
++#endif
+   }
+   if (saveName) sObj["n"] = saveName;
+   else          sObj["n"] = F("Unkonwn preset"); // should not happen, but just in case...

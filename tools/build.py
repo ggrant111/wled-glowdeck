@@ -49,6 +49,7 @@ if not patch_applied('wled-roofline-fx.patch'):
             apply_once('wled-layered-fx.patch')
         apply_once('wled-scene-fx.patch')
     apply_once('wled-roofline-fx.patch')
+apply_once('wled-preset-scene.patch')
 run(sys.executable, str(ROOT/'tools/embed.py'),cwd=ROOT)
 run('node', str(ROOT/'tests/preview.cjs'),cwd=ROOT)
 

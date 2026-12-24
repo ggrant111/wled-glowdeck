@@ -215,6 +215,29 @@ const PALX={m:0,p:{0:[[0,85,0,171],[128,229,0,27],[255,85,0,171]],1:['r','r'],2:
     assert.equal(dev.state.seg[0].fx,234);assert.equal(JSON.stringify(dev.state.seg[0].col),themeCols);
     assert.equal(dev.state.seg[0].pal,0);
     assert.equal(JSON.stringify(dev.state.seg.map(g=>[g.start,g.stop,g.bri])),geometry);
+    // Firmware that keeps the scene in the preset: no slot is used, even when all are full.
+    {
+     const slots=scenes.slots.slice();scenes.presetScenes=true;scenes.slots=scenes.slots.map((_,i)=>occupied.slice(0,2)+occupied.slice(2));const writes=sceneWrites;
+     await page.evaluate(()=>gdApplyState([{id:0,fx:232,c3:8,fxdef:false}]));
+     await page.evaluate(()=>gdSaveLiveForPreset());
+     assert.equal(dev.state.seg[0].c3,8);assert.equal(sceneWrites,writes);
+     const single=await page.evaluate(()=>{const p=gdSceneToPortable(gdHolidayScene(GD_HOLIDAY_CATALOG[1]).scene);p.name='Jingle Bells';return JSON.stringify(p)});
+     const full=await page.evaluate(s=>gdSceneEncode(gdSceneImportText(s)),single);
+     // What a phone makes of an AI answer.
+     const phone='Here is your scene:\n\u201cEnjoy\u201d\n'+single.replace(/"/g,(_,i)=>i%2?'\u201c':'\u201d').replace('Jingle Bells','Jingle\n Bells').replace(/}$/,',}')+'\nHave fun!';
+     assert.equal(await page.evaluate(s=>gdSceneEncode(gdSceneImportText(s)),phone),full);
+     assert.equal(await page.evaluate(s=>gdSceneEncode(gdSceneImportText(JSON.stringify(JSON.parse(s),null,2))),single),full);
+     await page.locator('#gdSceneImportLaunch').click();await page.locator('#gdImportText').fill(single);
+     await page.waitForFunction(()=>!document.getElementById('gdImportPreset').disabled);
+     if(process.env.GD_SHOTS)await page.locator('#gdSceneImportDialog').screenshot({path:process.env.GD_SHOTS+'/import-'+name+'.png'});
+     await page.locator('#gdImportSave').click();await page.waitForFunction(()=>document.getElementById('gdImportStatus').textContent.includes('Save as preset'));
+     const posts=[];page.on('request',q=>{if(q.method()==='POST'&&q.url().endsWith('/json/state'))posts.push(q.postDataJSON())});
+     await page.locator('#gdImportPreset').click();await page.waitForFunction(()=>!document.getElementById('gdSceneImportDialog').open);
+     const saved=posts.find(q=>q.psave);assert.deepEqual(saved,{psave:saved.psave,n:'Jingle Bells',ib:true,sb:true});assert(saved.psave>5);
+     assert.equal(scenes.live,full);assert.equal(sceneWrites,writes);
+     await page.waitForTimeout(900);scenes.slots=slots;delete scenes.presetScenes;await page.evaluate(()=>gdSceneFetch());
+     await page.evaluate(()=>gdApplyState([{id:0,fx:234,fxdef:false}]));
+    }
     // Portable files: preview, live play, safe persistent save, and editor import.
     const portable=await page.evaluate(()=>{const p=gdSceneToPortable(gdHolidayScene(GD_HOLIDAY_CATALOG[0]).scene);p.name='AI Import Test';return p});
     const importJSON=JSON.stringify(portable);

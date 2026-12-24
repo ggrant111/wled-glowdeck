@@ -367,6 +367,6 @@ for(const change of [
 assert.throws(()=>exchange.parse('x'.repeat(65537)));
 assert.throws(()=>exchange.parse('{"seg":{"fx":232,"c3":7}}'),/WLED preset/);
 assert.throws(()=>exchange.parse('{"gdScene":{"data":"'+ '00'.repeat(129)+'"}}'),/empty scene/);
-const promptExample=exchange.prompt().match(/\{\n  "format":[\s\S]*?\n\}\n\nRules:/)[0].split('\n\nRules:')[0];
+const promptExample=exchange.prompt().match(/^\{"format":.*\}$/m)[0]; // one line, as the answer should be
 assert(exchange.parse(promptExample).timeline);
 console.log(records.length+' portable scenes round-tripped; partial keyframe inheritance, legacy compatibility, AI prompt and rejection tests passed');

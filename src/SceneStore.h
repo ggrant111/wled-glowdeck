@@ -47,23 +47,63 @@ static bool persist(const Command& cmd){
   portENTER_CRITICAL(&mux);bank[cmd.slot]=verified;portEXIT_CRITICAL(&mux);return true;
 }
 static int nibble(char c){return c>='0'&&c<='9'?c-'0':c>='a'&&c<='f'?c-'a'+10:c>='A'&&c<='F'?c-'A'+10:-1;}
+static bool parseHex(const char* hex,Custom& out){
+  uint8_t data[TimelinePayloadBytes];const unsigned length=strlen(hex);
+  if(length!=PayloadBytes*2&&length!=TimelinePayloadBytes*2)return false;
+  const unsigned len=length/2;
+  for(unsigned i=0;i<len;i++){
+    const int a=nibble(hex[i*2]),b=nibble(hex[i*2+1]);
+    if(a<0||b<0)return false;
+    data[i]=uint8_t(a*16+b);
+  }
+  return decodeRecord(data,len,out);
+}
+static void hexOf(const Custom& c,char* hex){
+  static const char chars[]="0123456789abcdef";
+  uint8_t data[TimelinePayloadBytes];const unsigned len=encodeRecord(c,data);
+  for(unsigned i=0;i<len;i++){hex[i*2]=chars[data[i]>>4];hex[i*2+1]=chars[data[i]&15];}
+  hex[len*2]=0;
+}
+// A preset that holds its own scene: {"gdScene":{"data":"..."}}, no id, no slot. It goes
+// to the live entry in RAM at once, before the next frame. The same scene again keeps its
+// place in the timeline.
+static void readPreset(JsonObject obj){
+  Custom next={};
+  if(!parseHex(obj["data"]|"",next)||!next.scene.count)return;
+  uint8_t a[TimelinePayloadBytes],b[TimelinePayloadBytes];
+  const unsigned n=encodeRecord(next,a),m=encodeRecord(bank[LiveSlot].custom,b);
+  if(n==m&&!memcmp(a,b,n))return;
+  portENTER_CRITICAL(&mux);bank[LiveSlot].custom=next;++bank[LiveSlot].revision;portEXIT_CRITICAL(&mux);
+}
+// Called while WLED writes a preset. Puts the scene that its segments play into the preset
+// itself, so that no saved slot is needed. Segments that play several saved scenes keep
+// their slots, because only one scene can travel with a preset.
+void addToPreset(JsonObject root){
+  int from=-1;bool several=false;
+  JsonArray segs=root["seg"].as<JsonArray>();
+  for(JsonObject s:segs){
+    if((s["fx"]|-1)!=EffectId||(s["stop"]|1)==0)continue;
+    const int slot=s["c3"]|0;
+    if(slot==LiveSlot)from=LiveSlot;
+    else if(from<0)from=slot;
+    else if(from!=slot&&from!=LiveSlot)several=true;
+  }
+  if(from<0||(several&&from!=LiveSlot))return;
+  Custom c={};if(!snapshot(uint8_t(from),c,nullptr))return;
+  char hex[TimelinePayloadBytes*2+1];hexOf(c,hex);
+  root.createNestedObject("gdScene")["data"]=hex;           // char*, so the document copies it
+  for(JsonObject s:segs)if((s["fx"]|-1)==EffectId&&(s["c3"]|0)==from)s["c3"]=LiveSlot;
+}
 static void readCommand(JsonObject& root){
-  JsonObject obj=root["gdScene"].as<JsonObject>();if(obj.isNull()||!obj["id"].is<uint32_t>())return;
+  JsonObject obj=root["gdScene"].as<JsonObject>();if(obj.isNull())return;
+  if(obj["id"].isNull()){readPreset(obj);return;}
+  if(!obj["id"].is<uint32_t>())return;
   const uint32_t id=obj["id"];if(!id)return;
   if(!commands||!obj["expected"].is<uint32_t>()||!obj["slot"].is<uint8_t>()||obj["slot"].as<uint8_t>()>LiveSlot){status(id,Invalid);return;}
   // Keep persistent writes PIN protected; live changes are ordinary effect control.
   if(obj["slot"].as<uint8_t>()!=LiveSlot&&!correctPIN){status(id,Locked);return;}
   Command cmd={};cmd.id=id;cmd.slot=obj["slot"];cmd.expected=obj["expected"];cmd.restart=obj["restart"]|true;
-  const char* hex=obj["data"]|"";
-  uint8_t data[TimelinePayloadBytes];const unsigned length=strlen(hex);
-  if(length!=PayloadBytes*2&&length!=TimelinePayloadBytes*2){status(id,Invalid);return;}
-  const unsigned len=length/2;
-  for(unsigned i=0;i<len;i++){
-    const int a=nibble(hex[i*2]),b=nibble(hex[i*2+1]);
-    if(a<0||b<0){status(id,Invalid);return;}
-    data[i]=uint8_t(a*16+b);
-  }
-  if(!decodeRecord(data,len,cmd.custom)){status(id,Invalid);return;}
+  if(!parseHex(obj["data"]|"",cmd.custom)){status(id,Invalid);return;}
   // Publish Pending before the main loop can finish processing.
   status(id,Pending);
   if(xQueueSend(commands,&cmd,0)!=pdTRUE)status(id,Busy);
@@ -81,11 +121,9 @@ static void setup(){
     uint32_t id;Result r;
     portENTER_CRITICAL(&mux);id=lastId;r=lastResult;portEXIT_CRITICAL(&mux);
     res->printf("{\"version\":2,\"timelineMax\":8,\"id\":%lu,\"result\":\"%s\",\"slots\":[",(unsigned long)id,resultName(r));
-    const char chars[]="0123456789abcdef";
     for(uint8_t s=0;s<=LiveSlot;s++){
-      Custom c={};snapshot(s,c,nullptr);uint8_t data[TimelinePayloadBytes];const unsigned len=encodeRecord(c,data);
-      char hex[TimelinePayloadBytes*2+1];for(unsigned i=0;i<len;i++){hex[i*2]=chars[data[i]>>4];hex[i*2+1]=chars[data[i]&15];}hex[len*2]=0;
-      if(s==LiveSlot)res->print("],\"liveSlot\":8,\"live\":");
+      Custom c={};snapshot(s,c,nullptr);char hex[TimelinePayloadBytes*2+1];hexOf(c,hex);
+      if(s==LiveSlot)res->print("],\"liveSlot\":8,\"presetScenes\":true,\"live\":");
       else if(s)res->print(",");
       res->printf("\"%s\"",hex);
     }

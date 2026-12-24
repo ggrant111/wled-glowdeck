@@ -21,12 +21,16 @@ compositor, not a Govee protocol or animation decoder.
    saving, if enabled. Saved playback uses **Play saved**; live playback
    continues after closing the browser but is discarded at controller reboot.
    With older firmware the editor retains the explicit save-then-play flow.
-6. Use **Colors → Save as preset** to keep the current animation and
-   brightness/layout. GlowDeck first promotes a live scene into an identical
-   saved slot or the first vacant slot, verifies it, and switches the affected
-   segments before saving the normal WLED preset. It never silently replaces
-   an existing slot. A full scene bank requires choosing a replacement in
-   Scene Builder. Presets reference their saved slot, not a copy.
+6. Use **Colors → Save as preset**, or save on the **Presets** tab, to keep the
+   current animation and brightness/layout. The preset holds the scene itself,
+   so it needs no scene slot, and up to 250 presets can each have their own.
+   It works in schedules, playlists, buttons and as the boot preset. Changing
+   or clearing a slot later does not change a preset. To edit a scene from a
+   preset, play it, open Scene Builder and save the preset again.
+   Older firmware without this keeps using a slot: it promotes a live scene
+   into an identical or vacant slot, and asks for a replacement when all
+   eight are full. Presets saved that way still refer to their slot. Load and
+   save them again to make them independent.
 
 ## Import, share and generate with AI
 
@@ -35,9 +39,11 @@ computer, or paste the JSON directly. GlowDeck validates it and animates a
 preview before making any change to the lights.
 
 - **Play on lights** uses the RAM-only scene on compatible firmware.
-- **Save & play** keeps the scene across reboot. It reuses an exact match
+- **Save as preset** plays the scene and saves it as a regular preset with the
+  scene's name. It needs no scene slot.
+- **Save to scene slot** keeps the scene in Scene Builder across reboot. It reuses an exact match
   or chooses the first empty saved slot; it never overwrites an occupied
-  slot. If all eight are filled, open the scene editor to choose a replacement.
+  slot. If all eight are filled, save it as a preset, or open the scene editor to choose a replacement.
 - **Open in Scene Builder** lets you adjust an imported scene before playing
   or saving it. Live updates are initially off.
 - **Export JSON** in Scene Builder downloads the current draft, including
@@ -47,7 +53,9 @@ preview before making any change to the lights.
 For an AI-generated animation, tap **Copy AI prompt** in Import scene.
 Paste those instructions into your preferred AI chat, describe the scene you
 want (holiday, colors, movement, duration, mood), then paste or select its
-returned JSON in GlowDeck. No AI account, API key or internet access is
+returned JSON in GlowDeck. The instructions ask for JSON on a single line, which
+survives copying on a phone. The importer also repairs curly quotes, line breaks
+inside values and text around the JSON. No AI account, API key or internet access is
 required on the device; generation happens in the external AI chat.
 The download example button provides a working file. Try
 [Christmas Spectacular](examples/Christmas-Spectacular.json), a 44-second
@@ -219,7 +227,13 @@ only the preview. No randomization writes flash.
   duration/mode changes. Play requests use the existing effect 232, c3=8.
   This one scratch scene is shared by the controller; UI refuses to replace
   it when non-target segments already reference it. External WLED API
-  clients should not save presets with c3=8 or expect it to persist on reboot.
+  clients should not write c3=8 without a scene, or expect slot 8 to persist on reboot.
+- Controllers that advertise `presetScenes:true` add `"gdScene":{"data":"<hex>"}` to
+  each preset whose segments play a scene, whoever saves it, and set those segments
+  to c3=8. Without `id`, that object loads the scene into RAM slot 8 at once, needs no
+  PIN and writes no flash. One scene travels with a preset: segments that play
+  different saved scenes keep their slots. `patches/wled-preset-scene.patch` adds the
+  call where WLED writes a preset.
 - Each saved slot has two alternating files, `/gd-scN-0.bin` and
   `/gd-scN-1.bin`: magic GDS1 (141 bytes) or GDS2 (289 bytes), little-endian
   sequence, 129- or 277-byte canonical payload and CRC32. Load selects the newest valid copy, including a
