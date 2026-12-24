@@ -2,7 +2,7 @@
 // Usage: node tests/files.cjs [page, default web/wled/edit.htm]. SCREENSHOTS=dir saves pictures.
 const {chromium,webkit}=require('playwright');
 const assert=require('node:assert/strict');
-const fs=require('node:fs'),path=require('node:path');
+const http=require('node:http'),fs=require('node:fs'),path=require('node:path');
 const PAGE=fs.readFileSync(process.argv[2]||path.join(__dirname,'../web/wled/edit.htm'),'utf8');
 const names=['presets.json','cfg.json','bkp.cfg.json','palette0.json','ledmap1.json','notes.txt','logo.png','gdc-0.wav','gd-a.gdu','gd-active','gd-sc0-0.bin','gd-sc0-1.bin'];
 function device(){
@@ -16,28 +16,33 @@ function device(){
 }
 (async()=>{
  const browser=await (process.env.GD_BROWSER==='webkit'?webkit:chromium).launch({executablePath:process.env.CHROMIUM||undefined});
- const errors=[];
+ const errors=[],servers=[];
  const open=async(dev,{viewport={width:390,height:844},url='',light}={})=>{
   const p=await browser.newPage({viewport});
   p.setDefaultTimeout(6000);
   p.on('pageerror',e=>errors.push(e.message));
   if(light)await p.addInitScript(()=>localStorage.setItem('wledUiCfg','{"theme":{"base":"light"}}'));
-  await p.route('**/*',async r=>{
-   const q=r.request(),u=new URL(q.url()),fn=u.searchParams.get('func'),n=(u.searchParams.get('path')||'').replace(/^\//,'');
-   if(u.pathname==='/json/info'){dev.infos++;return r.fulfill({json:{fs:{u:dev.used,t:dev.total}}})}
-   if(u.pathname==='/upload'){
-    if(dev.locked)return r.fulfill({status:401,body:'locked'});
-    const b=q.postDataBuffer(),t=b.toString('latin1'),m=/filename="([^"]+)"/.exec(t),a=t.indexOf('\r\n\r\n')+4;
-    dev.f.set(m[1].replace(/^\//,''),b.subarray(a,b.lastIndexOf('\r\n--')));return r.fulfill({body:'File Uploaded!'});
-   }
-   if(u.pathname!=='/edit')return r.fulfill({status:404,body:''});
-   if(!fn)return r.fulfill({contentType:'text/html',body:PAGE});
-   if(fn==='list')return r.fulfill({json:[...dev.f].map(([name,b])=>({name,type:'file',size:b.length}))});
-   if(!dev.f.has(n))return r.fulfill({status:404,body:'Not found'});
-   if(fn==='delete'){dev.f.delete(n);return r.fulfill({body:'File deleted'})}
-   return r.fulfill({body:dev.f.get(n),contentType:/png$/.test(n)?'image/png':'text/plain'});
+  // A real server, so the bytes an upload sends are checked as the controller would get them.
+  const server=http.createServer((q,r)=>{
+   const u=new URL(q.url,'http://x'),fn=u.searchParams.get('func'),n=(u.searchParams.get('path')||'').replace(/^\//,''),chunks=[];
+   const send=(body,type='text/plain',status=200)=>{r.writeHead(status,{'Content-Type':type,Connection:'close'});r.end(body)},json=o=>send(JSON.stringify(o),'application/json');
+   q.on('data',c=>chunks.push(c)).on('end',()=>{
+    if(u.pathname==='/json/info'){dev.infos++;return json({fs:{u:dev.used,t:dev.total}})}
+    if(u.pathname==='/upload'){
+     if(dev.locked)return send('locked','text/plain',401);
+     const b=Buffer.concat(chunks),t=b.toString('latin1'),m=/filename="([^"]+)"/.exec(t),a=t.indexOf('\r\n\r\n')+4;
+     dev.f.set(m[1].replace(/^\//,''),b.subarray(a,b.lastIndexOf('\r\n--')));return send('File Uploaded!');
+    }
+    if(u.pathname!=='/edit')return send('','text/plain',404);
+    if(!fn)return send(PAGE,'text/html');
+    if(fn==='list')return json([...dev.f].map(([name,b])=>({name,type:'file',size:b.length})));
+    if(!dev.f.has(n))return send('Not found','text/plain',404);
+    if(fn==='delete'){dev.f.delete(n);return send('File deleted')}
+    send(dev.f.get(n),/png$/.test(n)?'image/png':'text/plain');
+   });
   });
-  await p.goto('http://wled.local/edit'+url);
+  await new Promise(r=>server.listen(0,'127.0.0.1',r));servers.push(server);
+  await p.goto(`http://127.0.0.1:${server.address().port}/edit`+url);
   await p.waitForSelector('.f',{state:'attached'});
   await p.waitForFunction(()=>/KB used/.test(document.getElementById('fs').textContent));
   return p;
@@ -151,5 +156,5 @@ function device(){
   const l=await open(device(),{light:true});await shot(l,'light');await l.close();
   assert.deepEqual(errors,[]);
   console.log('Files page checks passed');
- }finally{await browser.close()}
+ }finally{await browser.close();servers.forEach(x=>x.close())}
 })().catch(e=>{console.error(e);process.exitCode=1});
