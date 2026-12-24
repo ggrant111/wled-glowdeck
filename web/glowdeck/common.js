@@ -25,7 +25,7 @@ var loc = false, locip, locproto = "http:";
 		b.id = 'devBanner';
 		// tools/build.py stamps the release version into this line.
 		var GD_VER = 'dev';
-		b.innerHTML = '<a href="/">GLOW<span>DECK</span></a><small>GlowDeck Sports ' + GD_VER + ' \u00b7 WLED preview</small>';
+		b.innerHTML = '<a href="/">GLOW<span>DECK</span></a><small>GlowDeck ' + GD_VER + '</small>';
 		b.firstChild.href = getURL('/');
 		d.body.insertBefore(b, d.body.firstChild);
 	}
@@ -238,7 +238,7 @@ function getLoc() {
 		loc = true;
 		locip = localStorage.getItem('locIp');
 		if (!locip) {
-			locip = prompt("File Mode. Please enter WLED IP!");
+			locip = prompt("File Mode. Please enter the controller's IP!");
 			localStorage.setItem('locIp', locip);
 		}
 	} else {

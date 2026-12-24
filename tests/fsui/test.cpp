@@ -252,6 +252,25 @@ int main(int argc,char** argv){
   q.tight=false;
   assert(current(h)>=0 && banks()==1 && files[bank(current(h))]==b && files["/presets.json"]==Bytes(60000,'1'));
 
+  // A full 4 MB board in use: 2.10-era interface, all eight scenes, 26 KB of presets, 217 of 262 KB
+  // taken. The next interface must still install over the old one without touching anything else.
+  {
+    auto saved=files;
+    files.clear();
+    Bytes old=grow(0);
+    assert(old.size()<=154697);
+    old=grow(154697-old.size());
+    files["/presets.json"]=Bytes(26900,'1');
+    WLED_FS.capacity=1<<20;
+    upload(old,200);
+    files["/other"]=Bytes(217088-WLED_FS.usedBytes(),'2');
+    WLED_FS.capacity=262144;
+    upload(old,409);
+    upload(a,200);
+    assert(files[bank(current(h))]==a && files["/presets.json"]==Bytes(26900,'1'));
+    files=saved;
+  }
+
   // presets.json compaction removes whitespace outside strings and nothing else.
   auto text=[](const char* t){return Bytes(t,t+strlen(t));};
   const char* padded="{\"0\":{},   \n\"1\":{\"n\":\"a b\",\"x\":[1, 2]}        ,\t\"2\":{\"n\":\"q\\\"  r\\\\\"}}   \r\n";

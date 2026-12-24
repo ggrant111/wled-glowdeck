@@ -22,7 +22,7 @@ h2{font-size:18px;margin:0 0 4px}progress{width:100%;margin:10px 0 2px;accent-co
 <section id="pre" hidden>
 <h2>Presets storage</h2>
 <small id="pinfo"></small>
-<p>When presets change, WLED leaves blank space in presets.json instead of shrinking it. Compacting removes the blank space and keeps every preset. The controller writes a compact copy and only then replaces the original.</p>
+<p>When presets change, the controller leaves blank space in presets.json instead of shrinking it. Compacting removes the blank space and keeps every preset. The controller writes a compact copy and only then replaces the original.</p>
 <a id="pbak" href="/presets.json" download="presets-backup.json">Download a backup of presets.json</a>
 <button id="pcomp">Compact presets</button>
 <output id="pmsg" aria-live="polite"></output>
@@ -37,9 +37,9 @@ h2{font-size:18px;margin:0 0 4px}progress{width:100%;margin:10px 0 2px;accent-co
 <button id="install" disabled>Install</button>
 <output id="msg" aria-live="polite"></output>
 </section>
-<nav><a id="open" hidden href="/?sliders">Open GlowDeck</a><a href="/settings">Settings</a><a href="/update">WLED update page</a></nav>
+<nav><a id="open" hidden href="/?sliders">Open GlowDeck</a><a href="/settings">Settings</a><a href="/update">Firmware update page</a></nav>
 <p>Updates from GitHub download this board's files from the latest release of <span id="repo">the GlowDeck repository</span> and check them against the release checksums. Firmware updates restart the controller. Lights and Audio Reactive pause while files download.</p>
-<p>Installing from files: use the .ota.bin and .gdu built for this board, from a trusted GlowDeck build. Never the .factory.bin, which is only for USB. With both files, the firmware installs first and the controller restarts. This page then installs the interface, so keep it open. Firmware updates keep settings. If settings are locked, unlock them first. The WLED update page is only needed for bootloader updates.</p>
+<p>Installing from files: use the .ota.bin and .gdu built for this board, from a trusted GlowDeck build. Never the .factory.bin, which is only for USB. With both files, the firmware installs first and the controller restarts. This page then installs the interface, so keep it open. Firmware updates keep settings. If settings are locked, unlock them first. The Firmware update page is only needed for bootloader updates.</p>
 <script>
 const $=id=>document.getElementById(id), file=$('file'),btn=$('install'),msg=$('msg');
 let statusData,busy=false,checked=false,timer=0,target='',lastPhase=0,fails=0,uiJob=false;
@@ -66,7 +66,7 @@ async function refresh(){
 // Storage for an interface of n bytes: 'ok', 'tight' (only by using the space WLED keeps free for
 // saving presets, after the user agrees) or 'no'.
 const fits=n=>n<=statusData.room?'ok':n<=(statusData.tight??statusData.room)?'tight':'no';
-const TIGHT='There is only room if the interface uses the free space WLED keeps for saving presets. Afterwards, new presets may fail to save until you compact presets or remove files.';
+const TIGHT='There is only room if the interface uses the free space kept for saving presets. Afterwards, new presets may fail to save until you compact presets or remove files.';
 const approve=n=>fits(n)!=='tight'||confirm(TIGHT+'\n\nInstall anyway?');
 const short=n=>'The interface needs '+kib(n)+' and only '+kib(statusData.tight??statusData.room)+' can be freed. Compact presets or remove unused files, then try again.';
 // GitHub updates: the controller downloads and verifies, this page only starts and follows it.
@@ -86,7 +86,7 @@ function github(s){
  const phase=['','Checking GitHub\u2026','Downloading firmware\u2026','Downloading interface\u2026','Restarting\u2026','Installing\u2026'][g.phase];
  let text=run?(g.phase>=4&&g.msg?g.msg:phase+(g.total?' '+Math.floor(g.done*100/g.total)+'%':'')):g.msg;
  if(!run&&g.ok&&g.tag){
-  if(fwNew&&!s.ota)text='Firmware '+latest+' is available. Firmware updates are locked in WLED security settings. Unlock them, or install the .ota.bin under Firmware.';
+  if(fwNew&&!s.ota)text='Firmware '+latest+' is available. Firmware updates are locked in the security settings. Unlock them, or install the .ota.bin under Firmware.';
   else if(!fwNew&&!uiNew)text='Up to date.';
   else if(full)text='Version '+latest+' is available. '+short(g.size);
   else if(fwNew)text='Version '+latest+' is available. '+(viaWeb?'This page downloads both files from GitHub, checks them and installs them. The controller restarts in between: keep this page open.':'The controller downloads both files, checks them and restarts.');
@@ -193,10 +193,10 @@ function pickFw(f){
  $('fwsum').hidden=false;
  row('wn',f.name);
  row('ws',kib(f.size));
- row('wb',named?(named===statusData.board?'\u2713 '+named+' matches this controller':'\u2717 '+named+' (this controller is '+statusData.board+')'):'Not in the file name. WLED checks the firmware before installing it.',named?named===statusData.board||0:undefined);
+ row('wb',named?(named===statusData.board?'\u2713 '+named+' matches this controller':'\u2717 '+named+' (this controller is '+statusData.board+')'):'Not in the file name. The controller checks the firmware before installing it.',named?named===statusData.board||0:undefined);
  if(/\.factory\.bin$/i.test(f.name))return 'This is a USB image. Choose '+statusData.board+'.ota.bin instead.';
  if(named&&named!==statusData.board)return 'This firmware is for another board. Choose '+statusData.board+'.ota.bin.';
- if(!statusData.ota)return 'Firmware updates are locked in WLED security settings. Unlock them first.';
+ if(!statusData.ota)return 'Firmware updates are locked in the security settings. Unlock them first.';
  pick.fw=f;
 }
 file.onchange=async()=>{

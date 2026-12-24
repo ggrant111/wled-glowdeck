@@ -45,12 +45,18 @@ function post(dev,body){
     dev.presets[psave]=o?rest:{n:body.n};
   }
   for(const k of ['on','bri','mainseg','transition','bs','ledmap'])if(k in body)st[k]=body[k];
-  if(body.AudioReactive&&st.AudioReactive)Object.assign(st.AudioReactive,body.AudioReactive);
+  if(typeof body.AudioReactive?.enabled==='boolean'&&st.AudioReactive)st.AudioReactive.on=body.AudioReactive.enabled; // WLED reports "on" but only accepts "enabled"
   if(body.seg){
     if(Array.isArray(body.seg))body.seg.forEach((e,i)=>applySeg(dev,e,i));
     else if(body.seg.id===undefined){for(const s of st.seg.filter(s=>s.sel))applySeg(dev,{...body.seg,id:s.id})}
     else applySeg(dev,body.seg);
   }
+  // The loaded preset is forgotten on the first change, as in WLED.
+  if(body.pd||body.ps)st.ps=body.pd||body.ps;
+  else if(body.psave)st.ps=body.psave;
+  else if(body.seg&&JSON.stringify(body.seg)!==JSON.stringify([].concat(body.seg).map(({id,sel})=>({id,sel}))))st.ps=-1;
+  if(body.nl)Object.assign(st.nl,body.nl,{rem:body.nl.on?body.nl.dur*60:-1});
+  if(body.udpn)Object.assign(st.udpn,body.udpn);
   if(body.rSeg){st.seg=[{...st.seg[0],id:0,start:0,stop:dev.info.leds.count,len:dev.info.leds.count}]}
 }
 // Answer one request as the simulated controller. WLED allows any origin, so
@@ -61,8 +67,8 @@ function serve(route,dev){
     const headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Methods':'*','Access-Control-Allow-Headers':'*'};
     const json=o=>route.fulfill({contentType:'application/json',headers,body:JSON.stringify(o)});
     if(route.request().method()==='OPTIONS')return route.fulfill({status:200,headers});
-    if(p==='/'||p==='/index.htm')return route.fulfill({contentType:'text/html',body:fs.readFileSync(ROOT+'/index.htm')});
-    if(['/index.js','/index.css','/common.js'].includes(p))return route.fulfill({path:ROOT+p});
+    if(p==='/'||p==='/index.htm')return route.fulfill({contentType:'text/html',path:ROOT+'/index.htm'});
+    if(['/index.js','/index.css','/easy.js','/easy.css','/common.js'].includes(p))return route.fulfill({path:ROOT+p});
     if(['/iro.js','/rangetouch.js'].includes(p))return route.fulfill({path:LIB+p});
     if(p==='/json/si'||p==='/json/state'||p==='/json'){
       if(route.request().method()==='POST'){post(dev,route.request().postDataJSON());return json(p==='/json/state'?dev.state:{state:dev.state,info:dev.info})}
@@ -88,6 +94,7 @@ function serve(route,dev){
       return json({...(dev.cfg||{}),hw:{led:{total:dev.info.leds.count,ins:dev.cfgIns||[{start:0,len:dev.info.leds.count,pin:[16]}]}}});
     }
     if(p==='/presets.json')return json(dev.presets||{0:{}});
+    if(p==='/pal-names.json'&&dev.palNames)return json(dev.palNames);
     if(p==='/json/nodes')return json({nodes:dev.nodes||[]});
     if(p==='/edit')return json({neverAsk:true});
     if(p==='/skin.css')return route.fulfill({contentType:'text/css',body:''});
@@ -381,7 +388,7 @@ assert.match(await p.textContent('#gsFx .sheeth span'),/Effect · Middle/);
 assert.equal(await p.textContent('#gsFxNm'),'Solid');
 assert.equal(await p.locator('#gsFxList [aria-selected=true]').getAttribute('data-fx'),'0');
 await p.fill('#gsFxQ','rainb');
-const found=await p.locator('#gsFxList .gsFxI > span:not(.gdBadges)').allTextContents();
+const found=await p.locator('#gsFxList .gsFxI > span').allTextContents();
 assert(found.length>=2&&found.every(n=>/rainb/i.test(n)),'search: '+found);
 assert((await p.locator('#gsFxList .gsFxI').count())>=2);
 dev.log.length=0;
@@ -417,7 +424,7 @@ await p.click('#gsTools [data-a=add]').catch(()=>{});
 const fresh=await p.evaluate(()=>{let t=gs.draft.find(t=>t.id==null);return t&&t.k});
 if(fresh){await p.evaluate(k=>gsFxOpen([k]),fresh);assert.equal(await p.locator('#gsFx[open]').count(),0);await p.click('[data-a=discard]')}
 
-// A matrix keeps the classic 2D editor.
+// A matrix keeps WLED's 2D editor.
 dev.info.leds.matrix={w:5,h:9};await p.evaluate(()=>requestJson());await p.waitForTimeout(300);
 assert.equal(await p.locator('#gsb').isVisible(),false);
 assert.equal(await p.locator('#segcont').isVisible(),true);

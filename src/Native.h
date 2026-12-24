@@ -211,7 +211,7 @@ class NativeReceivers {
         s.touched=false;
         s.original.count=0;
         s.applied=None;
-      } else warning="Receiver skipped. Check IP, MAC and WLED state";
+      } else warning="Receiver skipped. Check its IP, MAC and state";
     }
     s.retry=now+(1000UL<<(s.failures-1));
     advance();

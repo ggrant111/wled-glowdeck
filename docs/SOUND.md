@@ -3,7 +3,7 @@
 GlowDeck can play a sound with each game event through a small I2S speaker amplifier. Examples are a goal horn, a whistle at puck drop, a buzzer at intermission, and a fanfare or "womp womp" at the final.
 
 - Sounds play together with the lights, so they follow your TV delay.
-- **Test lights** plays the sound too.
+- **Try an effect** plays the sound too.
 - You can keep an I2S microphone for Audio Reactive on the same board.
 
 Every GlowDeck firmware includes sound. The ESP32-S3 boards are the best fit. The S3 has two I2S ports, so the speaker and an Audio Reactive microphone run at the same time. The N16R8's 9 MB filesystem also holds plenty of your own clips.
@@ -135,10 +135,10 @@ These suggestions are also shown in the Sports page under **Sound → Speaker wi
 1. Open **Sports** and expand **Sound**.
 2. Under **Speaker wiring**, tap **Use suggested pins**, or enter the GPIOs you used.
 3. Tap **Save sound**. The status changes to **Ready**.
-   - If WLED settings are protected by a PIN, unlock them first.
+   - If settings are protected by a PIN, unlock them first.
    - If a pin is already used by something else, such as your LED strip, the card names its owner.
 4. Pick a sound for each event and tap ▶ to hear it. Then set the volume and tap **Save sound** again.
-5. To check everything together, use **Test lights**. It plays the event's effect and its sound.
+5. To check everything together, use **Try an effect**. It plays the event's effect and its sound.
 
 Built-in sounds: Goal horn, Air horn, Whistle, Buzzer, Chime, Fanfare, Womp womp, Crowd cheer, Siren and Bells. All of them are synthesized on the controller.
 

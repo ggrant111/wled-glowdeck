@@ -1,5 +1,4 @@
-// Effects tab: family rows, category chips, search and the badges that show what an effect uses.
-// Quick presets show the palette when the saved effect draws from one.
+// Edit look's effect list: category chips, search and favorites, then scenes, holidays and imports.
 // Usage: node tests/effects.cjs [WLED checkout, default .build/WLED] (supplies iro.js and rangetouch.js)
 const {chromium,webkit,devices}=require('playwright');
 const {assertSceneFits}=require('./scene-layout.cjs');
@@ -64,10 +63,10 @@ const PALX={m:0,p:{0:[[0,85,0,171],[128,229,0,27],[255,85,0,171]],1:['r','r'],2:
    await page.waitForTimeout(2500);
 
    if(process.env.GD_LAYOUT_ONLY){
-    await page.evaluate(()=>openTab(1));
+    await page.evaluate(()=>{ez.tab='fx';ezGo('look');ezDraw()});
     // The holiday library is immediately available; native presets do not
     // use scene slots or modify segment layout/brightness.
-    await page.locator('#gdHolidayLaunch').click();
+    await page.evaluate(()=>gdHolidayOpen());
     await page.waitForFunction(()=>document.querySelectorAll('.gdHolidayCard').length===18);
     for(const width of name==='phone'?[320,375,390,440]:[1280]){
      const previous=page.viewportSize();await page.setViewportSize({width,height:previous.height});
@@ -90,7 +89,7 @@ const PALX={m:0,p:{0:[[0,85,0,171],[128,229,0,27],[255,85,0,171]],1:['r','r'],2:
     // A template opens in the first vacant slot and stays unsaved.
     const occupied=await page.evaluate(()=>gdSceneEncode(gdSceneStarter()));
     scenes.slots[0]=occupied;
-    await page.locator('#gdHolidayLaunch').click();
+    await page.evaluate(()=>gdHolidayOpen());
     await page.locator('#gdHolidayFilter').selectOption('0');
     await page.locator('#gdHolidayList [data-kind="timeline"]').click();
     await page.waitForFunction(()=>!document.getElementById('gdSceneForm').disabled);
@@ -102,7 +101,7 @@ const PALX={m:0,p:{0:[[0,85,0,171],[128,229,0,27],[255,85,0,171]],1:['r','r'],2:
     assert.equal(await page.locator('#gdSceneTemplate optgroup[data-holiday] option').count(),9);
     page.once('dialog',dlg=>dlg.accept());await page.locator('#gdSceneClose').click();
     scenes.slots[0]='00'.repeat(129);
-    await page.locator('#gdSceneLaunch').click();
+    await page.evaluate(()=>{gdSceneOpen()});
     await page.waitForFunction(()=>!document.getElementById('gdSceneForm').disabled);
     await page.locator('#gdSceneAdd').click();
     assert.equal(await page.locator('.gdSceneLayer').count(),4);
@@ -158,7 +157,7 @@ const PALX={m:0,p:{0:[[0,85,0,171],[128,229,0,27],[255,85,0,171]],1:['r','r'],2:
     await page.locator('#gdScenePlay').click();
     await page.waitForTimeout(500);
     assert.equal(dev.state.seg[0].fx,232);
-    await page.locator('#gdSceneLaunch').click();
+    await page.evaluate(()=>{gdSceneOpen()});
     await page.waitForFunction(()=>!document.getElementById('gdSceneForm').disabled);
     assert.equal(await page.evaluate(()=>gdSceneEncode(gdSceneDraft)),saved);
     assert.equal(await page.locator('.gdTimelineMarker').count(),8);
@@ -171,7 +170,7 @@ const PALX={m:0,p:{0:[[0,85,0,171],[128,229,0,27],[255,85,0,171]],1:['r','r'],2:
     // color-only edit preserves timeline timing and existing saved slots.
     scenes.liveSlot=8;scenes.live='00'.repeat(129);scenes.slots[0]=occupied;
     const savedBank=JSON.stringify(scenes.slots),writesBefore=sceneWrites;
-    await page.locator('#gdHolidayLaunch').click();
+    await page.evaluate(()=>gdHolidayOpen());
     await page.waitForFunction(()=>document.querySelector('#gdHolidayList [data-kind="timeline"]')?.textContent==='Play on lights');
     await page.locator('#gdHolidayFilter').selectOption('0');
     await page.locator('#gdHolidayList [data-kind="timeline"]').click();
@@ -180,13 +179,12 @@ const PALX={m:0,p:{0:[[0,85,0,171],[128,229,0,27],[255,85,0,171]],1:['r','r'],2:
     assert.equal(JSON.stringify(scenes.slots),savedBank);
     assert.equal(sceneWrites,writesBefore);assert(liveWrites>0);
     const firstLive=scenes.live;
-    await page.locator('#gdThemeLaunchEffects').click();
+    await page.evaluate(()=>gdThemeOpen());
     await page.locator('#gdThemeList [data-theme="1"]').click();
     await page.waitForFunction(()=>!document.getElementById('gdThemeDialog').open);
     assert.notEqual(scenes.live,firstLive);assert.equal(dev.state.seg[0].fx,232);
-    assert.equal(await page.locator('#gdThemeNameEffects').textContent(),'Halloween');
     const liveBefore=await page.evaluate(()=>gdSceneDecode(gdSceneEncode(gdLiveScene)));
-    await page.locator('#gdSceneLaunch').click();
+    await page.evaluate(()=>{gdSceneOpen()});
     await page.waitForFunction(()=>!document.getElementById('gdSceneForm').disabled);
     assert.equal(await page.inputValue('#gdSceneName'),'Candy Cane Parade');
     await page.locator('#gdSceneRandomColors').click();
@@ -227,7 +225,7 @@ const PALX={m:0,p:{0:[[0,85,0,171],[128,229,0,27],[255,85,0,171]],1:['r','r'],2:
      const phone='Here is your scene:\n\u201cEnjoy\u201d\n'+single.replace(/"/g,(_,i)=>i%2?'\u201c':'\u201d').replace('Jingle Bells','Jingle\n Bells').replace(/}$/,',}')+'\nHave fun!';
      assert.equal(await page.evaluate(s=>gdSceneEncode(gdSceneImportText(s)),phone),full);
      assert.equal(await page.evaluate(s=>gdSceneEncode(gdSceneImportText(JSON.stringify(JSON.parse(s),null,2))),single),full);
-     await page.locator('#gdSceneImportLaunch').click();await page.locator('#gdImportText').fill(single);
+     await page.evaluate(()=>gdSceneImportOpen());await page.locator('#gdImportText').fill(single);
      await page.waitForFunction(()=>!document.getElementById('gdImportPreset').disabled);
      if(process.env.GD_SHOTS)await page.locator('#gdSceneImportDialog').screenshot({path:process.env.GD_SHOTS+'/import-'+name+'.png'});
      await page.locator('#gdImportSave').click();await page.waitForFunction(()=>document.getElementById('gdImportStatus').textContent.includes('Save as preset'));
@@ -243,7 +241,7 @@ const PALX={m:0,p:{0:[[0,85,0,171],[128,229,0,27],[255,85,0,171]],1:['r','r'],2:
     const importJSON=JSON.stringify(portable);
     const importData=await page.evaluate(s=>gdSceneEncode(gdSceneImportText(s)),importJSON);
     const bankBeforeImport=JSON.stringify(scenes.slots),writesBeforeImport=sceneWrites,liveBeforeImport=liveWrites;
-    await page.locator('#gdSceneImportLaunch').click();
+    await page.evaluate(()=>gdSceneImportOpen());
     await page.locator('#gdImportFile').setInputFiles({name:'AI-Scene.json',mimeType:'application/json',buffer:Buffer.from(importJSON)});
     await page.waitForFunction(()=>!document.getElementById('gdImportPlay').disabled);
     assert.equal(await page.locator('#gdImportName').textContent(),'AI Import Test');
@@ -261,7 +259,7 @@ const PALX={m:0,p:{0:[[0,85,0,171],[128,229,0,27],[255,85,0,171]],1:['r','r'],2:
     assert.equal(scenes.live,importData);assert.equal(dev.state.seg[0].fx,232);assert.equal(dev.state.seg[0].c3,8);
     assert.equal(JSON.stringify(scenes.slots),bankBeforeImport);assert.equal(sceneWrites,writesBeforeImport);
     const legacy=JSON.stringify({gdScene:{id:123,slot:0,expected:0,data:importData},seg:{start:999,fx:0},on:false});
-    await page.locator('#gdSceneImportLaunch').click();
+    await page.evaluate(()=>gdSceneImportOpen());
     await page.locator('#gdImportText').fill(legacy);
     await page.waitForFunction(()=>!document.getElementById('gdImportSave').disabled);
     await page.locator('#gdImportSave').click();
@@ -270,7 +268,7 @@ const PALX={m:0,p:{0:[[0,85,0,171],[128,229,0,27],[255,85,0,171]],1:['r','r'],2:
     assert.equal(dev.state.seg[0].fx,232);assert.equal(dev.state.seg[0].c3,2);
     assert.equal(JSON.stringify(dev.state.seg.map(g=>[g.start,g.stop,g.bri])),geometry);
     // Identical imports reuse a slot; malformed inputs cannot write anything.
-    await page.locator('#gdSceneImportLaunch').click();
+    await page.evaluate(()=>gdSceneImportOpen());
     await page.locator('#gdImportText').fill('{invalid');
     await page.waitForFunction(()=>document.getElementById('gdImportStatus').textContent.includes('JSON')&&document.getElementById('gdImportPreview').hidden);
     assert(await page.locator('#gdImportSave').isDisabled());
@@ -279,7 +277,7 @@ const PALX={m:0,p:{0:[[0,85,0,171],[128,229,0,27],[255,85,0,171]],1:['r','r'],2:
     await page.locator('#gdImportSave').click();
     await page.waitForFunction(()=>!document.getElementById('gdSceneImportDialog').open);
     assert.equal(sceneWrites,writesBeforeImport+1);
-    await page.locator('#gdSceneImportLaunch').click();
+    await page.evaluate(()=>gdSceneImportOpen());
     await page.locator('#gdImportText').fill(importJSON);
     await page.waitForFunction(()=>!document.getElementById('gdImportEdit').disabled);
     await page.locator('#gdImportEdit').click();
@@ -298,11 +296,11 @@ const PALX={m:0,p:{0:[[0,85,0,171],[128,229,0,27],[255,85,0,171]],1:['r','r'],2:
     // Legacy firmware still uses the saved-scene-only path.
     delete scenes.liveSlot;delete scenes.live;
     scenes.version=1;delete scenes.timelineMax;
-    await page.locator('#gdSceneLaunch').click();
+    await page.evaluate(()=>{gdSceneOpen()});
     await page.waitForFunction(()=>!document.getElementById('gdSceneForm').disabled);
     assert(!(await page.locator('#gdTimeline').isVisible()),'new UI works with legacy firmware');
     await page.locator('#gdSceneClose').click();
-    await page.locator('#gdHolidayLaunch').click();
+    await page.evaluate(()=>gdHolidayOpen());
     assert.equal(await page.locator('.gdHolidayCard').count(),9);
     assert.equal(await page.locator('#gdHolidayList [data-kind="timeline"]').count(),0);
     await page.locator('#gdHolidayClose').click();
@@ -310,70 +308,39 @@ const PALX={m:0,p:{0:[[0,85,0,171],[128,229,0,27],[255,85,0,171]],1:['r','r'],2:
     await ctx.close();
     continue;
    }
-   // Quick presets: palette pill when the effect draws a palette, otherwise the main color.
-   const swatch=id=>page.$eval(`#gdQP [data-p="${id}"] .presetDot`,e=>({pal:e.classList.contains('presetPal'),bg:e.style.background}));
-   let s=await swatch(1);
-   assert(!s.pal&&s.bg.includes('rgb(255, 170, 90)'),name+': Solid shows its color');
-   s=await swatch(2);
-   assert(s.pal&&s.bg.includes('linear-gradient')&&s.bg.includes('rgb(0, 255, 0)'),name+': a palette effect shows its palette');
-   s=await swatch(3);
-   assert(!s.pal&&s.bg.includes('rgb(255, 0, 0)'),name+': Default palette with color slots shows the color');
-   s=await swatch(4);
-   assert(s.pal&&s.bg.includes('rgb(85, 0, 171)'),name+': Default palette on a palette-only effect shows the palette');
-   s=await swatch(5);
-   assert(s.pal&&s.bg.includes('rgb(0, 0, 255)')&&s.bg.includes('rgb(255, 255, 0)'),name+': color palettes use the preset colors');
-   // The Presets list bar follows the same rule.
-   assert.match(await page.$eval('#pcont .gdPsBar',e=>e.style.background),/gradient/);
+   // Presets draw their palette when the effect uses one, otherwise their main color.
+   assert.match(await page.$eval('#p1o .gdPsBar',e=>e.style.background),/255, 170, 90/);
+   assert.match(await page.$eval('#p2o .gdPsBar',e=>e.style.background),/gradient.*0, 255, 0/);
 
-   await page.evaluate(()=>openTab(1));
+   await page.evaluate(()=>{ez.tab='fx';ezGo('look');ezDraw()});
    await page.waitForTimeout(600);
-   // Browse: a row per family, every effect exactly once.
-   const secs=await page.$$eval('#gdGrid .gdSec',a=>a.map(s=>({id:s.dataset.sec,n:s.querySelectorAll('.gdTile').length,count:+s.querySelector('small').textContent})));
-   assert(secs.length>=5,name+': several sections');
-   assert(secs.every(x=>x.n===x.count&&x.n>0),name+': section counts match their rows');
-   assert.equal(secs[0].id,'rainbow');
+   // Every effect exactly once, with a chip per family.
    const ids=await page.$$eval('#gdGrid .gdTile',a=>a.map(t=>t.dataset.fx));
-   assert.equal(new Set(ids).size,ids.length,name+': no duplicates without favorites');
+   assert.equal(new Set(ids).size,ids.length,name+': no duplicates');
    assert(!ids.includes('221'),name+': retired alias not offered');
    assert(await page.locator('#fxlist .gdLegacyAlias[data-id="221"]').count(),name+': legacy ID retained for active presets');
-   assert(secs.some(x=>x.id==='audio'&&x.n===2),name+': sound-reactive effects grouped by their flags');
-   assert(secs.some(x=>x.id==='architectural'&&x.n===9),name+': nine native architectural effects');
-   assert(await page.isVisible('#gdCats [data-c=architectural]'));
-   assert(secs.some(x=>x.id==='layered'&&x.n===5),name+': four presets and one custom layered effect');
-   assert(await page.isVisible('#gdCats [data-c=layered]'));
-   // Rows scroll sideways.
-   const row=await page.$eval('#gdGrid .gdSec .gdRow',r=>({o:getComputedStyle(r).overflowX,w:r.scrollWidth>r.clientWidth}));
-   assert(row.o==='auto'&&row.w,name+': rows scroll sideways');
-   // Arrows only with a mouse.
-   assert.equal(await page.isVisible('.gdArrow'),name==='desktop',name+': arrows only where there is a mouse');
-   if(name==='desktop'){
-    const r=page.locator('#gdGrid .gdRow').first();
-    await page.locator('.gdArrow[data-d="1"]').first().click();
-    await page.waitForTimeout(700);
-    assert((await r.evaluate(e=>e.scrollLeft))>100,'arrow scrolls the row');
-   }
-   // Badges.
+   const pick=async c=>{await page.locator('#gdCats [data-c="'+c+'"]').click();await page.waitForTimeout(200);return page.$$eval('#gdGrid .gdTile',a=>a.length)};
+   assert.equal(await pick('architectural'),9,name+': nine native architectural effects');
+   assert.equal(await pick('layered'),5,name+': four presets and one custom layered effect');
+   assert.equal(await pick('audio'),2,name+': sound-reactive effects grouped by their flags');
+   const chips=await page.$$eval('#gdCats button',a=>a.map(b=>b.dataset.c));
+   let sum=0;for(const c of chips)if(c&&c!=='fav'&&c!=='recent')sum+=await pick(c);
+   assert.equal(sum,ids.length,name+': every effect is in one family');
+   // What each effect uses, for screen readers.
+   await pick('');
    const label=id=>page.$eval(`#gdGrid [data-fx="${id}"] button`,b=>b.getAttribute('aria-label'));
    assert.equal(await label(66),'Fire 2012. Uses a palette');
    assert.equal(await label(1),'Blink. Uses a palette. Uses 2 colors');
    assert.equal(await label(68),'Bpm. Reacts to sound (frequency). Uses a palette. Uses 2 colors');
-   assert.equal(await page.$$eval('#gdGrid [data-fx="64"] .gdBa',a=>a.length),1);
-   assert.equal(await page.$$eval('#gdGrid [data-fx="0"] .gdBc i',a=>a.length),1,name+': Solid uses one color, no palette');
-   assert.equal(await page.$$eval('#gdGrid [data-fx="0"] .gdBadges svg',a=>a.length),0);
+   await pick('audio');
    // Audio Reactive off: the section says so and can turn it on.
-   assert(await page.isVisible('.gdSec[data-sec=audio] .gdArOff'));
-   await page.locator('.gdSec[data-sec=audio] [data-ar]').click();
+   assert(await page.isVisible('#gdGrid .gdArOff'));
+   await page.locator('#gdGrid [data-ar]').click();
    await page.waitForTimeout(600);
    assert.equal(dev.state.AudioReactive.on,true,name+': Turn on enables Audio Reactive');
    assert(!(await page.isVisible('.gdArOff')),name+': the note goes once it is on');
 
-   // Chips and See all.
-   await page.locator('.gdSec[data-sec=nature] .gdMore').click();
-   await page.waitForTimeout(400);
-   assert.equal(await page.getAttribute('#gdCats [data-c=nature]','aria-pressed'),'true');
-   assert(await page.$eval('#gdGrid',g=>g.classList.contains('gdFlat')),name+': See all shows one grid');
-   const nature=await page.$$eval('#gdGrid .gdTile',a=>a.length);
-   assert.equal(nature,secs.find(x=>x.id==='nature').n);
+   const nature=await pick('nature');
    // Search covers every effect, then returns to the chip.
    await page.fill('#gdSearch','blink');
    await page.waitForTimeout(300);
@@ -385,16 +352,15 @@ const PALX={m:0,p:{0:[[0,85,0,171],[128,229,0,27],[255,85,0,171]],1:['r','r'],2:
    await page.fill('#gdSearch','');
    await page.waitForTimeout(300);
    assert.equal(await page.$$eval('#gdGrid .gdTile',a=>a.length),nature,name+': clearing the search returns to the chip');
-   // Favorites and Recent get their own rows.
-   await page.locator('#gdCats [data-c=""]').click();
-   await page.waitForTimeout(300);
+   // Favorites and Recent have their own chips.
+   await pick('');
    await page.locator('#gdGrid [data-fx="66"] button+button').click();
-   await page.waitForTimeout(300);
    await page.locator('#gdGrid [data-fx="9"] button').first().click();
    await page.waitForTimeout(600);
-   assert.deepEqual(await page.$$eval('#gdGrid .gdSec',a=>a.slice(0,2).map(s=>s.dataset.sec)),['fav','recent']);
    assert.equal(dev.state.seg[0].fx,9);
-   assert(await page.$eval('#gdGrid .gdSec[data-sec=recent] [data-fx="9"]',t=>t.classList.contains('playing')));
+   assert(await page.$eval('#gdGrid [data-fx="9"]',t=>t.classList.contains('playing')));
+   await pick('fav');assert.deepEqual(await page.$$eval('#gdGrid .gdTile',a=>a.map(t=>t.dataset.fx)),['66']);
+   await pick('recent');assert.deepEqual(await page.$$eval('#gdGrid .gdTile',a=>a.map(t=>t.dataset.fx)),['9']);
    // Layered effects expose control names and checkboxes via ordinary WLED state.
    await page.locator('#gdCats [data-c=layered]').click();
    await page.waitForTimeout(300);
@@ -407,7 +373,6 @@ const PALX={m:0,p:{0:[[0,85,0,171],[128,229,0,27],[255,85,0,171]],1:['r','r'],2:
    await page.locator('#opt0').click();
    await page.waitForTimeout(350);
    assert.equal(dev.state.seg[0].o1,true);
-   await page.evaluate(()=>gId('gdAdjust').close()); // the docked sheet covers the lower half, as Done would clear it
    await page.locator('#gdCats [data-c=architectural]').click();
    await page.waitForTimeout(300);
    for(const id of [233,234,235,236])assert.equal(await page.locator('#gdGrid [data-fx="'+id+'"]').count(),1);
@@ -416,7 +381,7 @@ const PALX={m:0,p:{0:[[0,85,0,171],[128,229,0,27],[255,85,0,171]],1:['r','r'],2:
    assert.equal(dev.state.seg[0].fx,234);
    assert.equal(await page.locator('#sliderC3').getAttribute('aria-label'),'Overlay motion');
    // The editor saves independently of WLED state and applies only confirmed scenes.
-   await page.locator('#gdSceneLaunch').click();
+   await page.evaluate(()=>{gdSceneOpen()});
    await page.waitForFunction(()=>!document.getElementById('gdSceneForm').disabled);
    await page.fill('#gdSceneName','Holiday Roofline');
    await page.locator('#gdSceneAdd').click();
@@ -444,7 +409,7 @@ const PALX={m:0,p:{0:[[0,85,0,171],[128,229,0,27],[255,85,0,171]],1:['r','r'],2:
    assert(await page.locator('#gdScenePlay').isDisabled());
    sceneLocked=true;
    await page.locator('#gdSceneSave').click();
-   await page.waitForFunction(()=>document.getElementById('gdSceneStatus').textContent.includes('Unlock WLED'));
+   await page.waitForFunction(()=>document.getElementById('gdSceneStatus').textContent.includes('Unlock settings'));
    assert(await page.locator('#gdScenePlay').isDisabled());
    sceneLocked=false;
    await page.locator('#gdSceneSave').click();
@@ -454,7 +419,7 @@ const PALX={m:0,p:{0:[[0,85,0,171],[128,229,0,27],[255,85,0,171]],1:['r','r'],2:
    await page.waitForTimeout(500);
    assert.equal(dev.state.seg[0].fx,232);
    assert.equal(dev.state.seg[0].c3,0);
-   await page.locator('#gdSceneLaunch').click();
+   await page.evaluate(()=>{gdSceneOpen()});
    await page.waitForFunction(()=>!document.getElementById('gdSceneForm').disabled);
    assert.equal(await page.inputValue('#gdSceneName'),'Holiday Roofline');
    assert.equal(await page.locator('.gdSceneLayer').count(),4);
@@ -466,6 +431,6 @@ const PALX={m:0,p:{0:[[0,85,0,171],[128,229,0,27],[255,85,0,171]],1:['r','r'],2:
    assert.deepEqual(errors,[]);
    await ctx.close();
   }
-  console.log('Effects tab checks passed');
+  console.log('Effect list and scene checks passed');
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

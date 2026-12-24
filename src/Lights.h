@@ -92,7 +92,7 @@ class Lights {
     pending_ = true;
     tried_ = millis();
     JSONBufferGuard guard;
-    if (!guard) return fail("WLED JSON busy; retrying restore");
+    if (!guard) return fail("Controller busy; retrying restore");
     // Someone started a playlist during the effect: it replaces the scene we saved.
     if (currentPlaylist >= 0) {
       release();
@@ -173,10 +173,10 @@ class Lights {
     busy_ = false;
     if (eventIndex >= 12 || preset > 250 || !limit) return fail("Invalid light settings");
     JSONBufferGuard guard;
-    if (!guard) { busy_=true; return fail("WLED JSON busy"); }
+    if (!guard) { busy_=true; return fail("Controller busy"); }
     if (!ready()) return false;
     const bool first = !captured();
-    if (!first && currentPlaylist >= 0) return fail("WLED playlist active");
+    if (!first && currentPlaylist >= 0) return fail("A playlist is playing");
     if (first && currentPlaylist >= 0) {
       playlist_ = currentPlaylist;
       unloadPlaylist();
@@ -216,9 +216,9 @@ class Lights {
   }
 
   bool ready() {
-    if (realtimeMode) return fail("WLED realtime active");
-    if (nightlightActive) return fail("WLED nightlight active");
-    if (presetNeedsSaving()) return fail("WLED saving preset");
+    if (realtimeMode) return fail("Showing live data from another source");
+    if (nightlightActive) return fail("The turn-off timer is running");
+    if (presetNeedsSaving()) return fail("A preset is being saved");
     return true;
   }
 
@@ -226,7 +226,7 @@ class Lights {
     // Per-pixel data on frozen segments isn't represented in a WLED preset.
     for (unsigned i = 0; i < strip.getSegmentsNum(); ++i) {
       const Segment& seg = strip.getSegment(i);
-      if (seg.isActive() && seg.freeze) return fail("Unfreeze WLED segments first");
+      if (seg.isActive() && seg.freeze) return fail("Resume the paused animation first");
     }
     JsonObject root = pDoc->to<JsonObject>();
     serializeState(root, true, true, true, false);
@@ -269,7 +269,7 @@ class Lights {
   }
 
   bool applyBackup() {
-    if (!parseBackup()) return fail("WLED snapshot restore failed");
+    if (!parseBackup()) return fail("Could not restore the lights");
     applyDocument(savedPreset_);
     presetCycCurr = savedCycle_;
     briLast = savedBri_;
@@ -288,10 +288,10 @@ class Lights {
       if (strcmp(k,"seg") && strcmp(k,"on") && strcmp(k,"bri") &&
           strcmp(k,"mainseg") && strcmp(k,"tt") && strcmp(k,"transition") &&
           strcmp(k,"bs") && strcmp(k,"n") && strcmp(k,"ql"))
-        return fail("Use a plain WLED scene preset");
+        return fail("Choose a preset without a playlist or commands");
     }
     if (root["seg"].isNull() && root["bri"].isNull() && root["on"].isNull())
-      return fail("Empty WLED preset");
+      return fail("That preset is empty");
     if (root["on"].isNull()) root["on"] = true;
     if (!root["transition"].isNull()) {
       if (root["tt"].isNull()) root["tt"] = root["transition"].as<uint16_t>();
@@ -478,8 +478,8 @@ class Lights {
         for (unsigned i=0; i<3; ++i) row.add(color[i]);
       }
     }
-    if (pDoc->overflowed()) return fail("Not enough WLED JSON space");
-    if (!segs.size()) return fail("No active WLED segments");
+    if (pDoc->overflowed()) return fail("Not enough memory for this look");
+    if (!segs.size()) return fail("No active zones");
     auto rgb=[](const uint8_t* c) { return uint32_t(c[0])<<16 | uint32_t(c[1])<<8 | c[2]; };
     if (home) {
       awayColor_ = rgb(r.colors[0]);

@@ -27,7 +27,7 @@ async function open(browser,dev){
   p.on('dialog',d=>{if(d.type()!=='prompt')return d.accept();p.prompts.push(d.message());d.accept(dev.pin||'')});
   await p.route('**/*',r=>new URL(r.request().url()).host==='wled.local'?serve(r,dev):r.abort());
   await p.goto('http://wled.local/#Schedules');
-  await p.waitForSelector('#Presets.sched .scStat');
+  await p.waitForSelector('#ezSchedule .scStat');
   return {p,errors};
 }
 const ins=dev=>dev.cfg.timers.ins;
@@ -64,8 +64,7 @@ try{
   assert.deepEqual(dev.presets[250],{n:'Off (schedule)',on:false});
   assert.equal(dev.state.on,true,'lights turned back on after saving the Off preset');
   assert.deepEqual(ins(dev),[{en:1,hour:23,min:0,macro:250,dow:127,start:{mon:1,day:1},end:{mon:12,day:31}}]);
-  assert.match(await p.textContent('.scC'),/11:00 PM.*Every day → Off \(schedule\).*Next today 11:00 PM/s);
-  assert.match(await p.textContent('#scNextB'),/11:00 PM/);
+  assert.match(await p.textContent('.scC'),/11:00 PM.*Off \(schedule\), every day.*Next today 11:00 PM/s);
 
   // Sunset 15 minutes early: needs the location first.
   await p.click('[data-e=add]');
@@ -89,7 +88,6 @@ try{
   assert.ok(Math.abs(rh*60+ +rm-(7*60+48))<=6,'sunrise '+stat);
   assert.ok(Math.abs((+sh+12)*60+ +sm-(17*60+3))<=6,'sunset '+stat);
   assert.match(await p.textContent('.scC >> nth=1'),/15 min before sunset.*Next today 4:\d\d PM/s);
-  assert.match(await p.textContent('#scNextB'),/^4:\d\d PM$/,'sunset comes before bedtime');
 
   // Weekday wake-up with a different time, and a holiday-season date range.
   await p.click('[data-e=add]');

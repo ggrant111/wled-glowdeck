@@ -12,7 +12,7 @@ Control your LED strips from your phone and light up the room when your team sco
 
 ## Layered effects (experimental)
 
-Four native 1D effects in **Effects → Layered** compose multiple animation
+Four native 1D effects under **Edit look → Effect → Layered** compose multiple animation
 patterns in one segment. Adjust main motion, overlay motion, color cycling,
 brightness pulse, pattern width and layer visibility independently.
 See [layered FX engine and controls](docs/layered-fx.md).
@@ -26,7 +26,7 @@ Existing scenes continue to work. See [the Scene Builder guide](docs/scene-build
 
 **Holiday presets** provides 18 built-in animated designs for nine holidays:
 nine ready-to-apply native effects and nine customizable timeline templates.
-Browse the animation previews under Effects without using your saved slots.
+Browse the animation previews under **Edit look → Create** without using your saved slots.
 Timeline templates can be saved to a scene slot when you choose; no existing
 presets or scenes are automatically replaced.
 
@@ -93,19 +93,19 @@ Under **Install from files**, choose your **.gdu**. Check that the board matches
 
 <img src="docs/images/interface.png" width="300" alt="A C3 interface package passes the board and space checks. Install is enabled.">
 
-In **LED Preferences**, verify your strip type, data pin, LED count and current limit. Try a solid color under **Colors**. Once the strip responds, pick an effect and tap **Save as preset** on the Colors tab.
+In **LED Preferences**, verify your strip type, data pin, LED count and current limit. On **Lights**, tap **Edit look** and try a color under **Colors**. Once the strip responds, pick an effect and tap **Save**.
 
 ## 3. Start game lights
 
 Follow one team in the NHL, NBA, MLB, NFL, college football (FBS) or men’s college basketball (Division I).
 
-1. Set the lighting you want between events. Open **Sports** and choose your league and team.
-2. Tap **Test lights**. You should see a five-second effect, then your original lighting.
-3. Tap **Save to controller**, then **Start game lights**. Wait for **Monitoring** before closing the page.
+1. Set the lighting you want between events. Open **Sports**, tap **Change** and choose your league and team.
+2. Tap a moment under **Try an effect**. You should see a five-second effect, then your original lighting.
+3. Tap **Save changes**, then **Start game lights**. Wait for **Monitoring** before closing the page.
 
 Keep the controller powered and online. Tap **Stop & restore** to return to your usual lights. After a restart, tap **Start game lights** again.
 
-**Lights ahead of the TV?** Increase **TV delay** in Sports settings. If they’re late, reduce it. The default is 20 seconds.
+**Lights ahead of the TV?** Increase **TV delay** on the Sports page. If they’re late, reduce it. The default is 20 seconds.
 
 **Want a goal horn?** Wire an I2S amplifier (NS4168 or MAX98357A) and a small speaker, then set it up under **Sports → Sound**. GlowDeck plays a sound with each event, in sync with the lights. You can use the built-in horn, whistle, buzzer and fanfare, or upload your own clips. See the [speaker wiring guide](docs/SOUND.md).
 

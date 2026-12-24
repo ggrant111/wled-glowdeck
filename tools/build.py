@@ -53,7 +53,9 @@ apply_once('wled-preset-scene.patch')
 run(sys.executable, str(ROOT/'tools/embed.py'),cwd=ROOT)
 run('node', str(ROOT/'tests/preview.cjs'),cwd=ROOT)
 
-# WLED pages that keep upstream content but show GlowDeck names. Applied to the pinned
+# WLED pages that keep upstream content but show GlowDeck names. The credits, license and
+# WLED version on settings_sec.htm stay as they are: the EUPL requires the notices.
+# Names of other WLED lights and of WLED's sync protocol stay too. Applied to the pinned
 # upstream file, so each change must match exactly once.
 WLED_TEXT={
     'settings.htm':(('<title>WLED Settings</title>','<title>GlowDeck Settings</title>'),
@@ -62,11 +64,18 @@ WLED_TEXT={
     'msg.htm':(('<title>WLED Message</title>','<title>GlowDeck</title>'),),
     'update.htm':(('<title>WLED Update</title>','<title>Firmware update</title>'),
         ('<h2>WLED Software Update</h2>','<h2>Firmware update</h2>\n\t\t<p>For GlowDeck releases, use <a href="/gd">GlowDeck Updates</a>. It installs the firmware and the interface together.</p>')),
+    'liveview.htm':(('<title>WLED Live Preview</title>','<title>GlowDeck Live View</title>'),),
+    'liveviewws2D.htm':(('<title>WLED Live Preview</title>','<title>GlowDeck Live View</title>'),),
+    'settings_leds.htm':(('</a> WLED configuration and presets first!','</a> your configuration and presets first!'),),
+    'settings_sync.htm':(('This may impact the responsiveness of WLED.','This may slow the controller down.'),),
+    'settings_ui.htm':(('unique both to the WLED device and this browser','unique both to this controller and this browser'),
+        ('browser, device or WLED IP address','browser, device or IP address')),
     'settings_sec.htm':(('<button type="button" onclick="U()">Update WLED</button>','<button type="button" onclick="U()">Firmware update</button>'),),
 }
 
 def wled_pages():
-    pages={name:(ROOT/'web/wled'/name).read_bytes() for name in ('welcome.htm','404.htm')}
+    pages={name:(ROOT/'web/wled'/name).read_bytes() for name in ('welcome.htm','404.htm','edit.htm')}
+    pages['cpal/cpal.htm']=(ROOT/'web/wled/cpal.htm').read_bytes()
     for name,changes in WLED_TEXT.items():
         text=subprocess.run(['git','show','HEAD:wled00/data/'+name],cwd=checkout,check=True,
                             capture_output=True,text=True).stdout
@@ -79,7 +88,7 @@ def wled_pages():
 def stage_web():
     # WLED's bundler checks input mtimes. Leave unchanged inputs alone.
     pages={name:(ROOT/'web/glowdeck'/name).read_bytes()
-           for name in ('index.htm','index.css','index.js','common.js','style.css')}
+           for name in ('index.htm','index.css','index.js','easy.css','easy.js','common.js','style.css')}
     # The settings pages' header shows the same version as the firmware and .gdu.
     stamp=b"var GD_VER = 'dev';"
     if pages['common.js'].count(stamp)!=1:sys.exit('Version line missing from common.js')

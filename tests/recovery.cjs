@@ -69,6 +69,7 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
   await page.reload();
   for(let i=0;i<2;i++){
    await select(data);
+   await page.waitForFunction(()=>document.getElementById('fb').textContent); // the file is read first
    assert.match(await page.textContent('#fb'),/matches this controller/);
    assert.equal(await page.textContent('#fn'),'ui.gdu');
    await page.click('#install');
@@ -89,7 +90,7 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
   Object.assign(state,{room:data.length-1,keep:0,tight:data.length+4096});
   await page.reload();
   await select(data);
-  await page.getByText(/WLED keeps for saving presets/).waitFor();
+  await page.getByText(/space kept for saving presets/).waitFor();
   assert(!await page.isDisabled('#install'));
   let asked=0;
   page.once('dialog',d=>{asked++;assert.match(d.message(),/Install anyway/);d.dismiss()});
@@ -274,7 +275,7 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
   // at all hides the buttons.
   Object.assign(status,{version:'2.10.0',room:1000,tight:200000,gh:{...status.gh,size:100000,msg:'Checked GitHub'}});
   await page.click('#chk');
-  await page.getByText(/WLED keeps for saving presets/).waitFor();
+  await page.getByText(/space kept for saving presets/).waitFor();
   page.once('dialog',d=>d.accept());
   await page.click('#ui');
   assert.deepEqual(calls.slice(-1),['/gd/fetch?tight=1']);

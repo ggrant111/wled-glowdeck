@@ -2,7 +2,7 @@
   "id": "/",
   "name": "GlowDeck",
   "short_name": "GlowDeck",
-  "description": "Control your WLED lights and follow game day with GlowDeck.",
+  "description": "Control your lights and follow game day with GlowDeck.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
