@@ -102,6 +102,15 @@ At **/gd**, Install stays disabled until you choose files. For a `.gdu` the page
 
 The page is part of the firmware. It replaces WLED's editor, and works without internet access.
 
+### Custom palettes
+
+**Settings → Advanced → Custom palettes** (`/cpal.htm`) lists your palettes and ready-made ones to start from. **Get more palettes** downloads extra ones and needs internet on your phone or computer.
+
+- Tap the color bar to add a color (up to 16) and drag a dot to move it. Pick its color from the swatches, the wheel or a code. **Surprise me** makes a new set of matching colors, and **Undo** steps back.
+- **Show on my lights** previews your changes on the zones you last chose, then brings your look back.
+- **Save** adds the palette under **Edit look → Colors → Palette** with the name you gave it. Names are stored on the controller in `pal-names.json`, and only GlowDeck shows them. **Use on my lights** applies it right away.
+- Presets remember a palette by its place in the list. A new palette fills the first empty place, so presets that used a deleted palette take on the new one's colors.
+
 ### Installing both files together
 
 Select the **.ota.bin** and **.gdu** from the same release. Check both **Board** rows before tapping **Install**. Leave the page open through the restart.

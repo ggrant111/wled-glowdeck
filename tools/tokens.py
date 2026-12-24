@@ -10,7 +10,7 @@ from pathlib import Path
 import re, sys
 
 root = Path(__file__).resolve().parents[1]
-targets = ['web/glowdeck/index.css', 'web/glowdeck/style.css', 'web/sports.htm', 'web/wled/edit.htm']
+targets = ['web/glowdeck/index.css', 'web/glowdeck/style.css', 'web/sports.htm', 'web/wled/edit.htm', 'web/wled/cpal.htm']
 START, END = '/* gd-tokens:start (generated from web/tokens.css by tools/tokens.py) */', '/* gd-tokens:end */'
 block = START + '\n' + (root / 'web/tokens.css').read_text().strip() + '\n' + END
 check = '--check' in sys.argv

@@ -66,8 +66,6 @@ WLED_TEXT={
         ('<h2>WLED Software Update</h2>','<h2>Firmware update</h2>\n\t\t<p>For GlowDeck releases, use <a href="/gd">GlowDeck Updates</a>. It installs the firmware and the interface together.</p>')),
     'liveview.htm':(('<title>WLED Live Preview</title>','<title>GlowDeck Live View</title>'),),
     'liveviewws2D.htm':(('<title>WLED Live Preview</title>','<title>GlowDeck Live View</title>'),),
-    'cpal/cpal.htm':(('<title>WLED Palette Editor</title>','<title>GlowDeck Palettes</title>'),
-        ('<h1>WLED Palette Editor</h1>','<h1>Palette editor</h1>'),("lbl:'WLED Palettes'","lbl:'Built-in palettes'")),
     'settings_leds.htm':(('</a> WLED configuration and presets first!','</a> your configuration and presets first!'),),
     'settings_sync.htm':(('This may impact the responsiveness of WLED.','This may slow the controller down.'),),
     'settings_ui.htm':(('unique both to the WLED device and this browser','unique both to this controller and this browser'),
@@ -77,6 +75,7 @@ WLED_TEXT={
 
 def wled_pages():
     pages={name:(ROOT/'web/wled'/name).read_bytes() for name in ('welcome.htm','404.htm','edit.htm')}
+    pages['cpal/cpal.htm']=(ROOT/'web/wled/cpal.htm').read_bytes()
     for name,changes in WLED_TEXT.items():
         text=subprocess.run(['git','show','HEAD:wled00/data/'+name],cwd=checkout,check=True,
                             capture_output=True,text=True).stdout

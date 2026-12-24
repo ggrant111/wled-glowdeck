@@ -6,6 +6,7 @@ on:
       - 'tests/effects.cjs'
       - 'tests/scene-layout.cjs'
       - 'tests/files.cjs'
+      - 'tests/palettes.cjs'
       - 'web/wled/**'
       - '.github/workflows/scene-layout.yml'
   workflow_dispatch:
@@ -41,6 +42,10 @@ jobs:
           GD_BROWSER: ${{ matrix.browser }}
           GD_LAYOUT_ONLY: '1'
         run: node tests/effects.cjs
+      - name: Test the Palettes page
+        env:
+          GD_BROWSER: ${{ matrix.browser }}
+        run: node tests/palettes.cjs
       - name: Test the Files page
         env:
           GD_BROWSER: ${{ matrix.browser }}

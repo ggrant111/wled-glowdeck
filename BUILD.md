@@ -55,6 +55,7 @@ node tests/gdu.cjs dist/ui/gd_esp32_4m.gdu
 node tests/gdu.cjs dist/ui/gd_c3_4m.gdu
 node tests/easy.cjs
 node tests/files.cjs
+node tests/palettes.cjs
 node tests/segments.cjs
 node tests/effects.cjs
 node tests/save.cjs

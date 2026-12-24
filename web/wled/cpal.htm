@@ -1,0 +1,387 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0c0d10">
+<meta name="author" content="GlowDeck. Replaces the WLED palette editor by DedeHai">
+<title>GlowDeck Palettes</title>
+<link rel="icon" href="favicon.ico">
+<style>
+/* gd-tokens:start (generated from web/tokens.css by tools/tokens.py) */
+:root{--gd-bg:#0c0d10;--gd-surface:#191a20;--gd-surface-2:#24252c;--gd-surface-3:#303138;--gd-border:#2d2f36;--gd-line:#ffffff10;--gd-text:#fafafc;--gd-muted:#a3a5af;--gd-faint:#92939e;--gd-accent:#bbf763;--gd-brand:#bbf763;--gd-brand-hover:#cdfb88;--gd-on-brand:#121609;--gd-accent-tint:color-mix(in srgb,var(--gd-accent) 16%,transparent);--gd-danger:#ff706b;--gd-warn:#ffcc45;--gd-ok:#8deb99;--gd-fs-xs:12px;--gd-fs-s:13px;--gd-fs-m:14px;--gd-fs-base:16px;--gd-fs-l:18px;--gd-fs-xl:22px;--gd-fs-2xl:28px;--gd-r-xs:4px;--gd-r-s:8px;--gd-r-m:12px;--gd-r-l:16px;--gd-r-xl:24px;--gd-r-pill:999px}
+:root.light{--gd-bg:#f2f2f7;--gd-surface:#fff;--gd-surface-2:#eeeef3;--gd-surface-3:#e2e2e9;--gd-border:#e4e5ea;--gd-line:#171b2f13;--gd-text:#111216;--gd-muted:#646570;--gd-faint:#686974;--gd-accent:#417100;--gd-danger:#c4372c;--gd-warn:#8a5a00;--gd-ok:#137545}
+/* gd-tokens:end */
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{height:100%;margin:0}
+body{display:flex;background:var(--gd-bg);color:var(--gd-text);font:var(--gd-fs-base)/1.4 system-ui,sans-serif;color-scheme:dark;overflow:hidden}
+.light body{color-scheme:light}
+h1,h2,p{margin:0}
+h1{flex:1;font-size:26px;letter-spacing:-.6px}
+h2{font-size:var(--gd-fs-base)}
+small{display:block;color:var(--gd-muted);font-size:var(--gd-fs-m);font-weight:400}
+button,a{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:pointer;text-decoration:none}
+button:disabled{cursor:default}
+:focus-visible{outline:2px solid var(--gd-accent);outline-offset:2px}
+svg{width:22px;height:22px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.b{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:0 18px;border-radius:var(--gd-r-l);background:var(--gd-surface-3);font-weight:600}
+.p{background:var(--gd-brand);color:var(--gd-on-brand)}
+.b:disabled{background:var(--gd-surface-2);color:var(--gd-faint)}
+.r{color:var(--gd-danger)}
+.l{min-height:44px;color:var(--gd-accent);font-weight:600}
+.l:disabled{color:var(--gd-faint)}
+.i{width:48px;height:48px;flex:none;display:grid;place-items:center}
+header{display:flex;align-items:center;gap:6px;flex:none}
+#list,#ed>div{flex:1;min-width:0;overflow-y:auto;padding:max(14px,env(safe-area-inset-top)) 18px max(24px,env(safe-area-inset-bottom))}
+#list header{margin-left:-12px}
+#new{width:100%;margin:12px 0 0}
+.h{display:flex;align-items:center;justify-content:space-between;min-height:44px;margin-top:16px}
+.g{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.c{min-width:0;padding:14px 12px 12px;border:2px solid transparent;border-radius:var(--gd-r-l);background:var(--gd-surface);text-align:left;font-weight:600}
+.c[aria-current]{border-color:var(--gd-accent)}
+.c span,.c small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* The palette as a row of lights: the gradient shows through a mask of dots. */
+.d{display:block;height:14px;background:var(--g);--m:radial-gradient(circle,#000 4.5px,#0000 5.5px) 0/14px 14px round;-webkit-mask:var(--m);mask:var(--m)}
+.c .d{margin-bottom:12px}
+.light .c .d,.light #big{filter:drop-shadow(0 0 .5px #0009)}
+#tabs{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;margin:0 -18px;padding:2px 18px 12px}
+#tabs button{flex:none;height:44px;padding:0 15px;border-radius:99px;background:var(--gd-surface-2);font-weight:600;font-size:var(--gd-fs-m)}
+#tabs [aria-pressed=true]{background:var(--gd-brand);color:var(--gd-on-brand)}
+.e{padding:6px 0 10px;color:var(--gd-muted)}
+#ed{display:none;flex:1;min-width:0;flex-direction:column}
+#ed header{padding:max(10px,env(safe-area-inset-top)) 14px 8px 6px}
+#ed header h1{font-size:20px;letter-spacing:-.3px}
+#ed header .t{min-width:60px;height:48px;font-weight:600}
+#ed .t:disabled{color:var(--gd-faint)}
+#ed>div{padding-top:4px;width:100%;max-width:680px;margin:0 auto}
+#stage{position:sticky;top:-4px;z-index:2;margin:0 -18px;padding:8px 18px 4px;background:var(--gd-bg)}
+#box{padding:18px 14px;border-radius:var(--gd-r-l);background:#000}
+#big{height:28px;--m:radial-gradient(circle,#000 9px,#0000 10px) 0/28px 28px round}
+/* Ends stay inside the screen: the bar is inset by half a pin. */
+#bar{position:relative;height:40px;margin:16px 22px 46px;cursor:copy;touch-action:pan-y}
+#bar:before{content:"";position:absolute;inset:0 -22px;border-radius:12px;background:var(--g)}
+.k{position:absolute!important;top:30px;width:44px;height:52px;margin-left:-22px;touch-action:none;cursor:grab}
+.k.x{cursor:pointer}
+.k:before{content:"";position:absolute;left:8px;top:14px;width:28px;height:28px;border-radius:50%;background:var(--s);border:3px solid var(--gd-surface-3);box-sizing:border-box}
+.k:after{content:"";position:absolute;left:21px;top:0;width:2px;height:14px;background:var(--gd-muted)}
+.k[aria-pressed=true]{z-index:1}
+.k[aria-pressed=true]:before{left:4px;top:12px;width:36px;height:36px;border-color:var(--gd-accent)}
+#tools{display:flex;flex-wrap:wrap;gap:0 22px}
+#sw{display:grid;grid-template-columns:repeat(auto-fit,48px);justify-content:space-between;gap:10px 6px;margin:4px 0 20px}
+#sw button{width:48px;height:48px;padding:4px;border-radius:50%;background:var(--s) content-box;box-shadow:inset 0 0 0 1px var(--gd-surface-3)}
+#pk{display:grid;place-items:center;min-height:276px;margin-bottom:18px}
+.f{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:60px;border-top:1px solid var(--gd-border)}
+.f input[type=text]{height:48px;min-width:0;width:230px;padding:0 14px;border:1px solid var(--gd-surface-3);border-radius:var(--gd-r-m);background:var(--gd-bg);color:inherit;font:inherit}
+#nl{border:0}
+#hx{width:110px!important;text-transform:uppercase}
+#lv{width:100%;padding:12px 0;text-align:left}
+#lv span{flex:1;font-weight:600}
+#lv i{flex:none;width:52px;height:30px;border-radius:15px;background:radial-gradient(circle at 15px,#fff 11px,#0000 12px) var(--gd-surface-3)}
+#lv[aria-checked=true] i{background:radial-gradient(circle at 37px,var(--gd-on-brand) 11px,#0000 12px) var(--gd-brand)}
+#end{display:flex;gap:10px;padding-top:16px;border-top:1px solid var(--gd-border)}
+#end .b{flex:1}
+#none{display:none}
+.busy #save,.busy #use,.busy #del{pointer-events:none;opacity:.6}
+dialog{width:min(440px,100%);max-width:none;margin:auto auto 0;padding:22px 18px max(18px,env(safe-area-inset-bottom));border:0;border-radius:20px 20px 0 0;background:var(--gd-surface);color:inherit}
+dialog::backdrop{background:#000a}
+dialog h2{margin:0 0 8px;font-size:20px}
+dialog p{color:var(--gd-muted);margin-bottom:20px}
+dialog .b{width:100%;margin-top:10px}
+#ok.r{background:var(--gd-danger);color:#1a0504}
+.light #ok.r{color:#fff}
+#toast{position:fixed;left:50%;bottom:30px;transform:translateX(-50%);width:max-content;max-width:88vw;padding:12px 18px;border-radius:var(--gd-r-l);background:var(--gd-surface-3);box-shadow:0 6px 24px #0008;font-weight:500;opacity:0;pointer-events:none;transition:opacity .2s;z-index:3}
+#toast.on{opacity:1}
+.open #list{display:none}
+.open #ed{display:flex}
+@media(min-width:820px){
+ #list,.open #list{display:block;flex:0 0 400px;border-right:1px solid var(--gd-border)}
+ #none{display:grid;place-items:center;flex:1;color:var(--gd-muted)}
+ .open #none,#ed .i{display:none}
+ #ed header{padding-inline:18px;width:100%;max-width:680px;margin:0 auto}
+ dialog{margin:auto;border-radius:20px;padding:24px}
+}
+@media(prefers-reduced-motion:reduce){#toast{transition:none}}
+</style>
+</head>
+<body>
+<section id="list" aria-label="Palettes">
+<header><a class="i" href="./#Settings" aria-label="Back to GlowDeck"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg></a><h1>Palettes</h1></header>
+<p class="e" style="padding-bottom:0">A palette is a set of colors that effects blend between.</p>
+<button class="b p" id="new"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>New palette</button>
+<div class="h"><h2>Your palettes</h2><small id="cnt" role="status"></small></div><div id="mine" class="g"></div><p class="e" id="no0">Reading your palettes…</p>
+<div class="h"><h2>Start from a ready-made one</h2></div><div id="tabs" role="group" aria-label="Kinds of palette"></div><div id="made" class="g"></div>
+<button class="l" id="more">Get more palettes</button>
+</section>
+<main id="ed">
+<header><button class="i" id="back" aria-label="Back to palettes"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg></button><h1 id="ti"></h1><button class="t" id="un">Undo</button><button class="b p" id="save">Save</button></header>
+<div>
+<label class="f" id="nl">Name<input type="text" id="nm" maxlength="24" autocomplete="off"></label>
+<div id="stage"><div id="box"><div class="d" id="big"></div></div><div id="bar"></div></div>
+<small>Tap the bar to add a color. Drag a dot to move it.</small>
+<div id="tools"><button class="l" id="mix">Surprise me</button><button class="l" id="even">Space evenly</button><button class="l" id="flip">Reverse</button></div>
+<button class="f" id="lv" role="switch" aria-checked="false"><span>Show on my lights<small>Previews on the zones you last chose. Your look comes back when you turn this off.</small></span><i></i></button>
+<div class="h"><h2 id="wh"></h2><button class="l r" id="rm">Remove</button></div>
+<div id="sw"></div>
+<div id="pk"></div>
+<label class="f">Color code<input type="text" id="hx" maxlength="7" autocomplete="off" spellcheck="false"></label>
+<div id="end"><button class="b" id="use">Use on my lights</button><button class="b r" id="del">Delete</button></div>
+</div>
+</main>
+<div id="none">Choose a palette, or make a new one</div>
+<dialog id="dlg" aria-labelledby="dt"><form method="dialog"><h2 id="dt"></h2><p id="dp"></p><button class="b p" id="ok" value="1"></button><button class="b" id="no" value=""></button></form></dialog>
+<div id="toast" role="status"></div>
+<script>
+const d=document,$=i=>d.getElementById(i),B='#ff272d#ff9000#ffdb1c#47e86b#00d4e7#307aff#9344ff#ff4aac#ffbe78#ffffff#000000'.match(/#\w+/g),NAMES='pal-names.json';
+// pal: {slot: [[position, '#rrggbb'], …]}. cur is the open slot, 'new' or ''. S holds its colors.
+let pal={},names=null,max=129,left=0,cur='',S=[],at=0,orig='',hist=[],pk,tt,busy=0,live=0,cold=[],run=0,again=0,kits={},kit='Built in';
+try{d.documentElement.classList.toggle('light',JSON.parse(localStorage.getItem('wledUiCfg')).theme.base==='light')}catch(e){}
+const hex=(...c)=>'#'+c.map(v=>Math.round(v).toString(16).padStart(2,'0')).join(''),rgb=h=>[1,3,5].map(i=>parseInt(h.substr(i,2),16)),clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const css=s=>`linear-gradient(90deg,${s.map(([t,c])=>c+' '+(t/2.55).toFixed(1)+'%')})`,copy=s=>s.map(x=>[...x]);
+const nameOf=i=>names?.[i]||'My palette '+(+i+1),state=()=>JSON.stringify([S,$('nm').value]),dirty=()=>!!cur&&state()!==orig;
+// [0,'ff0000',…] or [0,255,0,0,…], from a file, the controller or the download.
+function read(a){
+ const s=[];if(!Array.isArray(a))return s;
+ if(Array.isArray(a[0]))a=a.flat();
+ for(let i=0;i<a.length&&s.length<16;)if(typeof a[i+1]==='string'){s.push([+a[i],'#'+a[i+1].replace('#','').slice(0,6).toLowerCase()]);i+=2}else{s.push([+a[i],hex(a[i+1],a[i+2],a[i+3])]);i+=4}
+ if(s.length<2||s.some(([t,c])=>!(t>=0&&t<256)||!/^#[\da-f]{6}$/.test(c)))return [];
+ // The editor and the controller need a color at both ends.
+ if(s[0][0])s[0][0]=0;
+ s[s.length-1][0]=255;
+ return s;
+}
+function toast(t){$('toast').textContent=t;$('toast').className='on';clearTimeout(tt);tt=setTimeout(()=>$('toast').className='',3500)}
+function ask(title,text,ok,danger,no='Cancel'){
+ $('dt').textContent=title;$('dp').textContent=text;$('ok').textContent=ok;$('ok').className='b '+(danger?'r':'p');$('no').textContent=no;$('no').hidden=!no;
+ const g=$('dlg');g.returnValue='';g.showModal();$(danger?'no':'ok').focus();
+ return new Promise(r=>g.onclose=()=>r(!!g.returnValue));
+}
+const oops=(t,e)=>ask(t,e.message,'OK',0,'');
+async function req(u,body){
+ let r;try{r=await fetch(u,{cache:'no-store',...(body&&{method:'POST',body:body instanceof FormData?body:JSON.stringify(body)})})}catch(e){throw Error('The controller did not answer. Check that it is on and try again.')}
+ if(r.status===401)throw Error('Settings are locked. Unlock them with your PIN in Controller settings, then try again.');
+ if(!r.ok)throw Object.assign(Error('The controller returned error '+r.status+'.'),{code:r.status});
+ return r;
+}
+const get=async u=>(await req(u)).json();
+async function put(n,o){const b=new FormData();b.append('file',new Blob([JSON.stringify(o)],{type:'text/plain'}),'/'+n);await req('upload',b)}
+async function getNames(){try{names=await get(NAMES)}catch(e){if(e.code!==404)throw e;names={}}}
+async function space(){const f=(await get('json/info')).fs;if(f&&f.t-f.u<10)throw Error('The controller’s storage is full. Delete palettes or files you don’t use, then try again.')}
+
+// ---------- the list ----------
+function card(name,s,on,go,by){
+ const b=d.createElement('button'),g=d.createElement('span'),n=d.createElement('span');
+ b.className='c';g.className='d';g.style.setProperty('--g',css(s));n.textContent=name;b.append(g,n);
+ if(by){const m=d.createElement('small');m.textContent='by '+by;b.append(m)}
+ if(on)b.setAttribute('aria-current','true');
+ b.onclick=go;return b;
+}
+function list(){
+ const k=Object.keys(pal);
+ $('mine').replaceChildren(...k.map(i=>card(nameOf(i),pal[i],i===cur,()=>go(i))));
+ $('no0').hidden=!!k.length||!!left;$('cnt').textContent=left?'Reading…':k.length||'';
+ $('no0').textContent='None yet. Make one, or start from a palette below.';
+}
+function made(){
+ const K=Object.keys(kits).filter(k=>kits[k].length);if(!kits[kit])kit=K[0];
+ $('tabs').hidden=K.length<2;
+ $('tabs').replaceChildren(...K.map(k=>{const b=d.createElement('button');b.textContent=k;b.setAttribute('aria-pressed',k===kit);b.onclick=()=>{kit=k;made()};return b}));
+ $('made').replaceChildren(...(kits[kit]||[]).map(p=>card(p.n,p.s,0,()=>start(p.s,p.n),p.by)));
+}
+function extras(o){
+ const L=o?.categories&&!Array.isArray(o.categories)?Object.entries(o.categories).flatMap(([k,l])=>l.map(p=>({...p,category:k}))):o?.palettes||o;
+ for(const p of Array.isArray(L)?L:[]){
+  let k=(p.category||p.class||'').toLowerCase();k=k==='thematic'?'themed':k;const s=read(p.colors);
+  if(k&&s.length)(kits[k=k[0].toUpperCase()+k.slice(1)]??=[]).push({n:p.name||'Untitled',s,by:p.author});
+ }
+ $('more').hidden=Object.keys(kits).length>1;made();
+}
+$('more').onclick=async()=>{
+ $('more').textContent='Getting palettes…';
+ try{
+  const o=await(await fetch('https://wled.github.io/wled-web-tools/cpt_city_selection.json')).json();
+  try{localStorage.setItem('wledCptCityJson',JSON.stringify(o))}catch(e){}
+  extras(o);
+ }catch(e){oops('Could not get more palettes',Error('This needs an internet connection on this phone or computer.'))}
+ $('more').textContent='Get more palettes';
+};
+
+// ---------- opening ----------
+// The open palette is in the address, so the phone's back button returns to the list.
+const go=k=>{location.hash=k===''?'':k};let seed;
+const start=async(s,n)=>{seed=[s,n];if(cur!=='new')return go('new');if(await leave())show('new');};
+const leave=async()=>!dirty()||ask('Leave without saving?','Your changes to this palette will be lost.','Leave',1,'Keep editing');
+onhashchange=async()=>{
+ const k=location.hash.slice(1);if(k===cur)return;
+ if(!await leave()){history.pushState(null,'','#'+cur);return}
+ show(k);
+};
+function show(k){
+ if(k&&k!=='new'&&!pal[k]){if(left)return setTimeout(show,300,k);k='';history.replaceState(null,'','#')}
+ if(!k)preview(0);
+ cur=k;hist=[];d.body.classList.toggle('open',!!k);list();if(!k)return;
+ const [s,n]=k==='new'?seed||[random(),'']:[pal[k],names?.[k]||''];seed=0;
+ S=copy(s);at=0;$('nm').value=(n||'').slice(0,24);$('nm').placeholder=k==='new'?'Palette':nameOf(k);
+ $('ti').textContent=k==='new'?'New palette':'Edit palette';$('use').hidden=$('del').hidden=k==='new';$('end').hidden=k==='new';
+ orig=k==='new'?'':state();draw();$('ed').lastElementChild.scrollTop=0;
+}
+
+// ---------- editing ----------
+function draw(){
+ const g=css(S);$('stage').style.setProperty('--g',g);
+ const bar=$('bar'),had=bar.contains(d.activeElement);
+ while(bar.children.length<S.length)bar.append(Object.assign(d.createElement('button'),{className:'k'}));
+ while(bar.children.length>S.length)bar.lastChild.remove();
+ S.forEach(([t,c],i)=>{
+  const b=bar.children[i],end=!i||i===S.length-1;
+  b.className=end?'k x':'k';b.style.left=t/2.55+'%';b.style.setProperty('--s',c);b.setAttribute('aria-pressed',i===at);
+  b.setAttribute('aria-label',`Color ${i+1} of ${S.length}, ${c}, ${end?(i?'end':'start'):Math.round(t/2.55)+'%'}`);
+ });
+ if(had)bar.children[at]?.focus();
+ const end=!at||at===S.length-1;
+ $('wh').textContent=`Color ${at+1} of ${S.length}`;$('rm').hidden=end;$('even').disabled=S.length<3;
+ if(d.activeElement!==$('hx'))$('hx').value=S[at][1];
+ if(pk&&pk.color.hexString!==S[at][1])pk.color.hexString=S[at][1];
+ $('un').disabled=!hist.length;$('save').disabled=!dirty();
+ if(live)push();
+}
+const mark=()=>{hist.push([copy(S),at]);if(hist.length>40)hist.shift()};
+const edit=f=>{mark();f();draw()};
+const color=c=>{S[at][1]=c;draw()};
+const mixAt=t=>{const i=S.findIndex(x=>x[0]>=t),[a,x]=S[i-1],[b,y]=S[i],f=(t-a)/(b-a),p=rgb(x),q=rgb(y);return hex(...p.map((v,j)=>v+(q[j]-v)*f))};
+function move(t){
+ // Colors keep their order, so a dot stops at its neighbors.
+ if(at&&at<S.length-1)S[at][0]=clamp(Math.round(t),S[at-1][0]+1,S[at+1][0]-1);
+}
+$('bar').onpointerdown=e=>{
+ if(e.button)return;
+ const r=$('bar').getBoundingClientRect(),pos=x=>(x-r.left)/r.width*255,k=e.target.closest('.k'),x0=e.clientX;
+ if(!k)return;
+ at=[...$('bar').children].indexOf(k);draw();
+ const from=S[at][0];let moved=0;
+ k.setPointerCapture(e.pointerId);
+ k.onpointermove=v=>{if(!moved&&Math.abs(v.clientX-x0)<4)return;if(!moved)mark();moved=1;move(from+pos(v.clientX)-pos(x0));draw()};
+ k.onpointerup=k.onpointercancel=()=>{k.onpointermove=null};
+};
+$('bar').onclick=e=>{
+ const k=e.target.closest('.k');
+ if(k){at=[...$('bar').children].indexOf(k);return draw()}
+ if(S.length>15)return toast('A palette can hold 16 colors.');
+ const r=$('bar').getBoundingClientRect(),t=clamp(Math.round((e.clientX-r.left)/r.width*255),1,254);
+ if(S.some(x=>x[0]===t))return;
+ edit(()=>{const c=mixAt(t);at=S.findIndex(x=>x[0]>t);S.splice(at,0,[t,c])});
+};
+$('bar').onkeydown=e=>{
+ const n={ArrowLeft:-1,ArrowRight:1}[e.key];
+ if(n){e.preventDefault();edit(()=>move(S[at][0]+n*(e.shiftKey?10:2)))}
+ else if((e.key==='Delete'||e.key==='Backspace')&&!$('rm').hidden){e.preventDefault();$('rm').click()}
+};
+$('rm').onclick=()=>edit(()=>{S.splice(at,1);at=Math.min(at,S.length-1)});
+$('even').onclick=()=>edit(()=>S.forEach((x,i)=>x[0]=Math.round(i*255/(S.length-1))));
+$('flip').onclick=()=>edit(()=>{S=S.map(([t,c])=>[255-t,c]).reverse();at=S.length-1-at});
+$('mix').onclick=()=>edit(()=>{S=random();at=0});
+$('un').onclick=()=>{const h=hist.pop();if(h){[S,at]=h;draw()}};
+$('nm').oninput=draw;
+$('hx').onchange=()=>{
+ let v=$('hx').value.trim().replace('#','');if(/^[\da-f]{3}$/i.test(v))v=v.replace(/./g,'$&$&');
+ /^[\da-f]{6}$/i.test(v)?edit(()=>S[at][1]='#'+v.toLowerCase()):toast('Use six letters or digits, such as FF9000.');
+ $('hx').value=S[at][1];
+};
+// Neighboring or opposite hues, bright enough for LEDs.
+function random(){
+ const R=Math.random,n=3+(R()*3|0),h=R()*360,step=[30,45,120,180][R()*4|0]*(R()<.5?-1:1),x=d.createElement('canvas').getContext('2d');
+ return Array.from({length:n},(_,i)=>{x.fillStyle=`hsl(${(h+step*i+R()*20+720)%360},${80+R()*20}%,${38+R()*27}%)`;return [Math.round(i*255/(n-1)),x.fillStyle]});
+}
+$('sw').append(...B.map((c,i)=>{const b=d.createElement('button');b.style.setProperty('--s',c);b.setAttribute('aria-label',['Red','Orange','Yellow','Green','Cyan','Blue','Purple','Pink','Warm white','White','Black'][i]);b.onclick=()=>edit(()=>S[at][1]=c);return b}));
+
+// ---------- saving ----------
+async function work(t,f){if(busy)return;busy=1;d.body.classList.add('busy');try{await f()}catch(e){await oops(t,e)}finally{busy=0;d.body.classList.remove('busy')}}
+const fresh=()=>{try{localStorage.removeItem('wledPalx')}catch(e){}}; // the main screen reads palettes again
+$('save').onclick=()=>work('Could not save the palette',async()=>{
+ if(left)throw Error('Your palettes are still loading. Try again in a moment.');
+ let k=cur;
+ if(k==='new'){k=0;while(pal[k])k++;if(k>=max)throw Error(`The controller holds ${max} palettes. Delete one first.`)}
+ k=''+k;await space();
+ if(!names)await getNames();
+ const s=copy(S),n=$('nm').value.trim();
+ await put(`palette${k}.json`,{palette:s.flatMap(([t,c])=>[t,c.slice(1)])});
+ if((names[k]||'')!==n){const o={...names,[k]:n};if(!n)delete o[k];await put(NAMES,o);names=o}
+ pal[k]=s;fresh();const was=cur;cur=k;hist=[];
+ history.replaceState(null,'','#'+k);$('ti').textContent='Edit palette';$('nm').value=n;$('nm').placeholder=nameOf(k);
+ $('end').hidden=$('use').hidden=$('del').hidden=false;orig=JSON.stringify([s,n]);draw();list();
+ toast('Saved '+nameOf(k)+(was==='new'?'. Find it under Colors, Palette':''));
+});
+$('del').onclick=()=>work('Could not delete the palette',async()=>{
+ const k=cur,n=nameOf(k);
+ if(!await ask('Delete '+n+'?','Presets that use this palette will change color. This can’t be undone.','Delete',1))return;
+ await req('json/state',{rmcpal:+k});delete pal[k];fresh();orig=state();
+ if(names?.[k]){const o={...names};delete o[k];names=o;await put(NAMES,o)}
+ go('');toast('Deleted '+n);
+});
+$('use').onclick=()=>work('Could not use the palette',async()=>{
+ if(dirty())throw Error('Save your changes first.');
+ await preview(0);
+ const g=await zones();
+ await req('json/state',{on:true,seg:g.map(x=>({id:x.id,pal:200-cur}))}); // custom palettes count down from ID 200
+ toast(g.every(x=>!x.fx)?'Set. Choose an effect other than Solid to see it.':nameOf(cur)+' is on your lights');
+});
+
+// ---------- showing it on the lights ----------
+async function zones(){const s=await get('json/state'),g=(s.seg||[]).filter(x=>x.stop>x.start),q=g.filter(x=>x.sel);return q.length?q:g.filter(x=>x.id===s.mainseg).concat(g).slice(0,1)}
+const thaw=()=>({seg:cold.filter(x=>!x.frz).map(x=>({id:x.id,frz:false}))});
+async function preview(on){
+ if(!on===!live)return;
+ if(on){cold=await zones();live=1;push()}
+ else{live=again=0;while(run)await new Promise(r=>setTimeout(r,30));await req('json/state',thaw()).catch(()=>{})}
+ $('lv').setAttribute('aria-checked',!!live);
+}
+// One request at a time, always ending on the latest colors. Runs of LEDs share a color to keep it small.
+async function push(){
+ if(run)return again=1;run=1;
+ try{do{
+  again=0;
+  for(const g of cold){
+   const n=(g.stop-g.start)*Math.max(1,(g.stopY||1)-(g.startY||0)),m=Math.min(n,80),i=[];
+   for(let j=0;j<m;j++){const t=m>1?j*255/(m-1):0;i.push(Math.round(j*n/m),Math.round((j+1)*n/m),(t?mixAt(t):S[0][1]).slice(1))}
+   await req('json/state',{seg:{id:g.id,i}});
+   if(!live)break;
+  }
+ }while(again&&live)}catch(e){live=0;$('lv').setAttribute('aria-checked',false);toast(e.message)}
+ run=0;
+}
+$('lv').onclick=()=>work('Could not reach your lights',()=>preview(!live));
+onpagehide=()=>{if(live)fetch('json/state',{method:'POST',keepalive:true,body:JSON.stringify(thaw())})};
+onbeforeunload=e=>{if(dirty())e.preventDefault()};
+$('new').onclick=()=>start(random(),'');$('back').onclick=()=>go('');
+
+// ---------- loading, one request at a time ----------
+function wheel(){
+ const s=d.createElement('script');s.src='iro.js';s.onerror=()=>setTimeout(wheel,500);
+ s.onload=()=>{
+  pk=new iro.ColorPicker('#pk',{width:230,color:S[at]?.[1]||'#fff',wheelLightness:false,wheelAngle:270,wheelDirection:'clockwise',layout:[{component:iro.ui.Wheel},{component:iro.ui.Slider,options:{sliderType:'value'}}]});
+  let turn=0; // one drag on the wheel is one undo step
+  pk.on('input:change',c=>{if(!turn)mark();turn=1;color(c.hexString)});pk.on('input:end',()=>turn=0);
+ };
+ d.head.append(s);
+}
+(async()=>{
+ left=1;list();made();
+ try{
+  const info=await get('json/info');max=info.cpalmax||10;
+  await getNames().catch(()=>{});
+  for(let i=0;i<info.cpalcount;i++){
+   try{const s=read((await get(`palette${i}.json`)).palette);if(s.length){pal[i]=s;list()}}catch(e){if(!e.code)throw e} // an empty slot
+  }
+  left=0;list();
+  if(location.hash.length>1&&!cur)show(location.hash.slice(1));
+  wheel();
+  const n=await get('json/pal');let P={},page=0,m=0;
+  do{const o=await get('json/palx?page='+page);Object.assign(P,o.p);m=o.m}while(page++<m);
+  kits['Built in']=Object.keys(P).filter(k=>k>5&&k<=255-max&&k<72).map(k=>({n:n[k]||'Palette '+k,s:read(P[k])})).filter(p=>p.s.length).sort((a,b)=>a.n.localeCompare(b.n));
+  made();
+ }catch(e){left=0;list();if(!Object.keys(pal).length)$('no0').textContent='Your palettes could not be read.';await oops('Could not read the palettes',e);if(!pk)wheel()}
+ try{extras(JSON.parse(localStorage.getItem('wledCptCityJson')))}catch(e){}
+})();
+</script>
+</body>
+</html>

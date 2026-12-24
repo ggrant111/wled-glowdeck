@@ -15,7 +15,7 @@ var wW;
 var tr = 7;
 var d = document;
 RangeTouch.setup('input[type="range"]', {});
-var palettesData;
+var palettesData, palNames = {};
 var fxdata = [];
 var pJson = {}, eJson = {}, lJson = {};
 var plJson = {}; // array of playlists
@@ -185,6 +185,7 @@ async function loadDevice() {
 	await loadFX();              // populates effect list
 	await requestJson();         // updates info variables
 	await loadPalettesData();    // fills palettesData[] for previews
+	palNames = lastinfo.cpalcount ? await fetch(getURL('/pal-names.json')).then(r => r.ok ? r.json() : {}).catch(() => ({})) : {};
 	populatePalettes();          // repopulate with custom palettes now that cpalcount is known
 	pmtLS = localStorage.getItem(gdK('wledPmt'));
 	if(pmt == pmtLS) populatePresets(true); // load presets from localStorage if signature matches (i.e. no device reboot)
@@ -923,7 +924,7 @@ function populatePalettes()
 			div.outerHTML = generateListItemHtml(
 				'palette',
 				id,
-				'~ Custom '+j+' ~',
+				esc(palNames[j]||'My palette '+(j+1)),
 				'setPalette',
 				`<div class="lstIprev" style="${genPalPrevCss(id)}"></div>`
 			);

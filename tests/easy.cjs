@@ -263,6 +263,13 @@ function device(leds=150){
   assert.equal(last().lor,0);
   await p.close();
 
+  // ---- Custom palettes show their names ----
+  {
+   const c=device();c.info.cpalcount=2;c.palNames={0:'Front <b>door'};
+   const q=await open(c);
+   assert.deepEqual(await q.locator('#pallist .lstIname').evaluateAll(a=>a.slice(-2).map(e=>e.textContent.trim())),['Front <b>door','My palette 2']);
+   await q.close();
+  }
   // ---- One zone, white channel, no presets ----
   {
    const one=device(60);one.presets={0:{}};one.info.leds.lc=3;one.info.leds.seglc=[3];one.info.leds.rgbw=true;

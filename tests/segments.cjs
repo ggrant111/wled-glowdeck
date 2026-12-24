@@ -94,6 +94,7 @@ function serve(route,dev){
       return json({...(dev.cfg||{}),hw:{led:{total:dev.info.leds.count,ins:dev.cfgIns||[{start:0,len:dev.info.leds.count,pin:[16]}]}}});
     }
     if(p==='/presets.json')return json(dev.presets||{0:{}});
+    if(p==='/pal-names.json'&&dev.palNames)return json(dev.palNames);
     if(p==='/json/nodes')return json({nodes:dev.nodes||[]});
     if(p==='/edit')return json({neverAsk:true});
     if(p==='/skin.css')return route.fulfill({contentType:'text/css',body:''});
