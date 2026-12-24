@@ -61,7 +61,7 @@ await p.route('**/*',async r=>{
     const cmd=req.postDataJSON().glowdeck;
     writes.push(cmd);
     if(cmd.cmd==='sound'){
-      if(pinLocked)sound.error='Unlock WLED settings before saving';
+      if(pinLocked)sound.error='Unlock settings before saving';
       else{Object.assign(sound,cmd.sound,{error:'',ready:cmd.sound.bclk>=0,port:cmd.sound.bclk>=0?1:-1})}
     }
     if(cmd.cmd==='clips')sound.library=[...files].map(([f,w])=>describe(+f.match(/\d+/)[0],w)).sort((a,b)=>a.id-b.id);
@@ -211,9 +211,9 @@ const locked=p.waitForEvent('filechooser');
 await p.click('#sndnew');
 await (await locked).setFiles({name:'horn.wav',mimeType:'audio/wav',buffer:testWav()});
 await p.click('#sndup');
-await p.waitForFunction(()=>/Unlock WLED settings first/.test(document.getElementById('sndnote').textContent));
+await p.waitForFunction(()=>/Unlock settings first/.test(document.getElementById('sndnote').textContent));
 await p.click('#sndsave');
-await p.waitForFunction(()=>/Unlock WLED settings before saving/.test(document.getElementById('sndnote').textContent));
+await p.waitForFunction(()=>/Unlock settings before saving/.test(document.getElementById('sndnote').textContent));
 pinLocked=false;sound.error='';
 // Removing a sound turns off the events that used it.
 p.once('dialog',d=>{assert.match(d.message(),/Remove Stadium horn.*Team goal, Victory will be set to Off/);d.accept()});

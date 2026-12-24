@@ -917,7 +917,7 @@ static void sounds() {
                     R"("picks":[0,3,100,0,0,0,4,3,9,5,6,7]}}})";
   correctPIN=false;
   soundSend(app,wired);
-  assert(!soundCommits && status(app)["sound"]["error"]=="Unlock WLED settings before saving");
+  assert(!soundCommits && status(app)["sound"]["error"]=="Unlock settings before saving");
   correctPIN=true;
   // Shared pins and a missing data pin are refused.
   soundSend(app,R"({"glowdeck":{"cmd":"sound","sound":{"on":true,"vol":70,"bclk":12,"ws":12,"dout":13,"amp":-1,"picks":[0,0,0,0,0,0,0,0,0,0,0,0]}}})");

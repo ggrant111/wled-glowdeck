@@ -365,7 +365,7 @@ for(const change of [
  assert.throws(()=>exchange.from(copy),'reject malformed scene '+JSON.stringify(copy));
 }
 assert.throws(()=>exchange.parse('x'.repeat(65537)));
-assert.throws(()=>exchange.parse('{"seg":{"fx":232,"c3":7}}'),/WLED preset/);
+assert.throws(()=>exchange.parse('{"seg":{"fx":232,"c3":7}}'),/not a scene/);
 assert.throws(()=>exchange.parse('{"gdScene":{"data":"'+ '00'.repeat(129)+'"}}'),/empty scene/);
 const promptExample=exchange.prompt().match(/^\{"format":.*\}$/m)[0]; // one line, as the answer should be
 assert(exchange.parse(promptExample).timeline);

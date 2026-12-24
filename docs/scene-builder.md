@@ -17,7 +17,7 @@ compositor, not a Govee protocol or animation decoder.
    While **Live updates on lights** is checked, edits are debounced and
    applied to the selected segments; turn it off for on-screen editing only.
    The preview pixel count never changes LED geometry.
-5. **Save scene** persists the slot. Unlock the WLED settings PIN before
+5. **Save scene** persists the slot. Unlock the settings PIN before
    saving, if enabled. Saved playback uses **Play saved**; live playback
    continues after closing the browser but is discarded at controller reboot.
    With older firmware the editor retains the explicit save-then-play flow.

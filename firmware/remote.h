@@ -548,9 +548,9 @@ bool firmwareAllowed(Request* q){
 #endif
 }
 void start(Request* q,Job job,bool tight=false){
-  if(!gdu::allowed(q)){q->send(403,"text/plain","Unlock WLED settings and use the local network.");return;}
+  if(!gdu::allowed(q)){q->send(403,"text/plain","Unlock settings and use the local network.");return;}
   if(job!=Check && !st.tag[0]){q->send(409,"text/plain","Check for updates first.");return;}
-  if(job==All && !firmwareAllowed(q)){q->send(403,"text/plain","Firmware updates are locked in WLED security settings.");return;}
+  if(job==All && !firmwareAllowed(q)){q->send(403,"text/plain","Firmware updates are locked in the security settings.");return;}
   if(gdu::fetching || gdu::writer || st.phase!=Idle){q->send(409,"text/plain","Another update is running.");return;}
   gdu::fetching=true;
   st.job=job;

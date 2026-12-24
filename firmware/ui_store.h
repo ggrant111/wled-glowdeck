@@ -239,7 +239,7 @@ void receive(Request* q,uint8_t* data,size_t len,size_t index,size_t total){
   if(index+len>total || q->_tempFile.position()!=index || q->_tempFile.write(data,len)!=len)failed=true;
 }
 void install(Request* q){
-  if(!allowed(q)){finish(q);q->send(403,"text/plain","Unlock WLED settings and use the local network.");return;}
+  if(!allowed(q)){finish(q);q->send(403,"text/plain","Unlock settings and use the local network.");return;}
   if(writer!=q){q->send(409,"text/plain","Storage low, invalid size or upload busy.");return;}
   bool ok=!failed && q->_tempFile.position()==q->contentLength();
   q->_tempFile.close();
@@ -289,7 +289,7 @@ long minify(fs::File &in,fs::File* out){
 const char* compactPresets(){
   // Preset saves and deletions hold the JSON buffer lock; hold it so none can run meanwhile.
   JSONBufferGuard lock(24);
-  if(!lock)return "WLED is busy. Try again.";
+  if(!lock)return "The controller is busy. Try again.";
   if(!WLED_FS.exists("/presets.json"))return "There is no presets file.";
   auto in=WLED_FS.open("/presets.json","r");
   const long size=minify(in,nullptr);
@@ -353,7 +353,7 @@ void routes(){
     q->send(200,"application/json",out);
   });
   server.on("/gd/presets",HTTP_POST,[](Request* q){
-    if(!allowed(q)){q->send(403,"text/plain","Unlock WLED settings and use the local network.");return;}
+    if(!allowed(q)){q->send(403,"text/plain","Unlock settings and use the local network.");return;}
     if(writer || fetching){q->send(409,"text/plain","An interface update is running. Try again afterwards.");return;}
     const char* e=compactPresets();
     q->send(e?422:200,"text/plain",e?e:"Presets compacted.");

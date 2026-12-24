@@ -339,9 +339,9 @@ function ezSettings(){
   ['look2',cfg.theme.base==='light'?'Use the dark theme':'Use the light theme','Changes this phone or computer only'],
   ...(navigator.standalone||matchMedia('(display-mode:standalone)').matches?[]:[['install','Add to Home Screen','Open GlowDeck like an app']]),
   ['update','Updates',gdVersion?'GlowDeck '+gdVersion.replace(/^v/,''):'Check for a new version'],
-  ['adv','Advanced','Files, palettes, WLED settings, restart']];
+  ['adv','Advanced','Files, palettes, controller settings, restart']];
  const h=rows.map(([k,t,s])=>`<button type="button" data-z="${k}"${k==='adv'?` aria-expanded="${!!ez.adv}"`:''}><span><b>${t}</b><small>${esc(s)}</small></span>${ezSvg(k==='adv'?'m6 9 6 6 6-6':EZ_FWD)}</button>`).join('')+
-  (ez.adv?'<div>'+[['Files','/edit'],['Custom palettes','/cpal.htm'],['WLED settings','/settings']].map(x=>`<a href="${esc(getURL(x[1]))}">${x[0]}</a>`).join('')+[['lv','Live view from the controller'],['info','Device information'],['restart','Restart controller']].map(x=>`<button type="button" data-z="${x[0]}">${x[1]}</button>`).join('')+'</div>':'');
+  (ez.adv?'<div>'+[['Files','/edit'],['Custom palettes','/cpal.htm'],['Controller settings','/settings']].map(x=>`<a href="${esc(getURL(x[1]))}">${x[0]}</a>`).join('')+[['lv','Live view from the controller'],['info','Device information'],['restart','Restart controller']].map(x=>`<button type="button" data-z="${x[0]}">${x[1]}</button>`).join('')+'</div>':'');
  const box=gId('ezRows');if(box.dataset.h!==h){box.dataset.h=h;box.innerHTML=h}
 }
 

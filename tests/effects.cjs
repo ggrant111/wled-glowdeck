@@ -409,7 +409,7 @@ const PALX={m:0,p:{0:[[0,85,0,171],[128,229,0,27],[255,85,0,171]],1:['r','r'],2:
    assert(await page.locator('#gdScenePlay').isDisabled());
    sceneLocked=true;
    await page.locator('#gdSceneSave').click();
-   await page.waitForFunction(()=>document.getElementById('gdSceneStatus').textContent.includes('Unlock WLED'));
+   await page.waitForFunction(()=>document.getElementById('gdSceneStatus').textContent.includes('Unlock settings'));
    assert(await page.locator('#gdScenePlay').isDisabled());
    sceneLocked=false;
    await page.locator('#gdSceneSave').click();

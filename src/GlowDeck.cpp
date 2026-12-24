@@ -447,7 +447,7 @@ class Sports final : public Usermod {
       return;
     }
     if(view.armed || view.testing || restoring) { view.error="Stop and restore first"; return; }
-    if(c.type==Locked){view.error="Unlock WLED settings before saving";return;}
+    if(c.type==Locked){view.error="Unlock settings before saving";return;}
     if(c.type==BadNodes){view.error="Check node IPs, local subnet and LED counts";return;}
     if(c.type==Invalid){view.error="Invalid sports command or settings";return;}
     if(c.type==Identify) {
@@ -657,7 +657,7 @@ public:
       SoundConfig s;
       JsonObject in=obj["sound"].as<JsonObject>();
       const bool ok=!in.isNull() && s.read(in);
-      sounds.configure(s,!correctPIN?"Unlock WLED settings before saving":ok?nullptr:"Invalid sound settings");
+      sounds.configure(s,!correctPIN?"Unlock settings before saving":ok?nullptr:"Invalid sound settings");
       return;
     }
     if(!strcmp(op,"play")) {

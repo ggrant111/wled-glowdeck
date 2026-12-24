@@ -135,7 +135,7 @@ These suggestions are also shown in the Sports page under **Sound → Speaker wi
 1. Open **Sports** and expand **Sound**.
 2. Under **Speaker wiring**, tap **Use suggested pins**, or enter the GPIOs you used.
 3. Tap **Save sound**. The status changes to **Ready**.
-   - If WLED settings are protected by a PIN, unlock them first.
+   - If settings are protected by a PIN, unlock them first.
    - If a pin is already used by something else, such as your LED strip, the card names its owner.
 4. Pick a sound for each event and tap ▶ to hear it. Then set the volume and tap **Save sound** again.
 5. To check everything together, use **Try an effect**. It plays the event's effect and its sound.

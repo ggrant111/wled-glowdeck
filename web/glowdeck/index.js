@@ -125,7 +125,7 @@ function onLoad()
 		loc = true;
 		locip = localStorage.getItem('locIp');
 		if (!locip) {
-			locip = prompt("File Mode. Please enter WLED IP!");
+			locip = prompt("File Mode. Please enter the controller's IP!");
 			localStorage.setItem('locIp', locip);
 		}
 	} else {
@@ -1307,7 +1307,7 @@ function scLocOpen() {
 		`<p class="gsHint">Used for sunrise and sunset. South and west are negative.</p>`+
 		`<div class="gsRow"><label class="gsF">Latitude<input id="scLat" type="number" step="0.01" inputmode="decimal" placeholder="40.76" value="${v('lt')}"></label>`+
 		`<label class="gsF">Longitude<input id="scLon" type="number" step="0.01" inputmode="decimal" placeholder="-111.89" value="${v('ln')}"></label></div>`+
-		`<p class="gsHint">WLED uses a new location after its next time sync, or right away after a restart.</p>`+
+		`<p class="gsHint">The controller uses a new location after its next time sync, or right away after a restart.</p>`+
 		`<div class="gsRow gsEnd"><button class="btn" data-s="1">Save and restart</button><button class="btn gsPri" data-s="0">Save</button></div>`;
 	s.onclick = async e => {
 		const b = e.target.closest('[data-s]');
@@ -2037,7 +2037,7 @@ function displayRover(i,s)
 {
 	gId('rover').style.transform = (i.live && s.lor == 0 && i.liveseg<0) ? "translateY(0px)":"translateY(100%)";
 	var sour = i.lip ? i.lip:""; if (sour.length > 2) sour = " from " + sour;
-	gId('lv').innerHTML = `WLED is receiving live ${i.lm} data${sour}`;
+	gId('lv').innerHTML = `This controller is receiving live ${i.lm} data${sour}`;
 	gId('roverstar').hidden = !(i.live && s.lor);
 }
 
@@ -2224,7 +2224,7 @@ function readState(s,command=false)
 				errstr = "Brownout Restart.";
 		  break;
 			case 100:
-				errstr = "Please reboot WLED to activate changed settings.";
+				errstr = "Restart the controller to activate changed settings.";
 		  break;
 			case 101:
 				errstr = "Please switch your device off and back on.";
@@ -4579,7 +4579,7 @@ function gdSceneImportText(text){
   const scene=gdSceneDecode(obj.gdScene.data.toLowerCase());if(!scene)throw Error('This installer contains an empty scene.');
   return scene;
  }
- if('seg' in obj||'psave' in obj||'playlist' in obj)throw Error('This is a WLED preset, not a scene. Import the scene JSON or the original scene installer.');
+ if('seg' in obj||'psave' in obj||'playlist' in obj)throw Error('This is a preset, not a scene. Import the scene JSON or the original scene installer.');
  throw Error('Expected a GlowDeck scene JSON (format "glowdeck-scene", version 1).');
 }
 function gdSceneAIPrompt(){
@@ -5230,7 +5230,7 @@ function gsSide(k){
 function gsReset(){
 	gsMenu('Start over',[
 		['One segment for the whole strip',()=>gsResetTo('one'),'','Keeps the main segment’s effect and colors'],
-		['One segment per LED output',()=>gsResetTo('out'),'','Like WLED’s Reset segments'],
+		['One segment per LED output',()=>gsResetTo('out'),'','Resets the layout to match the wiring'],
 		['Keep the layout, reset the looks',()=>gsMenu('Reset every segment’s look?',[
 			[`Reset ${gs.live.length} segment${gs.live.length==1?'':'s'}`,gsResetLooks,'danger','Turns every segment on at full brightness with Normal blending and the main segment’s effect and colors. Applies now and can’t be undone.'],
 			['Cancel',()=>{}]]),'','Every segment gets the main segment’s look']
@@ -5641,7 +5641,7 @@ function gsEdit(k){
 	`<div class="gsLbl">Segment group</div><div class="gsSets">${'ABCD'.split('').map((x,i)=>`<button class="btn btn-s" data-e="set${i}">${x}</button>`).join('')}</div>`+
 	`<label class="gsF">Blend mode<select id="gsEbm">${['Top/Default','Bottom/None','Add','Subtract','Difference','Average','Multiply','Divide','Lighten','Darken','Screen','Overlay','Hard Light','Soft Light','Dodge','Burn','Stencil'].map((x,i)=>`<option value="${i}">${x}</option>`).join('')}</select></label>`+
 	`<label class="gsF">Sound simulation<select id="gsEsi">${['BeatSin','WeWillRockYou','10/13','14/3'].map((x,i)=>`<option value="${i}">${x}</option>`).join('')}</select></label></div>`+
-	`<p class="gsHint">Matrix (2D) options such as mapping and transpose appear in WLED’s own editor on matrix setups.</p></details>`+
+	`<p class="gsHint">Matrix (2D) options such as mapping and transpose appear in a separate editor on matrix setups.</p></details>`+
 	`<div class="gsRow gsEnd"><button class="btn" data-e="dup">Duplicate</button><button class="btn danger" data-e="del">Delete</button></div>`;
 	if(!s.dataset.w){
 		s.dataset.w=1;
@@ -6144,7 +6144,7 @@ async function gdWriteScene(slot,data,expected,gen=gdGen,restart=true){
   if(gen!==gdGen)throw Error('Controller changed');
   const v=await gdSceneFetch();
   if(v.id===id&&v.result!=='pending'){
-   if(v.result==='locked')throw Error('Unlock WLED settings with your PIN to save a scene.');
+   if(v.result==='locked')throw Error('Unlock settings with your PIN to save a scene.');
    if(v.result==='conflict')throw Error('Scene changed on the controller. Reload and try again.');
    if(v.result!=='saved'||gdSceneWire(v,slot)!==data)throw Error('Scene command failed: '+v.result);
    return;
