@@ -10,6 +10,40 @@ Control your LED strips from your phone and light up the room when your team sco
 
 **New here?** Start with a supported ESP32, a computer and a USB data cable. GlowDeck is preview firmware based on [WLED](https://github.com/wled/WLED/tree/c9fca5cb4be5200188babacb08d675ba0ff18340). Try it on a spare controller first.
 
+## Layered effects (experimental)
+
+Four native 1D effects in **Effects → Layered** compose multiple animation
+patterns in one segment. Adjust main motion, overlay motion, color cycling,
+brightness pulse, pattern width and layer visibility independently.
+See [layered FX engine and controls](docs/layered-fx.md).
+
+**Scene Builder** lets you create and preview your own animations using up to four
+independently colored layers. Save up to eight scenes on each controller and
+play them natively, even with the browser closed. **Timeline** adds up to eight
+keyframes across the layers, a 1–120 second duration, loop/ping-pong/play-once
+playback, smooth color/opacity/rate transitions and a scrubbable preview.
+Existing scenes continue to work. See [the Scene Builder guide](docs/scene-builder.md).
+
+**Holiday presets** provides 18 built-in animated designs for nine holidays:
+nine ready-to-apply native effects and nine customizable timeline templates.
+Browse the animation previews under Effects without using your saved slots.
+Timeline templates can be saved to a scene slot when you choose; no existing
+presets or scenes are automatically replaced.
+
+## Architectural effects (experimental)
+
+Nine native 1D effects for rooflines and permanent outdoor lights: Accent, Color Bands,
+Comet Trails, Gable Burst, Aurora Drift, Eave Wash, Peak Sweep, Prism Chase and Starfall.
+Find them under **Effects → Architectural**. The four new roofline effects use
+independent layers and can also be customized as Scene Builder templates.
+They support existing WLED segments, palettes, presets and direction controls; no Govee
+hardware or cloud account is needed. See [the FX design and testing notes](docs/architectural-fx.md).
+
+On all 4 MB builds and original ESP32 8 MB, 14 overlapping stock effects use
+compatible fallbacks at their original IDs and are not offered as new choices;
+saved presets still load, but those animations look different. See the
+[legacy-effect mappings](docs/layered-fx.md#compact-legacy-effect-library).
+
 ## 1. Match the controller
 
 Check the chip marking and flash size against the board maker’s specifications. **SuperMini** can mean either C3 or S3. If you’re unsure, [check the chip over USB](GUIDE.md#1-match-the-controller) before flashing.

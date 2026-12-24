@@ -1,0 +1,149 @@
+--- a/wled00/FX.cpp
++++ b/wled00/FX.cpp
+@@ -11348,15 +11348,30 @@
+   addEffect(FX_MODE_RAINBOW, &mode_rainbow, _data_FX_MODE_RAINBOW);
+   addEffect(FX_MODE_RAINBOW_CYCLE, &mode_rainbow_cycle, _data_FX_MODE_RAINBOW_CYCLE);
+   addEffect(FX_MODE_SCAN, &mode_scan, _data_FX_MODE_SCAN);
++#ifdef GD_PRUNE_REDUNDANT_FX
++  static const char gdAliasDUAL_SCAN[] PROGMEM = "Legacy alias: Scan Dual to Scan@!,# of dots,,,,,Overlay;!,!,!;!";
++  addEffect(FX_MODE_DUAL_SCAN, &mode_scan, gdAliasDUAL_SCAN);
++#else
+   addEffect(FX_MODE_DUAL_SCAN, &mode_dual_scan, _data_FX_MODE_DUAL_SCAN);
++#endif
+   addEffect(FX_MODE_FADE, &mode_fade, _data_FX_MODE_FADE);
+   addEffect(FX_MODE_THEATER_CHASE, &mode_theater_chase, _data_FX_MODE_THEATER_CHASE);
++#ifdef GD_PRUNE_REDUNDANT_FX
++  static const char gdAliasTHEATER_CHASE_RAINBOW[] PROGMEM = "Legacy alias: Theater Rainbow to Theater@!,Gap size;!,!;!";
++  addEffect(FX_MODE_THEATER_CHASE_RAINBOW, &mode_theater_chase, gdAliasTHEATER_CHASE_RAINBOW);
++#else
+   addEffect(FX_MODE_THEATER_CHASE_RAINBOW, &mode_theater_chase_rainbow, _data_FX_MODE_THEATER_CHASE_RAINBOW);
++#endif
+   addEffect(FX_MODE_RUNNING_LIGHTS, &mode_running_lights, _data_FX_MODE_RUNNING_LIGHTS);
+   addEffect(FX_MODE_SAW, &mode_saw, _data_FX_MODE_SAW);
+   addEffect(FX_MODE_TWINKLE, &mode_twinkle, _data_FX_MODE_TWINKLE);
+   addEffect(FX_MODE_DISSOLVE, &mode_dissolve, _data_FX_MODE_DISSOLVE);
++#ifdef GD_PRUNE_REDUNDANT_FX
++  static const char gdAliasDISSOLVE_RANDOM[] PROGMEM = "Legacy alias: Dissolve Rnd to Dissolve@Repeat speed,Dissolve speed,,,,Random,Complete;!,!;!";
++  addEffect(FX_MODE_DISSOLVE_RANDOM, &mode_dissolve, gdAliasDISSOLVE_RANDOM);
++#else
+   addEffect(FX_MODE_DISSOLVE_RANDOM, &mode_dissolve_random, _data_FX_MODE_DISSOLVE_RANDOM);
++#endif
+   addEffect(FX_MODE_FLASH_SPARKLE, &mode_flash_sparkle, _data_FX_MODE_FLASH_SPARKLE);
+   addEffect(FX_MODE_HYPER_SPARKLE, &mode_hyper_sparkle, _data_FX_MODE_HYPER_SPARKLE);
+   addEffect(FX_MODE_STROBE, &mode_strobe, _data_FX_MODE_STROBE);
+@@ -11368,8 +11383,18 @@
+   addEffect(FX_MODE_CHASE_RANDOM, &mode_chase_random, _data_FX_MODE_CHASE_RANDOM);
+   addEffect(FX_MODE_CHASE_RAINBOW, &mode_chase_rainbow, _data_FX_MODE_CHASE_RAINBOW);
+   addEffect(FX_MODE_CHASE_FLASH, &mode_chase_flash, _data_FX_MODE_CHASE_FLASH);
++#ifdef GD_PRUNE_REDUNDANT_FX
++  static const char gdAliasCHASE_FLASH_RANDOM[] PROGMEM = "Legacy alias: Chase Flash Rnd to Chase Flash@!;Bg,Fx;!";
++  addEffect(FX_MODE_CHASE_FLASH_RANDOM, &mode_chase_flash, gdAliasCHASE_FLASH_RANDOM);
++#else
+   addEffect(FX_MODE_CHASE_FLASH_RANDOM, &mode_chase_flash_random, _data_FX_MODE_CHASE_FLASH_RANDOM);
++#endif
++#ifdef GD_PRUNE_REDUNDANT_FX
++  static const char gdAliasCHASE_RAINBOW_WHITE[] PROGMEM = "Legacy alias: Rainbow Runner to Chase Rainbow@!,Width;!,!;!";
++  addEffect(FX_MODE_CHASE_RAINBOW_WHITE, &mode_chase_rainbow, gdAliasCHASE_RAINBOW_WHITE);
++#else
+   addEffect(FX_MODE_CHASE_RAINBOW_WHITE, &mode_chase_rainbow_white, _data_FX_MODE_CHASE_RAINBOW_WHITE);
++#endif
+   addEffect(FX_MODE_COLORFUL, &mode_colorful, _data_FX_MODE_COLORFUL);
+   addEffect(FX_MODE_TRAFFIC_LIGHT, &mode_traffic_light, _data_FX_MODE_TRAFFIC_LIGHT);
+   addEffect(FX_MODE_COLOR_SWEEP_RANDOM, &mode_color_sweep_random, _data_FX_MODE_COLOR_SWEEP_RANDOM);
+@@ -11398,7 +11423,12 @@
+   addEffect(FX_MODE_TRICOLOR_FADE, &mode_tricolor_fade, _data_FX_MODE_TRICOLOR_FADE);
+   addEffect(FX_MODE_LIGHTNING, &mode_lightning, _data_FX_MODE_LIGHTNING);
+   addEffect(FX_MODE_ICU, &mode_icu, _data_FX_MODE_ICU);
++#ifdef GD_PRUNE_REDUNDANT_FX
++  static const char gdAliasDUAL_LARSON_SCANNER[] PROGMEM = "Legacy alias: Scanner Dual to Scanner@!,Trail,Delay,,,Dual,Bi-delay;!,!,!;!;;m12=0,c1=0";
++  addEffect(FX_MODE_DUAL_LARSON_SCANNER, &mode_larson_scanner, gdAliasDUAL_LARSON_SCANNER);
++#else
+   addEffect(FX_MODE_DUAL_LARSON_SCANNER, &mode_dual_larson_scanner, _data_FX_MODE_DUAL_LARSON_SCANNER);
++#endif
+   addEffect(FX_MODE_RANDOM_CHASE, &mode_random_chase, _data_FX_MODE_RANDOM_CHASE);
+   addEffect(FX_MODE_OSCILLATE, &mode_oscillate, _data_FX_MODE_OSCILLATE);
+   addEffect(FX_MODE_JUGGLE, &mode_juggle, _data_FX_MODE_JUGGLE);
+@@ -11406,9 +11436,24 @@
+   addEffect(FX_MODE_BPM, &mode_bpm, _data_FX_MODE_BPM);
+   addEffect(FX_MODE_FILLNOISE8, &mode_fillnoise8, _data_FX_MODE_FILLNOISE8);
+   addEffect(FX_MODE_NOISE16_1, &mode_noise16_1, _data_FX_MODE_NOISE16_1);
++#ifdef GD_PRUNE_REDUNDANT_FX
++  static const char gdAliasNOISE16_2[] PROGMEM = "Legacy alias: Noise 2 to Noise 1@!;!;!;;pal=43";
++  addEffect(FX_MODE_NOISE16_2, &mode_noise16_1, gdAliasNOISE16_2);
++#else
+   addEffect(FX_MODE_NOISE16_2, &mode_noise16_2, _data_FX_MODE_NOISE16_2);
++#endif
++#ifdef GD_PRUNE_REDUNDANT_FX
++  static const char gdAliasNOISE16_3[] PROGMEM = "Legacy alias: Noise 3 to Noise 1@!;!;!;;pal=35";
++  addEffect(FX_MODE_NOISE16_3, &mode_noise16_1, gdAliasNOISE16_3);
++#else
+   addEffect(FX_MODE_NOISE16_3, &mode_noise16_3, _data_FX_MODE_NOISE16_3);
++#endif
++#ifdef GD_PRUNE_REDUNDANT_FX
++  static const char gdAliasNOISE16_4[] PROGMEM = "Legacy alias: Noise 4 to Noise 1@!;!;!;;pal=26";
++  addEffect(FX_MODE_NOISE16_4, &mode_noise16_1, gdAliasNOISE16_4);
++#else
+   addEffect(FX_MODE_NOISE16_4, &mode_noise16_4, _data_FX_MODE_NOISE16_4);
++#endif
+   addEffect(FX_MODE_COLORTWINKLE, &mode_colortwinkle, _data_FX_MODE_COLORTWINKLE);
+   addEffect(FX_MODE_LAKE, &mode_lake, _data_FX_MODE_LAKE);
+   addEffect(FX_MODE_METEOR, &mode_meteor, _data_FX_MODE_METEOR);
+@@ -11416,7 +11461,12 @@
+   addEffect(FX_MODE_RAILWAY, &mode_railway, _data_FX_MODE_RAILWAY);
+   addEffect(FX_MODE_RIPPLE, &mode_ripple, _data_FX_MODE_RIPPLE);
+   addEffect(FX_MODE_TWINKLEFOX, &mode_twinklefox, _data_FX_MODE_TWINKLEFOX);
++#ifdef GD_PRUNE_REDUNDANT_FX
++  static const char gdAliasTWINKLECAT[] PROGMEM = "Legacy alias: Twinklecat to Twinklefox@!,Twinkle rate,,,,Cool;!,!;!";
++  addEffect(FX_MODE_TWINKLECAT, &mode_twinklefox, gdAliasTWINKLECAT);
++#else
+   addEffect(FX_MODE_TWINKLECAT, &mode_twinklecat, _data_FX_MODE_TWINKLECAT);
++#endif
+   addEffect(FX_MODE_HALLOWEEN_EYES, &mode_halloween_eyes, _data_FX_MODE_HALLOWEEN_EYES);
+   addEffect(FX_MODE_STATIC_PATTERN, &mode_static_pattern, _data_FX_MODE_STATIC_PATTERN);
+   addEffect(FX_MODE_TRI_STATIC_PATTERN, &mode_tri_static_pattern, _data_FX_MODE_TRI_STATIC_PATTERN);
+@@ -11438,14 +11488,34 @@
+   #endif
+   addEffect(FX_MODE_CANDLE, &mode_candle, _data_FX_MODE_CANDLE);
+   addEffect(FX_MODE_BOUNCINGBALLS, &mode_bouncing_balls, _data_FX_MODE_BOUNCINGBALLS);
++#ifdef GD_PRUNE_REDUNDANT_FX
++  static const char gdAliasPOPCORN[] PROGMEM = "Legacy alias: Popcorn to Bouncing Balls@Gravity,# of balls,,,,,Overlay;!,!,!;!;1;m12=1";
++  addEffect(FX_MODE_POPCORN, &mode_bouncing_balls, gdAliasPOPCORN);
++#else
+   addEffect(FX_MODE_POPCORN, &mode_popcorn, _data_FX_MODE_POPCORN);
++#endif
+   addEffect(FX_MODE_DRIP, &mode_drip, _data_FX_MODE_DRIP);
+   addEffect(FX_MODE_SINELON, &mode_sinelon, _data_FX_MODE_SINELON);
++#ifdef GD_PRUNE_REDUNDANT_FX
++  static const char gdAliasSINELON_DUAL[] PROGMEM = "Legacy alias: Sinelon Dual to Sinelon@!,Trail;!,!,!;!";
++  addEffect(FX_MODE_SINELON_DUAL, &mode_sinelon, gdAliasSINELON_DUAL);
++#else
+   addEffect(FX_MODE_SINELON_DUAL, &mode_sinelon_dual, _data_FX_MODE_SINELON_DUAL);
++#endif
++#ifdef GD_PRUNE_REDUNDANT_FX
++  static const char gdAliasSINELON_RAINBOW[] PROGMEM = "Legacy alias: Sinelon Rainbow to Sinelon@!,Trail;!,!,!;!";
++  addEffect(FX_MODE_SINELON_RAINBOW, &mode_sinelon, gdAliasSINELON_RAINBOW);
++#else
+   addEffect(FX_MODE_SINELON_RAINBOW, &mode_sinelon_rainbow, _data_FX_MODE_SINELON_RAINBOW);
++#endif
+   addEffect(FX_MODE_PLASMA, &mode_plasma, _data_FX_MODE_PLASMA);
+   addEffect(FX_MODE_PERCENT, &mode_percent, _data_FX_MODE_PERCENT);
++#ifdef GD_PRUNE_REDUNDANT_FX
++  static const char gdAliasRIPPLE_RAINBOW[] PROGMEM = "Legacy alias: Ripple Rainbow to Ripple@!,Wave #,Blur,,,,Overlay;,!;!;12;c1=0";
++  addEffect(FX_MODE_RIPPLE_RAINBOW, &mode_ripple, gdAliasRIPPLE_RAINBOW);
++#else
+   addEffect(FX_MODE_RIPPLE_RAINBOW, &mode_ripple_rainbow, _data_FX_MODE_RIPPLE_RAINBOW);
++#endif
+   addEffect(FX_MODE_HEARTBEAT, &mode_heartbeat, _data_FX_MODE_HEARTBEAT);
+   addEffect(FX_MODE_PACIFICA, &mode_pacifica, _data_FX_MODE_PACIFICA);
+   addEffect(FX_MODE_CANDLE_MULTI, &mode_candle_multi, _data_FX_MODE_CANDLE_MULTI);
+--- a/wled00/FX.h
++++ b/wled00/FX.h
+@@ -372,7 +372,7 @@
+ #define FX_MODE_XMASTWINKLE            222
+ 
+ #ifdef GD_ARCHITECTURAL_FX
+-#define MODE_COUNT                     233 // GlowDeck IDs 223-232
++#define MODE_COUNT                     237 // GlowDeck IDs 223-236
+ #else
+ #define MODE_COUNT                     223
+ #endif
