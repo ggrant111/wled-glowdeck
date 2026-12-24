@@ -7,7 +7,12 @@ const {makeDevice,attach}=require('./segments.cjs');
 function device(){
  const dev=makeDevice(45);
  // WLED effect metadata: sliders;colors;palette;flags;defaults
+ // Represent the pinned ID space; older firmware without these names never shows the category.
+ while(dev.fx.length<223)dev.fx.push('RSVD');
+ const architectural=['Accent','Color Bands','Comet Trails','Gable Burst','Aurora Drift'];
+ architectural.forEach(n=>dev.fx.push('Architectural '+n));
  dev.fxdata=dev.fx.map(()=>'');
+ architectural.forEach((n,i)=>dev.fxdata[223+i]='Motion speed,Pattern width,Spacing,Background level,Color drift;Main,Background,Accent;!;1');
  Object.assign(dev.fxdata,{1:'!,Duty cycle;!,!;!;01',9:'!,Size;;!',64:'!,# of balls;!,!;!;1v',66:'Cooling,Spark rate;;!;1;pal=35',68:'!,Bin;!,!;!;1f'});
  dev.state.AudioReactive={on:false};
  dev.presets={0:{},
@@ -56,6 +61,8 @@ const PALX={m:0,p:{0:[[0,85,0,171],[128,229,0,27],[255,85,0,171]],1:['r','r'],2:
    const ids=await page.$$eval('#gdGrid .gdTile',a=>a.map(t=>t.dataset.fx));
    assert.equal(new Set(ids).size,ids.length,name+': no duplicates without favorites');
    assert(secs.some(x=>x.id==='audio'&&x.n===2),name+': sound-reactive effects grouped by their flags');
+   assert(secs.some(x=>x.id==='architectural'&&x.n===5),name+': five native architectural effects');
+   assert(await page.isVisible('#gdCats [data-c=architectural]'));
    // Rows scroll sideways.
    const row=await page.$eval('#gdGrid .gdSec .gdRow',r=>({o:getComputedStyle(r).overflowX,w:r.scrollWidth>r.clientWidth}));
    assert(row.o==='auto'&&row.w,name+': rows scroll sideways');

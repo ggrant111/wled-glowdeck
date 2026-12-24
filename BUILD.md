@@ -98,6 +98,8 @@ The complete WLED source bundle includes the usermod and the build profiles in p
 
 Keep the pioarduino platform setting. The default platform for this revision omits TLS functionality required by the feed client. WLED has changed its usermod interface across releases. Older WLED releases may require porting.
 
+The standalone helper also applies `patches/wled-architectural-fx.patch` automatically. For a manual build, copy it to the pinned WLED checkout and run `git apply wled-architectural-fx.patch` before compiling with one of the supplied profiles. It registers the five new effects at stable IDs 223–227 during the native effect-table initialization.
+
 The standalone helper applies `patches/wled-lwip-dns.patch` to the pinned build automatically. For a manual build, copy the patch to the WLED root and run `git apply wled-lwip-dns.patch` once before compiling. This protects WLED's asynchronous DNS lookup with the lwIP core lock required by the ESP32 SDK. Without it, saving a time server hostname can restart the controller before the setting is written.
 
 From the complete WLED tree, an example build and check is

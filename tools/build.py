@@ -29,7 +29,7 @@ if not checkout.exists():
 if subprocess.check_output(['git','rev-parse','HEAD'],cwd=checkout,text=True).strip()!=REVISION:
     sys.exit('Unexpected revision in .build/WLED. Move that directory aside before rebuilding.')
 # Apply once in the disposable dependency checkout. Stop if WLED no longer matches.
-for filename in ('wled-lwip-dns.patch',):
+for filename in ('wled-lwip-dns.patch', 'wled-architectural-fx.patch'):
     patch = str(ROOT / 'patches' / filename)
     if subprocess.run(['git', 'apply', '--reverse', '--check', patch], cwd=checkout,
                       stderr=subprocess.DEVNULL).returncode:

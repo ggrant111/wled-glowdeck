@@ -10,6 +10,13 @@ Control your LED strips from your phone and light up the room when your team sco
 
 **New here?** Start with a supported ESP32, a computer and a USB data cable. GlowDeck is preview firmware based on [WLED](https://github.com/wled/WLED/tree/c9fca5cb4be5200188babacb08d675ba0ff18340). Try it on a spare controller first.
 
+## Architectural effects (experimental)
+
+Five native 1D effects for rooflines and permanent outdoor lights: Accent, Color Bands,
+Comet Trails, Gable Burst, and Aurora Drift. Find them under **Effects → Architectural**.
+They support existing WLED segments, palettes, presets and direction controls; no Govee
+hardware or cloud account is needed. See [the FX design and testing notes](docs/architectural-fx.md).
+
 ## 1. Match the controller
 
 Check the chip marking and flash size against the board maker’s specifications. **SuperMini** can mean either C3 or S3. If you’re unsure, [check the chip over USB](GUIDE.md#1-match-the-controller) before flashing.

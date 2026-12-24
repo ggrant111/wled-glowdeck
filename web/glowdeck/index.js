@@ -4449,6 +4449,7 @@ let gdKey,gdCat='',gdSound;
 // Effect families. An effect goes in the first family that matches its flags or name; sections
 // are shown in GD_SECTIONS order.
 const GD_CATS=[
+ ['architectural','Architectural',n=>/^Architectural /i.test(n)],
  ['audio','Sound reactive',(n,f)=>/[vf]/.test(f)],
  ['matrix','Matrix',(n,f)=>f.includes('2')&&!f.includes('1')],
  ['rainbow','Rainbow & palette',n=>/rainbow|colorloop|pride|palette|colorwaves|colorful|bpm|gradient/i.test(n)],
@@ -4458,7 +4459,7 @@ const GD_CATS=[
  ['motion','Motion',n=>/chase|scan|wipe|run|sweep|comet|wave|railway|ball|sinelon|juggle|tetrix|loading|percent|dots|stream|lighthouse|android|pacman|icu|spots|hourglass|spray|balance|washing|saw|theater|chunchun|oscillate|phased|sine|shadows|bounc/i.test(n)],
  ['ambient','Calm',n=>/fade|breathe|solid|blend|slow|smooth|random colors|dynamic/i.test(n)],
  ['other','More',()=>true]];
-const GD_SECTIONS=['rainbow','nature','sparkle','motion','flash','ambient','audio','matrix','other'];
+const GD_SECTIONS=['rainbow','architectural','nature','sparkle','motion','flash','ambient','audio','matrix','other'];
 const GD_ICON={
  audio:'<svg viewBox="0 0 24 24"><path d="M4 10v4M8 6v12M12 3v18M16 7v10M20 10v4"/></svg>',
  pal:'<svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.6-.8 1.6-1.6 0-1-.8-1.3-.8-2.2 0-.9.7-1.6 1.6-1.6H17a4 4 0 0 0 4-4C21 6.8 17 3 12 3Z"/><path d="M7.5 11.5h.01M10 7.5h.01M15 7.5h.01" stroke-width="3"/></svg>',
@@ -4678,14 +4679,42 @@ function gdDot(id,i,t){
    case 214:b=.2+.8*max(0,sin(i*.9-t*12))*abs(s);c=i*15+h;break;
    case 215:b=max(0,1-abs(d-a*10)/1.5);c=h+d*20;break;
    case 216:b=0;for(let n=0;n<5;n++)if(abs(i-n*4-2-1.5*sin(t*5+n))<.8){b=1;c=n*72;break}break;
+   case 223:case 224:case 225:case 226:case 227:return [174,1]; // rendered by gdArchRGB below
    default:return null
  }
  return [c,Number(b)];
+}
+// Original GlowDeck architectural sampling: integer math mirrors ArchitecturalFX.h.
+// Time is seconds in the UI; parameters match WLED sx/ix/c1/c2/c3.
+function gdArch(id){return id>=223&&id<=227}
+function gdArchSample(id,i,n,t,k={}){
+ const floor=Math.floor,clamp=(v,max)=>Math.max(0,Math.min(max,floor(v)));
+ const sx=clamp(k.sx??88,255),ix=clamp(k.ix??48,255),c1=clamp(k.c1??56,255),c3=clamp(k.c3??0,31);
+ const ms=floor(t*1000)>>>0,width=(1+floor(ix*31/255))*256,period=width+floor(c1*31/255)*256;
+ const motion=floor(ms*sx*32/1000)>>>0,drift=floor(ms*c3/100)%256;
+ const pos=id===226?floor(Math.abs(2*i-(n-1))/2):i,q=pos*256;
+ const phase=(q+period-(id===223?0:motion%period))%period;
+ const color=(floor(phase*255/period)+drift+floor(q/period)*73)%256;
+ const tri=p=>p<128?p*2:(255-p)*2;
+ let level=0;
+ if(id===223)level=phase<width?128+floor(tri(floor(phase*256/width))/2):0;
+ else if(id===224)level=phase<width?255:0;
+ else if(id===225)level=phase<width?1+floor(phase*254/width):0;
+ else if(id===226)level=phase<width?255-floor(phase*254/width):0;
+ else if(id===227)level=floor((2*tri(floor(phase*256/period))+tri(floor(((q+floor(motion/2))%(2*period))*128/period)))/3);
+ return [color,level];
+}
+function gdArchRGB(id,i,n,t,k={}){
+ const [color,level]=gdArchSample(id,i,n,t,k.arch),main=k.c1||[55,180,255],accent=k.accent?.some(x=>x>0)?k.accent:main;
+ const bg=k.bg||[0,0,0],background=(k.arch?.c2??48)/255;
+ const fg=k.pal?k.pal(color/255):main.map((x,j)=>x+(accent[j]-x)*color/255);
+ return fg.map((x,j)=>Math.round(bg[j]*background+(x-bg[j]*background)*level/255));
 }
 function gdPaint(canvas,t){
  const id=canvas.fx,ctx=canvas.getContext('2d');
  ctx.clearRect(0,0,200,40);
  for(let i=0;i<20;i++){
+  if(gdArch(id)){ctx.fillStyle='rgb('+gdArchRGB(id,i,20,t,canvas.look)+')';ctx.beginPath();ctx.arc(5+i*10,20,4,0,7);ctx.fill();continue;}
   let o=gdDot(id,i,t),x=i/20;
   if(!o){canvas.remove();return}
   let [c,b]=o;
@@ -4716,12 +4745,13 @@ function gdPalette(id=selectedPal,slot=gdRGB){
  };
 }
 function gdLook(id){
- let key=selectedPal+'|'+!!(typeof palettesData==='object'&&palettesData&&palettesData[selectedPal])+'|'+[0,1,2].map(gdRGB).join('|');
+ const arch={sx:+gId('sliderSpeed').value,ix:+gId('sliderIntensity').value,c1:+gId('sliderC1').value,c2:+gId('sliderC2').value,c3:+gId('sliderC3').value};
+ let key=selectedPal+'|'+!!(typeof palettesData==='object'&&palettesData&&palettesData[selectedPal])+'|'+[0,1,2].map(gdRGB).join('|')+'|'+selectedFx+'|'+Object.values(arch).join(',');
  if(key!==gdLookKey){gdLookKey=key;gdLooks={};gdPal=gdPalette()}
  if(!gdLooks[id]){
   let fd=Array.isArray(fxdata)&&fxdata[id]||'',o=fd.split(';'),p=fd?(o[2]||'').split(',')[0]:'!';
   let cols=fd?(o[1]||'').split(','):['!','!','!'],c2=cols[1]&&gdRGB(1);
-  gdLooks[id]={c1:cols[0]?gdRGB(0):null,bg:c2&&c2.some(v=>v>0)?c2:null,pal:p&&isNaN(p)?gdPal:null};
+  gdLooks[id]={c1:cols[0]?gdRGB(0):null,bg:c2&&c2.some(v=>v>0)?c2:null,pal:p&&isNaN(p)?gdPal:null,accent:gdRGB(2),arch:id===selectedFx?arch:undefined};
  }
  return gdLooks[id];
 }
@@ -4857,11 +4887,11 @@ function gsChanges(){
 let gsLooks={};
 function gsLookOf(g){
 	let col=[0,1,2].map(i=>Array.isArray(g.col?.[i])&&g.col[i].length>=3?g.col[i].slice(0,3):[0,0,0]);
-	let key=[g.fx,g.pal,col.join(),!!(isObj(palettesData)&&palettesData[g.pal])].join('|');
+	let key=[g.fx,g.pal,col.join(),!!(isObj(palettesData)&&palettesData[g.pal]),...(gdArch(g.fx)?[g.sx,g.ix,g.c1,g.c2,g.c3]:[])].join('|');
 	if(gsLooks[key])return gsLooks[key];
 	if(Object.keys(gsLooks).length>200)gsLooks={};
 	let fd=Array.isArray(fxdata)&&fxdata[g.fx]||'',o=fd.split(';'),p=fd?(o[2]||'').split(',')[0]:'!',cols=fd?(o[1]||'').split(','):['!','!','!'];
-	return gsLooks[key]={c0:col[0],c1:cols[0]?col[0]:null,bg:cols[1]&&col[1].some(v=>v>0)?col[1]:null,pal:p&&isNaN(p)?gdPalette(g.pal,i=>col[i]):null};
+	return gsLooks[key]={c0:col[0],c1:cols[0]?col[0]:null,bg:cols[1]&&col[1].some(v=>v>0)?col[1]:null,pal:p&&isNaN(p)?gdPalette(g.pal,i=>col[i]):null,accent:col[2],arch:gdArch(g.fx)?{sx:g.sx,ix:g.ix,c1:g.c1,c2:g.c2,c3:g.c3}:undefined};
 }
 function gsHsl(h,sat,l){h=((h%360)+360)%360/30;let a=sat*Math.min(l,1-l),f=n=>{let k=(n+h)%12;return 255*(l-a*Math.max(-1,Math.min(k-3,9-k,1)))};return [f(0),f(8),f(4)]}
 function gsDotRGB(fx,i,t,k){
@@ -4893,7 +4923,7 @@ function gsCompose(t){
 			if(s.rev)v=vl-1-v;
 			// The simulation has 20 dots; on longer segments blend between neighbours so it isn't blocky.
 			let q=vl>40?gsC(v/vl*20-.5,0,19):Math.min(19,Math.floor(v/vl*20)),i=Math.floor(q),fr=q-i,dot=n=>dots[n]||(dots[n]=gsDotRGB(g.fx,n,tt,k));
-			let top=fr>0&&i<19?dot(i).map((c,j)=>c+(dot(i+1)[j]-c)*fr):dot(i),px=out[s.start+li];
+			let top=gdArch(g.fx)?gdArchRGB(g.fx,v,vl,t,k):fr>0&&i<19?dot(i).map((c,j)=>c+(dot(i+1)[j]-c)*fr):dot(i),px=out[s.start+li];
 			let m=bm===16?(top.some(x=>x>4)?top:px):top.map((a,j)=>f(a,px[j]));
 			out[s.start+li]=px.map((b,j)=>b+(m[j]-b)*op);
 		}
@@ -5035,7 +5065,7 @@ setInterval(()=>{
 	let g=gsFxSegs()[0];if(!g)return;
 	let t=gdMotion.matches?.35:performance.now()/1600,pv=gId('gsFxPv');
 	for(let c of gsFxSeen){if(!c.isConnected)continue;c.look=gsLookOf({...g,fx:c.fx});gdPaint(c,t)}
-	if(pv){pv.fx=g.fx;pv.look=gsLookOf(g);if(gdDot(g.fx,0,0))gdPaint(pv,t*(.35+(g.sx??128)/170));else{let x=pv.getContext('2d');x.fillStyle=`rgb(${pv.look.c0})`;x.fillRect(0,0,200,40)}}
+	if(pv){pv.fx=g.fx;pv.look=gsLookOf(g);if(gdDot(g.fx,0,0))gdPaint(pv,gdArch(g.fx)?t:t*(.35+(g.sx??128)/170));else{let x=pv.getContext('2d');x.fillStyle=`rgb(${pv.look.c0})`;x.fillRect(0,0,200,40)}}
 },100);
 
 // ---------- analysis ----------

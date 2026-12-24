@@ -58,3 +58,24 @@ for(let id=202;id<=216;id++){
   assert(new Set(frames).size>4,'static particle preview '+id);
 }
 console.log('15 particle previews animate');
+
+// The five new architectural effect IDs use the same integer sampling as firmware.
+const arch=vm.runInNewContext(source.slice(source.indexOf('function gdDot('),
+  source.indexOf('const gdVisible='))+'\ngdArchSample');
+let hash=2166136261;
+const variants=[{sx:88,ix:48,c1:56,c2:48,c3:0},{sx:0,ix:0,c1:0,c2:255,c3:0},
+  {sx:255,ix:255,c1:255,c2:255,c3:31},{sx:25,ix:216,c1:49,c2:77,c3:12}];
+for(const c of variants)for(let id=223;id<228;id++)for(const ms of [0,400,1000,999999,0xffffffff])
+  for(let i=0;i<21;i++)for(const b of arch(id,i,21,ms/1000,c))hash=Math.imul(hash^b,16777619)>>>0;
+assert.equal(hash.toString(16),'d387ca51','native/render preview sample parity');
+const look={c1:[255,120,20],accent:[40,170,255],bg:[15,15,15],arch:variants[0]};
+const clipsArch=[];
+for(let id=223;id<228;id++){
+ const frames=Array.from({length:24},(_,k)=>sample(id,k/8,look));
+ assert(frames.every(f=>f.length===20&&f.every(x=>!x.includes('NaN'))));
+ assert(id===223?new Set(frames.map(String)).size===1:new Set(frames.map(String)).size>1);
+ clipsArch.push(JSON.stringify(frames));
+}
+assert.equal(new Set(clipsArch).size,5,'all five architectural effects have distinct previews');
+assert(arch(226,2,18,0.4,variants[0]).join()===arch(226,15,18,0.4,variants[0]).join(),'gable symmetry');
+console.log('Five architectural previews and native sample parity passed');

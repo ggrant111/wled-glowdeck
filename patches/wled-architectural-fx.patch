@@ -1,0 +1,39 @@
+diff --git a/wled00/FX.cpp b/wled00/FX.cpp
+index 7f5e2ea..fa24798 100644
+--- a/wled00/FX.cpp
++++ b/wled00/FX.cpp
+@@ -16,6 +16,9 @@
+ #include "fcn_declare.h"
+ #include "colors.h"
+ #include "prng.h"
++#ifdef GD_ARCHITECTURAL_FX
++#include "../usermods/GlowDeck/src/ArchitecturalWled.h"
++#endif
+ 
+ #define FX_FALLBACK_STATIC { mode_static(); return; }
+ 
+@@ -11576,5 +11579,8 @@ addEffect(FX_MODE_PS1DSONICSTREAM, &mode_particle1DsonicStream, _data_FX_MODE_PS
+ addEffect(FX_MODE_PS1DSONICBOOM, &mode_particle1DsonicBoom, _data_FX_MODE_PS_SONICBOOM);
+ addEffect(FX_MODE_PS1DSPRINGY, &mode_particleSpringy, _data_FX_MODE_PS_SPRINGY);
+ #endif // WLED_DISABLE_PARTICLESYSTEM1D
++#ifdef GD_ARCHITECTURAL_FX
++  gd::architecture::registerEffects(*this);
++#endif
+ 
+ }
+diff --git a/wled00/FX.h b/wled00/FX.h
+index 4db0263..ad4b978 100644
+--- a/wled00/FX.h
++++ b/wled00/FX.h
+@@ -371,7 +371,11 @@ extern byte realtimeMode;           // used in getMappedPixelIndex()
+ #define FX_MODE_MORSECODE              221
+ #define FX_MODE_XMASTWINKLE            222
+ 
++#ifdef GD_ARCHITECTURAL_FX
++#define MODE_COUNT                     228 // GlowDeck IDs 223-227
++#else
+ #define MODE_COUNT                     223
++#endif
+ 
+ 
+ #define TRANSITION_FADE            0x00  // universal
