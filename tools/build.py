@@ -29,11 +29,22 @@ if not checkout.exists():
 if subprocess.check_output(['git','rev-parse','HEAD'],cwd=checkout,text=True).strip()!=REVISION:
     sys.exit('Unexpected revision in .build/WLED. Move that directory aside before rebuilding.')
 # Apply once in the disposable dependency checkout. Stop if WLED no longer matches.
-for filename in ('wled-lwip-dns.patch', 'wled-architectural-fx.patch'):
-    patch = str(ROOT / 'patches' / filename)
-    if subprocess.run(['git', 'apply', '--reverse', '--check', patch], cwd=checkout,
-                      stderr=subprocess.DEVNULL).returncode:
-        run('git', 'apply', patch)
+def patch_applied(filename):
+    return subprocess.run(['git', 'apply', '--reverse', '--check',
+                           str(ROOT/'patches'/filename)], cwd=checkout,
+                          stderr=subprocess.DEVNULL).returncode == 0
+
+def apply_once(filename):
+    if not patch_applied(filename):
+        run('git', 'apply', str(ROOT/'patches'/filename))
+
+apply_once('wled-lwip-dns.patch')
+# The layered patch extends the architectural patch's registration and count.
+# On a reused checkout its successful reverse check also confirms that the
+# overlapping phase-one hunks are no longer independently reversible.
+if not patch_applied('wled-layered-fx.patch'):
+    apply_once('wled-architectural-fx.patch')
+    apply_once('wled-layered-fx.patch')
 run(sys.executable, str(ROOT/'tools/embed.py'),cwd=ROOT)
 run('node', str(ROOT/'tests/preview.cjs'),cwd=ROOT)
 

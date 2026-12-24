@@ -2467,6 +2467,7 @@ function setEffectParameters(idx)
 			slider.parentElement.classList.add('hide');
 	});
 
+	gId('fxopt').classList.toggle('gdLayerOptions',gdLayered(idx));
 	if (slOnOff.length > 5) { // up to 3 checkboxes
 		gId('fxopt').classList.remove('fade');
 		d.querySelectorAll("#sliders .ochkl").forEach((check, i)=>{
@@ -2474,6 +2475,12 @@ function setEffectParameters(idx)
 			if (5+i<slOnOff.length && slOnOff[5+i]!=='') {
 				if (slOnOff.length>5+i && slOnOff[5+i]!="!") text = slOnOff[5+i];
 				check.setAttribute("title", text);
+				check.querySelector('input').setAttribute('aria-label',text);
+				if(gdLayered(idx)){
+				 let label=check.querySelector('.gdLayerOptionName');
+				 if(!label){label=d.createElement('span');label.className='gdLayerOptionName';check.append(label)}
+				 label.textContent=text;
+				}
 				check.classList.remove('hide');
 			} else
 				check.classList.add('hide');
@@ -4449,6 +4456,7 @@ let gdKey,gdCat='',gdSound;
 // Effect families. An effect goes in the first family that matches its flags or name; sections
 // are shown in GD_SECTIONS order.
 const GD_CATS=[
+ ['layered','Layered',n=>/^Layered /i.test(n)],
  ['architectural','Architectural',n=>/^Architectural /i.test(n)],
  ['audio','Sound reactive',(n,f)=>/[vf]/.test(f)],
  ['matrix','Matrix',(n,f)=>f.includes('2')&&!f.includes('1')],
@@ -4459,7 +4467,7 @@ const GD_CATS=[
  ['motion','Motion',n=>/chase|scan|wipe|run|sweep|comet|wave|railway|ball|sinelon|juggle|tetrix|loading|percent|dots|stream|lighthouse|android|pacman|icu|spots|hourglass|spray|balance|washing|saw|theater|chunchun|oscillate|phased|sine|shadows|bounc/i.test(n)],
  ['ambient','Calm',n=>/fade|breathe|solid|blend|slow|smooth|random colors|dynamic/i.test(n)],
  ['other','More',()=>true]];
-const GD_SECTIONS=['rainbow','architectural','nature','sparkle','motion','flash','ambient','audio','matrix','other'];
+const GD_SECTIONS=['rainbow','architectural','layered','nature','sparkle','motion','flash','ambient','audio','matrix','other'];
 const GD_ICON={
  audio:'<svg viewBox="0 0 24 24"><path d="M4 10v4M8 6v12M12 3v18M16 7v10M20 10v4"/></svg>',
  pal:'<svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.6-.8 1.6-1.6 0-1-.8-1.3-.8-2.2 0-.9.7-1.6 1.6-1.6H17a4 4 0 0 0 4-4C21 6.8 17 3 12 3Z"/><path d="M7.5 11.5h.01M10 7.5h.01M15 7.5h.01" stroke-width="3"/></svg>',
@@ -4679,7 +4687,7 @@ function gdDot(id,i,t){
    case 214:b=.2+.8*max(0,sin(i*.9-t*12))*abs(s);c=i*15+h;break;
    case 215:b=max(0,1-abs(d-a*10)/1.5);c=h+d*20;break;
    case 216:b=0;for(let n=0;n<5;n++)if(abs(i-n*4-2-1.5*sin(t*5+n))<.8){b=1;c=n*72;break}break;
-   case 223:case 224:case 225:case 226:case 227:return [174,1]; // rendered by gdArchRGB below
+   case 223:case 224:case 225:case 226:case 227:case 228:case 229:case 230:case 231:return [174,1]; // rendered by gdArchRGB below
    default:return null
  }
  return [c,Number(b)];
@@ -4710,11 +4718,97 @@ function gdArchRGB(id,i,n,t,k={}){
  const fg=k.pal?k.pal(color/255):main.map((x,j)=>x+(accent[j]-x)*color/255);
  return fg.map((x,j)=>Math.round(bg[j]*background+(x-bg[j]*background)*level/255));
 }
+// Layered compositor: same scene table, clocks, masks and integer blend math
+// as LayeredFX.h. Prepare once per frame rather than allocating per pixel.
+function gdLayered(id){return id>=228&&id<=231}
+function gdLayerPreset(id,k={}){
+ const cl=(v,m)=>Math.max(0,Math.min(m,Math.floor(v))),f=Math.floor;
+ const sx=cl(k.sx??80,255),ix=cl(k.ix??80,255),color=cl(k.c1??50,255),pulse=cl(k.c2??22,255),secondary=cl(k.c3??13,31);
+ const w=1+f(ix*31/255),half=f((w+1)/2),longer=w*2,longGap=Math.min(longer,63),gap=w+2,narrow=1+f(w/3),density=4+w;
+ const first=sx*24,second=secondary*200,detail=secondary*48,slowColor=f(color/2),slowPulse=f(pulse/2);
+ // pattern, direction, blend, color source, width, gap, motion, color/pulse rates,
+ // pulse min/max, opacity, spatial/color/pulse offsets, density
+ let layers,background=32;
+ switch(id){
+  case 228:layers=[
+   [1,0,0,3,w,half,first,color,pulse,140,255,210,0,0,32,0],
+   [3,1,1,3,half,gap,second,slowColor,slowPulse,100,255,180,64,128,160,0],
+   [5,0,2,2,1,gap,detail,0,slowPulse,120,255,190,81,0,64,density]];break;
+  case 229:layers=[
+   [4,0,0,0,w,half,f(first/4),0,slowPulse,190,255,255,0,0,96,0],
+   [3,2,2,3,half,gap,second,color,pulse,105,255,215,0,45,32,0],
+   [2,0,3,2,longer,w,detail,0,slowPulse,90,255,100,128,0,200,0]];break;
+  case 230:background=48;layers=[
+   [2,0,0,3,longer,half,first,color,slowPulse,150,255,235,0,0,64,0],
+   [2,1,2,3,w,longGap,second,slowColor,pulse,100,255,190,76,128,140,0],
+   [4,0,1,2,narrow,gap,detail,0,slowPulse,120,255,105,140,0,32,0]];break;
+  case 231:layers=[
+   [1,2,0,3,w,gap,first,color,pulse,90,255,205,0,25,20,0],
+   [3,3,1,2,half,w,second,0,slowPulse,135,255,230,100,0,80,0],
+   [5,2,2,0,1,half,detail,0,pulse,130,255,215,170,0,180,density*2]];break;
+  default:return {background:0,layers:[]};
+ }
+ if(k.o1)layers[1][11]=0;
+ if(k.o2)layers[2][11]=0;
+ if(k.o3)layers[1][1]^=1;
+ return {background,layers};
+}
+function gdLayerTri(p){return p<128?p*2:(255-p)*2}
+function gdLayerMul(a,b){return Math.floor(a*b/255)}
+function gdLayerLerp(a,b,f){return Math.floor((a*(255-f)+b*f)/255)}
+function gdLayerPrepare(id,t,k={}){
+ const scene=gdLayerPreset(id,k),ms=Math.floor(t*1000)>>>0;
+ return {background:scene.background,layers:scene.layers.map(l=>{
+  const width=l[4]*256,period=(l[4]+l[5])*256,travel=Math.floor(ms*l[6]/1000);
+  return {l,width,period,shift:(travel+Math.floor(l[12]*period/256))%period,
+   hue:(l[13]+Math.floor(ms*l[7]/1000))%256,
+   envelope:l[8]?gdLayerLerp(l[9],l[10],gdLayerTri((l[14]+Math.floor(ms*l[8]/1000))%256)):l[10],
+   sparkleTick:Math.floor(travel/256)>>>0,sparkleGlow:l[6]?gdLayerTri(travel%256):255};
+ })};
+}
+function gdLayerCoord(d,i,n){
+ if(d===1)return n-1-i;
+ if(d===2||d===3){const dist=Math.floor(Math.abs(2*i-(n-1))/2);return d===2?dist:Math.floor((n-1)/2)-dist;}
+ return i;
+}
+function gdLayerHash(x){x=Math.imul(x^(x>>>16),0x7feb352d);x=Math.imul(x^(x>>>15),0x846ca68b);return (x^(x>>>16))>>>0}
+function gdLayerSample(f,i,n){
+ const l=f.l;if(!n||i>=n||i<0||!l[11])return [0,0];
+ const pos=gdLayerCoord(l[1],i,n),q=pos*256,phase=(q+f.period-f.shift)%f.period;
+ const color=(f.hue+Math.floor(phase*255/f.period)+Math.floor(q/f.period)*73)%256;
+ let shape=0;
+ switch(l[0]){
+  case 0:shape=255;break;
+  case 1:shape=phase<f.width?255:0;break;
+  case 2:shape=gdLayerTri(Math.floor(phase*256/f.period));break;
+  case 3:shape=phase<f.width?1+Math.floor(phase*254/f.width):0;break;
+  case 4:shape=phase<f.width?gdLayerTri(Math.floor(phase*256/f.width)):0;break;
+  case 5:shape=(gdLayerHash(pos^Math.imul(f.sparkleTick,0x9e3779b9)^(l[12]<<16))&255)<l[15]?f.sparkleGlow:0;break;
+ }
+ return [color,gdLayerMul(shape,gdLayerMul(l[11],f.envelope))];
+}
+function gdLayerBlend(b,t,a,mode){
+ if(mode===0)return gdLayerLerp(b,t,a);
+ const x=gdLayerMul(t,a);
+ return mode===1?Math.min(255,b+x):mode===2?b+gdLayerMul(255-b,x):Math.max(b,x);
+}
+function gdLayerRGB(frame,i,n,k={}){
+ if(!n||i>=n||i<0||!frame.layers.length)return [0,0,0];
+ const main=k.c1||[55,180,255],accent=k.accent?.some(x=>x>0)?k.accent:main,bg=k.bg||[0,0,0];
+ let out=bg.map(x=>gdLayerMul(x,frame.background));
+ for(const f of frame.layers){
+  const [index,alpha]=gdLayerSample(f,i,n);if(!alpha)continue;
+  const source=f.l[3];
+  const fg=source===0?main:source===1?bg:source===2?accent:k.pal?k.pal(index/255).map(Math.floor):main.map((x,j)=>gdLayerLerp(x,accent[j],index));
+  out=out.map((b,j)=>gdLayerBlend(b,fg[j],alpha,f.l[2]));
+ }
+ return out;
+}
 function gdPaint(canvas,t){
- const id=canvas.fx,ctx=canvas.getContext('2d');
+ const id=canvas.fx,ctx=canvas.getContext('2d'),layerFrame=gdLayered(id)?gdLayerPrepare(id,t,canvas.look?.arch):null;
  ctx.clearRect(0,0,200,40);
  for(let i=0;i<20;i++){
-  if(gdArch(id)){ctx.fillStyle='rgb('+gdArchRGB(id,i,20,t,canvas.look)+')';ctx.beginPath();ctx.arc(5+i*10,20,4,0,7);ctx.fill();continue;}
+  if(layerFrame||gdArch(id)){ctx.fillStyle='rgb('+(layerFrame?gdLayerRGB(layerFrame,i,20,canvas.look):gdArchRGB(id,i,20,t,canvas.look))+')';ctx.beginPath();ctx.arc(5+i*10,20,4,0,7);ctx.fill();continue;}
   let o=gdDot(id,i,t),x=i/20;
   if(!o){canvas.remove();return}
   let [c,b]=o;
@@ -4745,7 +4839,7 @@ function gdPalette(id=selectedPal,slot=gdRGB){
  };
 }
 function gdLook(id){
- const arch={sx:+gId('sliderSpeed').value,ix:+gId('sliderIntensity').value,c1:+gId('sliderC1').value,c2:+gId('sliderC2').value,c3:+gId('sliderC3').value};
+ const arch={sx:+gId('sliderSpeed').value,ix:+gId('sliderIntensity').value,c1:+gId('sliderC1').value,c2:+gId('sliderC2').value,c3:+gId('sliderC3').value,o1:gId('checkO1').checked,o2:gId('checkO2').checked,o3:gId('checkO3').checked};
  let key=selectedPal+'|'+!!(typeof palettesData==='object'&&palettesData&&palettesData[selectedPal])+'|'+[0,1,2].map(gdRGB).join('|')+'|'+selectedFx+'|'+Object.values(arch).join(',');
  if(key!==gdLookKey){gdLookKey=key;gdLooks={};gdPal=gdPalette()}
  if(!gdLooks[id]){
@@ -4887,11 +4981,11 @@ function gsChanges(){
 let gsLooks={};
 function gsLookOf(g){
 	let col=[0,1,2].map(i=>Array.isArray(g.col?.[i])&&g.col[i].length>=3?g.col[i].slice(0,3):[0,0,0]);
-	let key=[g.fx,g.pal,col.join(),!!(isObj(palettesData)&&palettesData[g.pal]),...(gdArch(g.fx)?[g.sx,g.ix,g.c1,g.c2,g.c3]:[])].join('|');
+	let key=[g.fx,g.pal,col.join(),!!(isObj(palettesData)&&palettesData[g.pal]),...((gdArch(g.fx)||gdLayered(g.fx))?[g.sx,g.ix,g.c1,g.c2,g.c3,g.o1,g.o2,g.o3]:[])].join('|');
 	if(gsLooks[key])return gsLooks[key];
 	if(Object.keys(gsLooks).length>200)gsLooks={};
 	let fd=Array.isArray(fxdata)&&fxdata[g.fx]||'',o=fd.split(';'),p=fd?(o[2]||'').split(',')[0]:'!',cols=fd?(o[1]||'').split(','):['!','!','!'];
-	return gsLooks[key]={c0:col[0],c1:cols[0]?col[0]:null,bg:cols[1]&&col[1].some(v=>v>0)?col[1]:null,pal:p&&isNaN(p)?gdPalette(g.pal,i=>col[i]):null,accent:col[2],arch:gdArch(g.fx)?{sx:g.sx,ix:g.ix,c1:g.c1,c2:g.c2,c3:g.c3}:undefined};
+	return gsLooks[key]={c0:col[0],c1:cols[0]?col[0]:null,bg:cols[1]&&col[1].some(v=>v>0)?col[1]:null,pal:p&&isNaN(p)?gdPalette(g.pal,i=>col[i]):null,accent:col[2],arch:(gdArch(g.fx)||gdLayered(g.fx))?{sx:g.sx,ix:g.ix,c1:g.c1,c2:g.c2,c3:g.c3,o1:g.o1,o2:g.o2,o3:g.o3}:undefined};
 }
 function gsHsl(h,sat,l){h=((h%360)+360)%360/30;let a=sat*Math.min(l,1-l),f=n=>{let k=(n+h)%12;return 255*(l-a*Math.max(-1,Math.min(k-3,9-k,1)))};return [f(0),f(8),f(4)]}
 function gsDotRGB(fx,i,t,k){
@@ -4915,7 +5009,7 @@ function gsCompose(t){
 		let e=Math.min(s.stop,N),len=e-s.start;
 		if(!g.on||!(g.bri>0)||len<=0)continue;
 		let k=gsLookOf(g),grp=Math.max(1,s.grp||1),step=grp+(s.spc||0),VL=Math.ceil(len/step),vl=s.mi?Math.ceil(VL/2):VL;
-		let tt=t*(.35+(g.sx??128)/170),op=(g.bri??255)/255,bm=g.bm|0,f=GS_MIX[bm]||GS_MIX[0],dots=[];
+		let tt=t*(.35+(g.sx??128)/170),op=(g.bri??255)/255,bm=g.bm|0,f=GS_MIX[bm]||GS_MIX[0],dots=[],layerFrame=gdLayered(g.fx)?gdLayerPrepare(g.fx,t,k.arch):null;
 		for(let li=0;li<len;li++){
 			if(li%step>=grp)continue; // spacing leaves the layers below visible
 			let v=Math.floor(li/step);
@@ -4923,7 +5017,7 @@ function gsCompose(t){
 			if(s.rev)v=vl-1-v;
 			// The simulation has 20 dots; on longer segments blend between neighbours so it isn't blocky.
 			let q=vl>40?gsC(v/vl*20-.5,0,19):Math.min(19,Math.floor(v/vl*20)),i=Math.floor(q),fr=q-i,dot=n=>dots[n]||(dots[n]=gsDotRGB(g.fx,n,tt,k));
-			let top=gdArch(g.fx)?gdArchRGB(g.fx,v,vl,t,k):fr>0&&i<19?dot(i).map((c,j)=>c+(dot(i+1)[j]-c)*fr):dot(i),px=out[s.start+li];
+			let top=layerFrame?gdLayerRGB(layerFrame,v,vl,k):gdArch(g.fx)?gdArchRGB(g.fx,v,vl,t,k):fr>0&&i<19?dot(i).map((c,j)=>c+(dot(i+1)[j]-c)*fr):dot(i),px=out[s.start+li];
 			let m=bm===16?(top.some(x=>x>4)?top:px):top.map((a,j)=>f(a,px[j]));
 			out[s.start+li]=px.map((b,j)=>b+(m[j]-b)*op);
 		}
@@ -4991,9 +5085,9 @@ function gsFxOpen(keys){
 		gId('gsFxList').onclick=e=>{let b=e.target.closest('[data-fx]');if(b)gsFxSet(+b.dataset.fx)};
 		gId('gsFxAdj').addEventListener('change',e=>{
 			let el=e.target,k=el.dataset.s;if(!k)return;
-			requestJson({seg:gsFxSegs().map(g=>({id:g.id,[k]:+el.value}))});
+			requestJson({seg:gsFxSegs().map(g=>({id:g.id,[k]:el.type==='checkbox'?el.checked:+el.value}))});
 		});
-		gId('gsFxAdj').addEventListener('input',e=>{let o=e.target.dataset.s&&gId('gsFxAdj').querySelector(`output[for="${e.target.id}"]`);if(o)o.value=Math.round(e.target.value/2.55)+'%'});
+		gId('gsFxAdj').addEventListener('input',e=>{let o=e.target.dataset.s&&gId('gsFxAdj').querySelector(`output[for="${e.target.id}"]`);if(o)o.value=Math.round(e.target.value*100/(+e.target.max||255))+'%'});
 		s.addEventListener('close',()=>{gsFxK=[];gsFxObs.disconnect();gsFxSeen.clear()});
 	}
 	gId('gsFxQ').value='';
@@ -5021,7 +5115,7 @@ function gsFxFill(force){
 	gId('gsFxList').querySelectorAll('[data-fx]').forEach(b=>b.setAttribute('aria-selected',+b.dataset.fx===g.fx));
 	let adj=gId('gsFxAdj'),key=g.fx+'|'+gsFxK.join();
 	if(!force&&adj.dataset.k===key){ // only follow the values, so a slider being dragged isn't replaced
-		adj.querySelectorAll('[data-s]').forEach(e=>{if(e!==d.activeElement&&g[e.dataset.s]!=null){e.value=g[e.dataset.s];if(e.type==='range')gsFill(e)}});
+		adj.querySelectorAll('[data-s]').forEach(e=>{if(e!==d.activeElement&&g[e.dataset.s]!=null){if(e.type==='checkbox')e.checked=!!g[e.dataset.s];else e.value=g[e.dataset.s];if(e.type==='range')gsFill(e)}});
 		return;
 	}
 	adj.dataset.k=key;
@@ -5032,6 +5126,11 @@ function gsFxFill(force){
 		let v=g[k]??128,max=k==='c3'?31:255,id='gsFx_'+k;
 		h+=`<label class="gsLbl" for="${id}">${esc(n==='!'?def:n)} <output for="${id}">${Math.round(v/max*100)}%</output></label><input id="${id}" type="range" class="noslide gsR" min="0" max="${max}" value="${v}" data-s="${k}" style="--p:${v/max*100}%">`;
 	});
+	if(gdLayered(g.fx)){
+	 ['o1','o2','o3'].forEach((k,i)=>{
+	  if(names[5+i])h+=`<label class="gsLayerToggle"><input type="checkbox" data-s="${k}"${g[k]?' checked':''}> ${esc(names[5+i])}</label>`;
+	 });
+	}
 	if(caps.pal){
 		let pals=[...gId('pallist').querySelectorAll('.lstI[data-id]')].map(r=>[+r.dataset.id,r.querySelector('.lstIname')?.textContent.trim()]).filter(x=>x[1]);
 		if(pals.length)h+=`<label class="gsF">Palette<select data-s="pal">${pals.map(([id,n])=>`<option value="${id}"${id===g.pal?' selected':''}>${esc(n)}</option>`).join('')}</select></label>`;
@@ -5065,7 +5164,7 @@ setInterval(()=>{
 	let g=gsFxSegs()[0];if(!g)return;
 	let t=gdMotion.matches?.35:performance.now()/1600,pv=gId('gsFxPv');
 	for(let c of gsFxSeen){if(!c.isConnected)continue;c.look=gsLookOf({...g,fx:c.fx});gdPaint(c,t)}
-	if(pv){pv.fx=g.fx;pv.look=gsLookOf(g);if(gdDot(g.fx,0,0))gdPaint(pv,gdArch(g.fx)?t:t*(.35+(g.sx??128)/170));else{let x=pv.getContext('2d');x.fillStyle=`rgb(${pv.look.c0})`;x.fillRect(0,0,200,40)}}
+	if(pv){pv.fx=g.fx;pv.look=gsLookOf(g);if(gdDot(g.fx,0,0))gdPaint(pv,(gdArch(g.fx)||gdLayered(g.fx))?t:t*(.35+(g.sx??128)/170));else{let x=pv.getContext('2d');x.fillStyle=`rgb(${pv.look.c0})`;x.fillRect(0,0,200,40)}}
 },100);
 
 // ---------- analysis ----------
