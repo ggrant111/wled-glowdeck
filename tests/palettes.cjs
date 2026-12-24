@@ -92,6 +92,7 @@ function device(){
   assert.deepEqual(await S(p),[[0,'#ff0000'],[128,'#00ff00'],[255,'#0000ff']],'Undo goes all the way back');
   // The wheel
   await p.click('.k >> nth=1',{position:{x:22,y:28}});
+  await p.locator('#pk').evaluate(e=>e.scrollIntoView({block:'end'}));await wait(p);
   const w=await p.locator('.IroWheel').boundingBox();await p.mouse.click(w.x+w.width/2,w.y+w.height*.85);
   assert.notEqual((await S(p))[1][1],'#00ff00');await p.click('#un');assert.equal((await S(p))[1][1],'#00ff00');
   await p.click('#rm');assert.equal((await S(p)).length,2);
