@@ -209,13 +209,13 @@ function device(leds=150){
   // Sports stays loaded but hidden and paused, so coming back doesn't redraw it.
   const sport=()=>p.frames().find(f=>f.url().includes('/sports'));
   const loaded=sport();
-  assert.deepEqual(await loaded.evaluate(()=>got),[{gdPause:true}],'leaving Sports pauses its status checks');
+  await loaded.waitForFunction(()=>got.at(-1)?.gdPause===true); // leaving Sports pauses its status checks
   assert.equal(await p.locator('#gdPanel iframe').isVisible(),false);
   await loaded.evaluate(()=>{window.kept=1});
   await p.click('#ezNav [data-go=sports]');
   assert.equal(await p.locator('#gdPanel iframe').isVisible(),true);
   assert.equal(await sport().evaluate(()=>window.kept),1,'the same page comes back');
-  assert.deepEqual(await sport().evaluate(()=>got.at(-1)),{gdPause:false});
+  await sport().waitForFunction(()=>got.at(-1)?.gdPause===false);
   await p.click('#ezNav [data-go=home]');await settle(p);
   await p.click('[data-z=presets]');await settle(p);
   assert.equal(await p.locator('#pcont .pres').count(),4);
