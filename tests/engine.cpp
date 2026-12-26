@@ -391,7 +391,44 @@ static void sports() {
   }
 }
 
+// Both teams: the other club's events are celebrated too and marked as theirs.
+static void bothTeams() {
+  Match m;
+  auto see=[&](uint32_t t,Kind kind=Hockey){m.engine.observe(m.g,t,0,false,kind,true);m.engine.tick(t,0);};
+  m.g.strength=Even;
+  see(0);
+  m.g.awayScore=1;see(10000);
+  assert(m.engine.visible()==Goal && m.engine.theirs());
+  m.g.homeScore=1;see(15000);   // an answer replaces it with our own goal
+  assert(m.engine.visible()==Goal && !m.engine.theirs());
+  m.at(30000,None);
+  m.g.strength=Kill;see(30000);
+  assert(m.engine.visible()==Advantage && m.engine.theirs());
+  m.g.strength=Power;see(40000);
+  assert(m.engine.visible()==Advantage && !m.engine.theirs());
+  // A new choice drops the running event and anything waiting for the TV delay.
+  m.g.homeScore=2;m.engine.observe(m.g,50000,20,false,Hockey,true);
+  assert(m.engine.pending());
+  m.engine.retarget(false);
+  m.at(80000,None);
+  m.g.strength=Even;see(90000);
+  m.g.phase=Final;m.g.awayScore=5;see(100000);
+  assert(m.engine.visible()==Goal && m.engine.theirs());
+  m.at(112000,Win);              // the score first, then their win
+  assert(m.engine.theirs());
+
+  Match f;
+  auto play=[&](uint32_t t,Kind kind){f.engine.observe(f.g,t,0,false,kind,true);f.engine.tick(t,0);};
+  f.g.strength=Even;
+  play(0,Football);
+  f.g.awayScore=3;play(10000,Football);
+  assert(f.engine.visible()==Shootout && f.engine.theirs());
+  f.g.awayScore=10;play(30000,Football);
+  assert(f.engine.visible()==Goal && f.engine.theirs());
+}
+
 int main() {
+  bothTeams();
   teamColors();
   confirmation();
   gameClock();

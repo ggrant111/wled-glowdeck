@@ -51,8 +51,9 @@ struct AsyncWebServerRequest {
   bool tight=false;
   bool hasParam(String){return tight;}
   String host(){return "local";}
-  bool hasHeader(String){return true;}
-  auto getHeader(String name){header=name=="Origin"?"http://local":"1";return this;}
+  String match,etag,cache; // If-None-Match from the browser, then the reply's headers
+  bool hasHeader(String name){return name!="If-None-Match"||match.length();}
+  auto getHeader(String name){header=name=="Origin"?"http://local":name=="If-None-Match"?match:"1";return this;}
   String value(){return header;}
   auto client(){return this;}
   int remoteIP(){return 1;}
@@ -61,7 +62,8 @@ struct AsyncWebServerRequest {
   String mime,payload;
   void send(int n,String type,String data){code=n;mime=type;payload=data;}
   void send(AsyncWebServerRequest*){}
-  void addHeader(String,String){}
+  void addHeader(String name,String v){if(name=="ETag")etag=v;if(name=="Cache-Control")cache=v;}
+  auto beginResponse(int n){code=n;body.clear();return this;}
   auto beginResponse_P(int,String,const uint8_t*,size_t){body.clear();return this;}
   template<class F> auto beginResponse(String,size_t n,F cb){
     body.resize(n);
@@ -138,6 +140,15 @@ int main(int argc,char** argv){
   assert(q.body==Bytes(a.begin()+64,a.begin()+64+h.mainSize));
   page(&q,true);
   assert(q.body==Bytes(a.begin()+64+h.mainSize,a.end()-32));
+  // The browser keeps both pages and only asks whether they changed.
+  assert(q.cache=="no-cache" && q.etag.length()==20);
+  const String sportsTag=q.etag;
+  q.match=sportsTag;q.code=200;
+  page(&q,true);
+  assert(q.code==304 && q.body.empty() && q.etag==sportsTag && q.cache=="no-cache");
+  page(&q,false); // the other page has its own tag
+  assert(!q.body.empty() && q.etag!=sportsTag);
+  q.match="";
   receive(&q,a.data(),300,0,a.size());
   q.disconnect();
   assert(!writer && !files.count(staging));

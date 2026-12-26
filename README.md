@@ -107,6 +107,8 @@ Keep the controller powered and online. Tap **Stop & restore** to return to your
 
 **Lights ahead of the TV?** Increase **TV delay** on the Sports page. If they’re late, reduce it. The default is 20 seconds.
 
+**Watching with fans of both teams?** Under **Celebrate** on the Sports page, choose **My team**, **Home**, **Away** or **Both**. With **Both**, each team’s scores and wins light up in its own colors. You can change it during a game.
+
 **Want a goal horn?** Wire an I2S amplifier (NS4168 or MAX98357A) and a small speaker, then set it up under **Sports → Sound**. GlowDeck plays a sound with each event, in sync with the lights. You can use the built-in horn, whistle, buzzer and fanfare, or upload your own clips. See the [speaker wiring guide](docs/SOUND.md).
 
 ## Update from GitHub

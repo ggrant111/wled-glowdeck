@@ -63,8 +63,13 @@ function ezLeave(at,push){
  if(isInfo)toggleInfo();
  if(isNodes)toggleNodes();
  const panel=gId('gdPanel');
- if(at==='sports')gdSports();
- else if(panel.firstChild){panel.replaceChildren();delete panel.dataset.host}
+ // Sports stays loaded behind the other screens, so coming back is instant. Its status checks
+ // pause meanwhile. Another controller's page may be older and unable to pause, so drop that one.
+ const away=at!=='sports',f=panel.querySelector('iframe');
+ if(!away)gdSports();
+ else if(f&&f.dataset.origin!==location.origin||!f&&panel.firstChild)gdSportsDrop();
+ panel.inert=away;
+ gdSportsPause(away);
  _C.inert=at!=='presets'&&at!=='segments';
  if(at==='segments')setTimeout(gsRender);
  if(at==='schedule'){if(!sc.ok&&!sc.loading&&lastinfo.ver&&!gdBusy)scLoad();scRender()}

@@ -1628,7 +1628,7 @@ async function gdSwitch(host, row) {
 	try {await loadDevice();}
 	catch(e) {showToast("Could not load the controller: " + e, true);}
 	scAfterLoad();
-	if (gId('gdPanel').firstChild) gdSports();
+	if (ez.at === 'sports') gdSports(); else gdSportsDrop();
 	gdDone();
 }
 // ---------- Sports tab ----------
@@ -1675,14 +1675,26 @@ function gdSportsShow(src) {
 	const panel = gId('gdPanel');
 	let f = panel.querySelector('iframe');
 	const url = new URL(src, location.href);
-	if (f && f.src === url.href) return;
+	// The theme changes by message, so the same page with another theme needs no reload.
+	if (f && f.src.split('?')[0] === url.href.split('?')[0]) return;
 	f?.remove();
 	f = d.createElement('iframe');
 	f.title = 'GlowDeck Sports';
 	f.dataset.origin = url.origin;
 	f.src = url.href;
-	f.addEventListener('load', () => f.dataset.ready = 1, {once: true});
+	f.addEventListener('load', () => {f.dataset.ready = 1; if (ez.at !== 'sports') gdSportsPause(true);}, {once: true});
 	panel.appendChild(f);
+}
+
+function gdSportsDrop() {
+	const panel = gId('gdPanel');
+	panel.replaceChildren();
+	panel.style.removeProperty('--sb');
+	delete panel.dataset.host;
+}
+function gdSportsPause(on) {
+	const f = gId('gdPanel').querySelector('iframe');
+	if (f?.dataset.ready) f.contentWindow.postMessage({gdPause: on}, f.dataset.origin);
 }
 
 function gdSportsBar(html, actions, tone) {
@@ -4696,7 +4708,7 @@ const gdObserver=new IntersectionObserver(entries=>{
  }
 });
 setInterval(()=>{
- if(d.hidden || gId('gdPanel').firstChild || ez.at!=='look')return;
+ if(d.hidden || ez.at!=='look')return;
  let still=gdMotion.matches;
  for(let el of gdVisible){el.look=gdLook(el.fx);if(!still||gdPainted!==gdLookKey)gdPaint(el,still?.35:performance.now()/1600)}
  gdPainted=gdLookKey;
