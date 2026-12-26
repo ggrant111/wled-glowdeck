@@ -56,6 +56,15 @@ static void setOrder(gd::Sports& app,int order) {
   app.readFromJsonState(root);
   tick(app);
 }
+static void setCheer(gd::Sports& app,int cheer) {
+  DynamicJsonDocument request(256);
+  JsonObject root=request.to<JsonObject>();
+  auto obj=root.createNestedObject("glowdeck");
+  obj["cmd"]="cheer";
+  obj["cheer"]=cheer;
+  app.readFromJsonState(root);
+  tick(app);
+}
 static JsonObject status(gd::Sports& app) {
   static DynamicJsonDocument info(8192);
   auto root=info.to<JsonObject>();
@@ -1056,6 +1065,49 @@ static void sounds() {
     clipFiles.clear();
   }
 }
+// DAL is followed and at home, WSH is away. WSH's goal is an opponent goal, then the celebrated
+// team's goal, then one of two teams' goals. The score goes 0-0, then the away side scores.
+static void cheering() {
+  auto away=[](int n){string s=game("1551");const auto at=s.find("\"score\":0");return s.replace(at,9,"\"score\":"+std::to_string(n));};
+  const char* goalFx="\"fx\":28";
+  for(int cheer=0;cheer<4;++cheer) {
+    gd::Sports app;
+    app.setup();
+    send(app,"start","DAL");
+    tick(app);
+    reply(app,scores,schedule("1551"));
+    setCheer(app,9); // out of range: ignored
+    assert(status(app)["cheer"]==0);
+    setCheer(app,cheer);
+    assert(status(app)["cheer"]==cheer);
+    tick(app,10000);
+    reply(app,landing,away(0));
+    tick(app,10000);
+    reply(app,landing,away(1));
+    tick(app,250);
+    const string shown=status(app)["active"].as<string>();
+    // Home is DAL here, so "home" and "my team" agree. looks[2] is the celebrated goal.
+    assert(shown==(cheer<2?"against":"goal"));
+    assert(status(app)["theirs"].as<bool>()==(cheer==3));
+    assert((current.find(goalFx)!=string::npos)==(cheer>=2));
+    const uint32_t goal=status(app)["looks"][2][1].as<uint32_t>()|status(app)["looks"][2][3].as<uint32_t>();
+    const bool red=current.find("[200,16,46")!=string::npos, green=current.find("[0,104,71")!=string::npos;
+    assert(red && (cheer<2 || !green));
+    assert(goal);
+    // DAL's answer: celebrated for my team, home and both. An opponent goal when WSH is chosen.
+    tick(app,10000);
+    string both=away(1);
+    const auto at=both.rfind("\"score\":0");
+    both.replace(at,9,"\"score\":1");
+    reply(app,landing,both);
+    tick(app,250);
+    assert(status(app)["active"].as<string>()==(cheer==2?"against":"goal"));
+    assert(status(app)["theirs"]==false && current.find("[0,104,71")!=string::npos);
+    send(app,"stop");
+    tick(app);
+    tick(app,2000);
+  }
+}
 int main() {
   snapshotFields();
   branding();
@@ -1076,6 +1128,7 @@ int main() {
   phoneAlerts();
   testWhileArmed();
   sounds();
+  cheering();
   std::cout<<"GlowDeck controller tests passed ("<<urls.size()<<" requests, "
            <<writes<<" light writes)\n";
 }

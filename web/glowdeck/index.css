@@ -1463,7 +1463,7 @@ button:active:not(:disabled) {transform:scale(.96)}
 #gdSportsBar.bad {box-shadow:inset 3px 0 var(--c-r)}
 #gdSportsBar.wait p::before {content:'';display:inline-block;width:8px;height:8px;margin-right:8px;border-radius:50%;background:var(--accent);animation:gdPulse 1s ease-in-out infinite alternate}
 @keyframes gdPulse {to {opacity:.25}}
-body:has(#gdSportsBar):not(:has(#gdPanel iframe)) .container {visibility:hidden}
+body:has(#gdPanel:not([inert]) #gdSportsBar):not(:has(#gdPanel iframe)) .container {visibility:hidden}
 #cv {background:var(--c-1);font-size:var(--gd-fs-base)}
 
 .row {display:flex;align-items:center;justify-content:space-between;gap:6px}

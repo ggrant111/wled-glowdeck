@@ -139,6 +139,17 @@ label{margin:14px 0 6px;font-size:var(--gd-fs-base);font-weight:500}
 #seglist label{display:flex;align-items:center;gap:12px;margin:0;padding:10px 12px;min-height:48px;border:1px solid var(--line);border-radius:var(--gd-r-m);background:var(--control);cursor:pointer}
 #seglist label:has(:checked){border-color:var(--ok)}
 #seglist input{flex:none;width:20px;height:20px;min-height:0;margin:0}
+#cheer{border:0;margin:18px 0 0;padding:0;min-width:0}
+#cheer legend{padding:0;margin-bottom:8px;font-size:var(--gd-fs-base);font-weight:600}
+#cheer>div{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;padding:4px;border-radius:var(--gd-r-l);background:var(--control)}
+#cheer label{display:grid;place-content:center;justify-items:center;margin:0;min-height:48px;padding:4px 2px;border-radius:var(--gd-r-m);font-size:var(--gd-fs-m);font-weight:600;color:var(--ink);cursor:pointer;text-align:center}
+#cheer label:has(:checked){background:var(--lime);color:var(--gd-on-brand)}
+#cheer label:has(:focus-visible){outline:2px solid var(--ok);outline-offset:2px}
+#cheer label:has(:disabled){cursor:default;opacity:.6}
+#cheer input{position:absolute;width:1px;height:1px;opacity:0;margin:0}
+#cheer label small{color:inherit;font-size:var(--gd-fs-xs);font-weight:500}
+#cheer label small:empty{display:none}
+#cheerhelp{display:block;margin-top:8px}
 #order legend{padding:0;margin-bottom:6px;font-size:var(--gd-fs-base);font-weight:500}
 #order label{display:flex;align-items:center;gap:12px;margin:0;padding:10px 12px;min-height:52px;border:1px solid var(--line);border-radius:var(--gd-r-m);background:var(--control);cursor:pointer}
 #order label:has(:checked){border-color:var(--ok);box-shadow:inset 0 0 0 1px var(--ok)}
@@ -252,6 +263,10 @@ h2{margin:0;font-size:var(--gd-fs-base)}
 <div class="club"><span id="home">HOME</span><b id="hs"></b><small>Home</small></div>
 </div>
 <div id="strip" aria-hidden="true"><div></div></div>
+<fieldset id="cheer" hidden><legend>Celebrate</legend>
+<div><label><input type="radio" name="cheer" value="0">My team<small></small></label><label><input type="radio" name="cheer" value="1">Home<small></small></label><label><input type="radio" name="cheer" value="2">Away<small></small></label><label><input type="radio" name="cheer" value="3">Both<small></small></label></div>
+<small id="cheerhelp"></small>
+</fieldset>
 <button id="start" disabled class="primary"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3Q5 1 7 2L21 11Q22 12 21 13L7 22Q5 23 5 21Z"/></svg>Start game lights</button><button id="stop" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4H20V20H4Z"/></svg>Stop &amp; restore</button>
 <div class="row note"><small id="more">Your lights follow the game, then go back to normal.</small><small id="lightstatus">Checking…</small></div>
 <small id="hold"></small><small id="action" role="status"></small><small id="sharing" role="status"></small><small id="error" class="bad" role="alert"></small>
@@ -401,6 +416,8 @@ if(self!==top){
  document.querySelectorAll('a').forEach(a=>a.target='_top');
  addEventListener('message',e=>{
    if(e.source!==parent)return;
+   // GlowDeck keeps this page while another screen is open, and stops its status checks.
+   if('gdPause' in Object(e.data)){paused=!!e.data.gdPause;clearTimeout(timer);if(!paused)poll()}
    // The theme is harmless, so a GlowDeck app on another controller may set it.
    if(e.data?.gdTheme)theme(e.data.gdTheme);
    // Adding a light changes settings, so only this controller's own app may ask.
@@ -474,16 +491,17 @@ function renderLook(){
   $('look').hidden=!look;
   if(!look)return;
   const [fx,a,b,c]=look,leds=$('leds');
-  const flash=k==='against'?a:k==='goal'||k==='shootout'?b:null;
+  const shown=cheerOf()===3&&TWIN[k]||k;
+  const flash=shown==='against'?a:shown==='goal'||shown==='shootout'?b:null;
   leds.className=[LOOK[fx]||'',flash===null?'':'flash'].join(' ').trim();
   for(const [name,v] of [['--a',a],['--b',b],['--c',c],['--f',flash??0]])leds.style.setProperty(name,hex(v));
-  const g=state,mine=g.isHome?g.home:g.away,other=g.isHome?g.away:g.home,league=g.league||'nhl';
+  const g=state,home=cheerHome(g),mine=home?g.home:g.away,other=home?g.away:g.home,league=g.league||'nhl';
   const both=k==='start'||k==='period'||k==='overtime'||(k==='power'&&/nba|ncaab/.test(league))||(k==='shootout'&&league==='nhl');
   const who=!mine||!other?'':both?mine+' and '+other:['against','kill','loss'].includes(k)?other:mine;
   const signal=/nfl|ncaaf/.test(league)?'red':league==='mlb'?'white':'amber';
   let motion=MOTION[fx]||'Effect';
   if(fx===12&&!both)motion='Pulse with '+signal+' in alternating halves';
-  const preset=state.presets[i];
+  const preset=state.presets[keys.indexOf(shown)];
   if(flash!==null)motion='Flash, then '+motion.toLowerCase();
   text('looktext',[who?who+' · '+motion.toLowerCase():motion,
     preset?'Preset '+preset+' on this controller; other lights show this':''].filter(Boolean).join(' · '));
@@ -491,7 +509,7 @@ function renderLook(){
 $('event').onchange=renderLook;
 const fields=[$('delay'),$('limit'),...keys.map(k=>$('r_'+k))];
 const alertBoxes=keys.map(k=>$('a_'+k));
-let state,online=false,busy=false,dirty=false,timer,reader;
+let paused=false,state,online=false,busy=false,dirty=false,timer,reader;
 const locked=()=>state&&(state.armed||state.testing||state.active||state.recovering);
 const found=$('found'),targets=$('targets'),peers=$('peers');
 let local;
@@ -565,6 +583,20 @@ $('segall').onchange=()=>{
   if(!$('segall').checked&&!segMask)segMask=segList.reduce((m,g)=>(m|1<<g.id)>>>0,0);
   renderSegs();changed();
 };
+// Who the lights celebrate: 0 the followed team, 1 home, 2 away, 3 both.
+const cheerBoxes=[...document.querySelectorAll('#cheer input')];
+const cheerOf=()=>+(cheerBoxes.find(e=>e.checked)?.value||0);
+const cheerHome=(g,c=cheerOf())=>c===1||(c!==2&&!!g?.isHome);
+// With both teams, the opponent's events are celebrated like your own.
+const TWIN={against:'goal',loss:'win',kill:'power'};
+const activeKey=g=>g.theirs&&keys.find(k=>TWIN[k]===g.active)||g.active;
+function renderCheer(g){
+  const c=cheerOf(),known=g&&g.away&&g.home,name=home=>known?home?g.home:g.away:'';
+  cheerBoxes.forEach((box,i)=>box.parentNode.lastChild.textContent=i<3?name(cheerHome(g,i)):known?g.away+' + '+g.home:'');
+  const who=name(cheerHome(g))||['Your team','The home team','The away team'][c];
+  text('cheerhelp',c===3?'Scores and wins by either team light up in that team’s colors.':
+    who+'’s scores and wins are celebrated. The other team’s scores get a dimmer effect.');
+}
 // Strip order: 0 away first, 1 home first, 2 your team first, 3 your team last.
 const orderBoxes=[...document.querySelectorAll('#order input')];
 const orderOf=()=>+(orderBoxes.find(e=>e.checked)?.value||0);
@@ -780,7 +812,7 @@ function controls(){
   $('test').disabled=$('event').disabled=busy||!online||(running&&!quiet);
   for(const b of $('chips').children){
     b.disabled=$('test').disabled;b.textContent=labels[b.dataset.k]||'';b.hidden=!b.textContent;
-    b.setAttribute('aria-pressed',!!state?.testing&&state.active===b.dataset.k);
+    b.setAttribute('aria-pressed',!!state?.testing&&activeKey(state)===b.dataset.k);
   }
   $('testalert').disabled=busy||!online||!$('ntfy').value||!$('ntfy').checkValidity();
   lineup();
@@ -791,7 +823,7 @@ function controls(){
   const ips=Array.from(targets.querySelectorAll('input:not([type])'),e=>e.value.trim());
   for(const o of found.options)o.disabled=!!o.value&&o.value!=='manual'&&ips.includes(o.value);
   $('share').disabled=busy||!online||!targets.childElementCount;
-  for(const e of orderBoxes)e.disabled=busy||!online||!!state?.testing||!!state?.recovering;
+  for(const e of [...orderBoxes,...cheerBoxes])e.disabled=busy||!online||!!state?.testing||!!state?.recovering;
   $('sharerow').hidden=!targets.childElementCount;
   $('stop').hidden=!running;
   $('stop').disabled=busy||!!state?.recovering;
@@ -823,7 +855,7 @@ function readSettings(single){
     }
     nodes.push(row.node());
   }
-  return single?{limit,nodes}:{...choice(),delay,limit,presets,nodes,colors:$('colors').checked,share:$('share').checked,order:orderOf(),
+  return single?{limit,nodes}:{...choice(),delay,limit,presets,nodes,colors:$('colors').checked,share:$('share').checked,order:orderOf(),...(state&&'cheer' in state&&{cheer:cheerOf()}),
     ...(state&&'segs' in state&&{segs:$('segall').checked?0:segMask}),ntfy:$('ntfy').value.trim(),alerts:alertBoxes.reduce((m,e,i)=>e.checked?m|1<<i:m,0)};
 }
 // The controller keeps an NHL team for legacy clients, plus the ESPN id and colors.
@@ -879,6 +911,7 @@ function renderScore(g){
     colors.forEach((hex,i)=>$(side).style.setProperty('--'+'xyz'[i],'#'+hex));
   }
   renderOrder(changed?null:g);
+  renderCheer(changed?null:g);
   const source=$('league').value==='nhl'?'NHL':'ESPN';
   const feed=g.http>=300?(g.league==='nhl'?'NHL':'ESPN')+' HTTP '+g.http:g.feed;
   text('feed',changed?$('team').value?'Updating '+source:'Choose a team':[feed,ago(g.age)].filter(Boolean).join(' · '));
@@ -907,6 +940,7 @@ function render(info){
     $('colors').checked=g.colors!==false;
     $('share').checked=!!g.share;
     orderBoxes.forEach(e=>e.checked=+e.value===(g.order||0));
+    cheerBoxes.forEach(e=>e.checked=+e.value===(g.cheer||0));
     segMask=(g.segs||0)>>>0;
     $('segall').checked=!segMask;
     renderSegs();
@@ -935,9 +969,10 @@ function render(info){
   text('more',g.armed?'You can close GlowDeck. The controller watches the game.':'Your lights follow the game, then go back to normal.');
   const preset=g.presets[keys.indexOf(g.active)];
   $('order').hidden=!('order' in g);
+  $('cheer').hidden=!('cheer' in g);
   $('segs').hidden=!('segs' in g);
   const [first,second]=renderOrder(g);
-  text('hold',g.identifying?'Testing '+g.identifying+' only':g.active==='matchup'?'Team colors · '+g[first]+' / '+g[second]:g.active?[nameOf(g.active),preset?'Preset '+preset:'Built-in'].join(' · '):'');
+  text('hold',g.identifying?'Testing '+g.identifying+' only':g.active==='matchup'?'Team colors · '+g[first]+' / '+g[second]:g.active?[g.cheer===3&&/^(goal|win)$/.test(g.active)&&(cheerHome(g,3)!==!!g.theirs?g.home:g.away),nameOf(g.active),preset?'Preset '+preset:'Built-in'].filter(Boolean).join(' · '):'');
   const pending=g.pending?g.pending+' queued':'';
   const hold=g.held&&g.held!==g.active?nameOf(g.held)+' paused':'';
   text('action',[hold,pending].filter(Boolean).join(' · '));
@@ -983,7 +1018,7 @@ async function request(cmd){
 }
 function schedule(soon=false){
   clearTimeout(timer);
-  if(!document.hidden)timer=setTimeout(poll,!online?8000:state.recovering?800:state.testing?1800:soon||state.updating?2000:state.armed?5000:20000);
+  if(!document.hidden&&!paused)timer=setTimeout(poll,!online?8000:state.recovering?800:state.testing?1800:soon||state.updating?2000:state.armed?5000:20000);
 }
 async function poll(){
   if(busy||reader)return;
@@ -1005,6 +1040,7 @@ async function command(cmd,single){
   const data={cmd};
   if(cmd==='share')data.share=$('share').checked;
   if(cmd==='order')data.order=orderOf();
+  if(cmd==='cheer')data.cheer=cheerOf();
   if(cmd==='alert')data.ntfy=$('ntfy').value.trim();
   if(cmd==='refresh'&&!locked()){
     if(!$('team').value)return;
@@ -1038,6 +1074,7 @@ async function command(cmd,single){
     const info=await request();
     if((cmd==='revert'||(data.team&&cmd!=='refresh'))&&!info.glowdeck.error)dirty=false;
     render(info);
+    if(cmd==='cheer'&&!state.error)text('notice','Changed for this game. Save after the game to keep it.');
     if(cmd==='order'&&!state.error)text('notice','Strip order changed for this game. Save after the game to keep it.');
     if(cmd==='save'||cmd==='revert')setTimeout(()=>{if(!dirty&&!state?.temporary){text('notice','');controls()}},4000);
     if(cmd==='save'||cmd==='revert')text('notice',state.error||(cmd==='save'?'Saved to controller.':'Loaded saved settings.'));
@@ -1070,6 +1107,11 @@ $('testalert').onclick=()=>command('alert');
 for(const e of orderBoxes)e.onchange=()=>{
   if(state)renderOrder(state);
   if(state?.armed)return command('order');
+  changed();
+};
+for(const e of cheerBoxes)e.onchange=()=>{
+  renderCheer(state);renderLook();
+  if(state?.armed)return command('cheer');
   changed();
 };
 $('share').onchange=()=>{
@@ -1342,7 +1384,7 @@ async function toWav(bytes,free,name=''){
 }
 for(const id of ['start','stop','save','test','refresh','revert'])$(id).onclick=()=>command(id);
 $('retry').onclick=()=>command('refresh');
-document.addEventListener('visibilitychange',()=>{clearTimeout(timer);if(!document.hidden)poll()});
+document.addEventListener('visibilitychange',()=>{clearTimeout(timer);if(!document.hidden&&!paused)poll()});
 controls();
 poll();
 </script>

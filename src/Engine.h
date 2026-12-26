@@ -56,7 +56,9 @@ public:
 // Each observation produces at most one batch. The eventual baseline and
 // celebration travel together even if the broadcast is three minutes behind.
 class Engine {
-  struct Change { uint32_t at; Effect base, pulse, after; };
+  // them: the event belongs to the other club. Only set when both teams are celebrated.
+  struct Cue { Effect fx; bool them; };
+  struct Change { uint32_t at; Cue base, pulse, after; };
   static constexpr uint8_t capacity=32;
   Change queue[capacity];
   uint8_t count=0;
@@ -65,14 +67,14 @@ class Engine {
   AdvantageWatch watch;
   uint32_t lastSeen=0, until=0;
   int16_t runFor=0, runAgainst=0; // basketball points since the other side last scored
-  Effect projected=None, base=None, pulse=None, after=None;
-  void overlay(Effect k,uint32_t now) {
+  Cue projected={None,false}, base={None,false}, pulse={None,false}, after={None,false};
+  void overlay(Cue k,uint32_t now) {
     static const uint8_t seconds[]={0,10,12,5,0,0,0,8,15,12,25,10,0};
     pulse=k;
-    until=now+uint32_t(seconds[k])*1000;
+    until=now+uint32_t(seconds[k.fx])*1000;
   }
-  void push(uint32_t at,Effect next,Effect fx=None,Effect then=None) {
-    if(next==projected && fx==None)return;
+  void push(uint32_t at,Cue next,Cue fx=Cue{None,false},Cue then=Cue{None,false}) {
+    if(next.fx==projected.fx && next.them==projected.them && fx.fx==None)return;
     // Defensive bound for manually accelerated refreshes. Keep the latest state.
     if(count==capacity) count=0;
     queue[count++]={at,next,fx,then};
@@ -100,12 +102,25 @@ public:
     return fx;
   }
   uint8_t pending() const { return count; }
-  Effect held() const { return base; }
-  Effect visible() const { return pulse==None?base:pulse; }
+  Effect held() const { return base.fx; }
+  Effect visible() const { return pulse.fx==None?base.fx:pulse.fx; }
+  bool theirs() const { return pulse.fx==None?base.them:pulse.them; }
   Strength strength() const { return settled; }
   void reset() { *this=Engine(); }
+  // A different team is celebrated from now on. Events still waiting for the TV delay were
+  // recorded for the previous choice, so drop them. The next sample sets the game state again.
+  void retarget(bool colors) {
+    const Cue none={None,false}, calm={colors?Matchup:None,false};
+    auto plain=[&](Cue& c){if(c.fx==Advantage || c.fx==Shorthanded)c=calm;};
+    for(uint8_t i=0;i<count;i++){plain(queue[i].base);queue[i].pulse=queue[i].after=none;}
+    plain(base);plain(projected);
+    pulse=after=none;
+    watch=AdvantageWatch();
+    settled=Even;
+    runFor=runAgainst=0;
+  }
 
-  void observe(const Game& g,uint32_t now,uint8_t delay,bool colors=false,Kind kind=Hockey) {
+  void observe(const Game& g,uint32_t now,uint8_t delay,bool colors=false,Kind kind=Hockey,bool both=false) {
     const bool related=g.id && prior.id==g.id;
     const bool fresh=related && prior.phase!=Unknown && now-lastSeen<120000;
     if(!fresh) {
@@ -113,7 +128,7 @@ public:
       watch=AdvantageWatch();
     }
     Effect fx=None, result=None;
-    bool own=false,other=false;
+    bool own=false,other=false,them=false;
     if(fresh && g.phase==Live) {
       if(prior.phase!=Live)fx=Start;
       else if(g.so && !prior.so)fx=Shootout;
@@ -125,7 +140,7 @@ public:
       int h=g.homeScore-prior.homeScore, a=g.awayScore-prior.awayScore;
       if(h<0 || a<0) {
         // Keep queued strength transitions even when the NHL overturns a goal.
-        for(uint8_t i=0;i<count;i++) if(scoring(queue[i].pulse))queue[i].pulse=None;
+        for(uint8_t i=0;i<count;i++) if(scoring(queue[i].pulse.fx))queue[i].pulse=Cue{None,false};
       } else {
         own=g.isHome?(h>0 && !a):(a>0 && !h);
         other=g.isHome?(a>0 && !h):(h>0 && !a);
@@ -138,18 +153,25 @@ public:
           const int before=g.isHome?prior.homeScore-prior.awayScore:prior.awayScore-prior.homeScore;
           const int after=g.isHome?g.homeScore-g.awayScore:g.awayScore-g.homeScore;
           if(kind!=Football && before<=0 && after>0 && fx!=Against)fx=Shootout;
+          else if(both && kind!=Football && before>=0 && after<0){fx=Shootout;them=true;}
+          else if(both && fx==Against && kind==Football && theirs<6){fx=Shootout;them=true;}
         }
+        // Celebrating both teams: the other club's score is a score too.
+        if(both && fx==Against){fx=Goal;them=true;}
       }
     }
+    bool themResult=false;
     if(fresh && prior.phase==Live && g.phase==Final && g.homeScore!=g.awayScore) {
       result=((g.homeScore>g.awayScore)==g.isHome)?Win:Loss;
-      if(!scoring(fx)){fx=result; result=None;}
+      if(both && result==Loss){result=Win;themResult=true;}
+      if(!scoring(fx)){fx=result; them=themResult; result=None; themResult=false;}
     }
     if(kind==Hockey)settled=watch.observe(g,now,(own && settled==Power)||(other && settled==Kill));
     else settled=g.phase==Live && !g.inter && (g.strength==Power || g.strength==Kill)?g.strength:Even;
     const Effect next=g.phase==Pregame?Before:g.phase!=Live?None:g.inter?Break:
         settled==Power?Advantage:settled==Kill?Shorthanded:colors?Matchup:None;
-    push(now+uint32_t(delay)*1000,next,fx,result);
+    const bool kill=both && next==Shorthanded;
+    push(now+uint32_t(delay)*1000,Cue{kill?Advantage:next,kill},Cue{fx,them},Cue{result,themResult});
     prior=g;
     lastSeen=now;
   }
@@ -158,7 +180,7 @@ public:
   // reconnecting. Delay the release like other strength changes.
   void tick(uint32_t now,uint8_t delay) {
     if(prior.id && now-lastSeen>=120000 && (prior.phase==Live || prior.phase==Pregame)) {
-      push(now+uint32_t(delay)*1000,None);
+      push(now+uint32_t(delay)*1000,Cue{None,false});
       // Preserve the ID so a different game discards pending TV-delayed
       // events. Mark this sample stale even if millis() wraps before recovery.
       prior.phase=Unknown;
@@ -169,18 +191,18 @@ public:
       const Change c=queue[0];
       --count;
       for(uint8_t i=0;i<count;i++)queue[i]=queue[i+1];
-      const bool changed=base!=c.base;
+      const bool changed=base.fx!=c.base.fx || base.them!=c.base.them;
       base=c.base;
-      if(c.pulse!=None) {
+      if(c.pulse.fx!=None) {
         overlay(c.pulse,now);
         after=c.after;
-      } else if(changed && !scoring(pulse)) {
-        pulse=after=None;
+      } else if(changed && !scoring(pulse.fx)) {
+        pulse=after=Cue{None,false};
       }
     }
-    if(pulse!=None && due(now,until)){
+    if(pulse.fx!=None && due(now,until)){
       overlay(after,now);
-      after=None;
+      after=Cue{None,false};
     }
   }
 };

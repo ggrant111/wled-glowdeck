@@ -27,7 +27,7 @@ function device(leds=150){
   p.on('pageerror',e=>errors.push(e.message));
   p.on('dialog',x=>x.accept());
   await attach(p,dev);
-  await p.route('**/sports*',r=>r.fulfill({contentType:'text/html',body:'Sports page'}));
+  await p.route('**/sports*',r=>r.fulfill({contentType:'text/html',body:'<body>Sports page<script>window.got=[];addEventListener("message",e=>got.push(e.data))</script>'}));
   await p.goto('http://wled.local/'+hash);
   await p.waitForSelector('#ezStrip button');
   await p.waitForFunction(()=>!gdBusy&&(!Object.keys(pJson).length||gId('ezPre').children.length>1));
@@ -104,6 +104,7 @@ function device(leds=150){
   await p.locator('#ezHue').evaluate(e=>{e.value=0;e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}))});await settle(p);
   assert.ok(dev.state.seg[1].col[0][0]>200&&dev.state.seg[1].col[0][2]<80,'Any color sets the hue');
   await p.click('[data-z=fine]');
+  await p.locator('#picker .IroWheel').waitFor();
   assert.ok((await p.locator('#picker .IroWheel').boundingBox()).width>200,'the color wheel is here');
   await p.fill('#hexc','00FF00');await p.click('#hexcnf');await settle(p);
   assert.deepEqual(dev.state.seg[1].col[0].slice(0,3),[0,255,0]);
@@ -205,7 +206,17 @@ function device(leds=150){
   assert.equal(await p.frameLocator('#gdPanel iframe').locator('body').innerText(),'Sports page');
   assert.equal(await p.locator('#ezNav').isVisible(),true);
   await p.click('#ezNav [data-go=home]');await settle(p);
-  assert.equal(await p.locator('#gdPanel iframe').count(),0,'leaving Sports stops its polling');
+  // Sports stays loaded but hidden and paused, so coming back doesn't redraw it.
+  const sport=()=>p.frames().find(f=>f.url().includes('/sports'));
+  const loaded=sport();
+  assert.deepEqual(await loaded.evaluate(()=>got),[{gdPause:true}],'leaving Sports pauses its status checks');
+  assert.equal(await p.locator('#gdPanel iframe').isVisible(),false);
+  await loaded.evaluate(()=>{window.kept=1});
+  await p.click('#ezNav [data-go=sports]');
+  assert.equal(await p.locator('#gdPanel iframe').isVisible(),true);
+  assert.equal(await sport().evaluate(()=>window.kept),1,'the same page comes back');
+  assert.deepEqual(await sport().evaluate(()=>got.at(-1)),{gdPause:false});
+  await p.click('#ezNav [data-go=home]');await settle(p);
   await p.click('[data-z=presets]');await settle(p);
   assert.equal(await p.locator('#pcont .pres').count(),4);
   // A new preset or playlist is not the startup preset unless you say so, even when there is none (bootps 0).
@@ -296,7 +307,7 @@ function device(leds=150){
    m.state.seg=[{...m.state.seg[0],start:0,stop:8,startY:0,stopY:8,len:8,n:'Panel'}];
    const q=await open(m);
    await q.click('#ezNav [data-go=settings]');
-   assert.match(await text(q,'#ezRows'),/8 × 8 matrix/);
+   await q.locator('#ezRows',{hasText:'8 × 8 matrix'}).waitFor();
    await q.click('#ezRows [data-z=zones]');await settle(q);
    assert.equal(await q.locator('#segcont').isVisible(),true);
    await q.click('#ezBack');await settle(q);

@@ -2,12 +2,12 @@ const {chromium}=require('playwright');
 const fs=require('fs'),assert=require('assert/strict');
 const path=require('node:path');
 const html=fs.readFileSync(path.join(__dirname,'../web/sports.htm'),'utf8');
-const info={name:'Hockey room',glowdeck:{version:'2.10.0',team:'UTA',league:'nhl',teamId:0,share:false,order:0,isHome:true,ntfy:'',alerts:3086,alertError:'',alertAge:-1,delay:20,limit:100,presets:Array(12).fill(0),armed:false,testing:false,active:'',held:'',pending:0,feed:'No game',error:'',age:-1,state:'',away:'',home:'',as:-1,hs:-1,period:0,clock:'',inter:false,strength:'',log:[]}};
+const info={name:'Hockey room',glowdeck:{version:'2.10.0',team:'UTA',league:'nhl',teamId:0,share:false,order:0,cheer:0,theirs:false,isHome:true,ntfy:'',alerts:3086,alertError:'',alertAge:-1,delay:20,limit:100,presets:Array(12).fill(0),armed:false,testing:false,active:'',held:'',pending:0,feed:'No game',error:'',age:-1,state:'',away:'',home:'',as:-1,hs:-1,period:0,clock:'',inter:false,strength:'',log:[]}};
 const g=info.glowdeck;
 info.ip='192.168.1.50';
 info.leds={count:120};
 Object.assign(g,{mask:'255.255.255.0',gw:'192.168.1.1',nodes:[],receiversActive:0,colors:true,temporary:false,identifying:'',segs:0});
-const config=()=>Object.fromEntries(['team','league','teamId','delay','limit','presets','nodes','colors','share','order','segs','ntfy','alerts'].map(k=>[k,g[k]]));
+const config=()=>Object.fromEntries(['team','league','teamId','delay','limit','presets','nodes','colors','share','order','cheer','segs','ntfy','alerts'].map(k=>[k,g[k]]));
 let stored=config();
 const porch={ip:'192.168.1.23',name:'Porch',mac:'aabbccdd0023',leds:287};
 const matrix={ip:'192.168.1.26',name:'Chromance',mac:'aabbccdd0180',leds:560};
@@ -76,7 +76,7 @@ await p.route('**/*',async r=>{
      return r.fulfill({json:{success:true}});
    }
    // The controller clears the ESPN id when an NHL team is chosen.
-   Object.assign(g,kind==='revert'?stored:kind==='share'||kind==='order'?cfg:{teamId:0,...cfg});
+   Object.assign(g,kind==='revert'?stored:kind==='share'||kind==='order'||kind==='cheer'?cfg:{teamId:0,...cfg});
    delete g.tint;
    if(kind==='save')stored=config();
    g.temporary=JSON.stringify(stored)!==JSON.stringify(config());
@@ -304,6 +304,27 @@ assert.match(await p.locator('#notice').textContent(),/Save after the game/);
 const strip=await p.evaluate(()=>{const s=getComputedStyle(document.getElementById('strip'));return [s.getPropertyValue('--sa'),s.getPropertyValue('--sh')]});
 assert.notEqual(strip[0],strip[1]);
 await shot('order');
+// Celebrate: follow the home team, the away team or both. Applies at once while monitoring.
+const pick=n=>p.locator('#cheer label').nth(n),small=n=>pick(n).locator('small').textContent();
+assert.equal(await p.locator('#cheer').isVisible(),true);
+assert.deepEqual([await small(0),await small(1),await small(2),await small(3)],['UTA','UTA','CGY','CGY + UTA']);
+assert.match(await p.locator('#cheerhelp').textContent(),/^UTA’s scores and wins/);
+for(const [n,said] of [[2,/^CGY’s scores/],[3,/either team/]]){
+  await pick(n).click();
+  await p.waitForFunction(()=>!document.querySelector('#cheer input').disabled);
+  assert.deepEqual(writes.pop(),{cmd:'cheer',cheer:n});
+  assert.equal(await pick(n).locator('input').isChecked(),true);
+  assert.match(await p.locator('#cheerhelp').textContent(),said);
+}
+await shot('cheer');
+Object.assign(g,{active:'goal',theirs:true});await refreshUI();
+assert.match(await p.locator('#hold').textContent(),/^CGY · Team goal/);
+Object.assign(g,{theirs:false});await refreshUI();
+assert.match(await p.locator('#hold').textContent(),/^UTA · Team goal/);
+Object.assign(g,{active:'matchup'});
+delete g.cheer;await refreshUI();
+assert.equal(await p.locator('#cheer').isVisible(),false,'older firmware has no choice');
+g.cheer=0;await refreshUI();
 // Firmware without strip order hides the choice.
 delete g.order;
 await refreshUI();

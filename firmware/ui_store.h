@@ -126,14 +126,29 @@ void page(Request* q,bool sports){
   auto f=WLED_FS.open(bank(n),"r");
   const size_t start=64+(sports?h.mainSize:0);
   const size_t size=sports?h.sportsSize:h.mainSize;
-  if(!f || !f.seek(start))return recovery(q);
+  // The package's own digest names this version. The browser keeps the page and asks each time
+  // whether it changed; an unchanged page costs a few bytes instead of the whole download.
+  uint8_t digest[8];
+  if(!f || !f.seek(f.size()-32) || f.read(digest,8)!=8 || !f.seek(start))return recovery(q);
+  char tag[24];
+  snprintf(tag,sizeof(tag),"\"%02x%02x%02x%02x%02x%02x%02x%02x-%c\"",digest[0],digest[1],digest[2],digest[3],
+    digest[4],digest[5],digest[6],digest[7],sports?'s':'m');
+  auto known=q->hasHeader("If-None-Match")?q->getHeader("If-None-Match"):nullptr;
+  if(known && known->value()==tag){
+    auto same=q->beginResponse(304);
+    same->addHeader("ETag",tag);
+    same->addHeader("Cache-Control","no-cache");
+    q->send(same);
+    return;
+  }
   auto res=q->beginResponse("text/html; charset=utf-8",size,
     [f,start,size](uint8_t *buf,size_t len,size_t at) mutable -> size_t {
       if(at>=size || (f.position()!=start+at && !f.seek(start+at)))return 0;
       return f.read(buf,len<size-at?len:size-at);
     });
   res->addHeader("Content-Encoding","gzip");
-  res->addHeader("Cache-Control","no-store");
+  res->addHeader("ETag",tag);
+  res->addHeader("Cache-Control","no-cache");
   q->send(res);
 }
 // LittleFS allocates whole blocks, so deleting a file frees its size rounded up.

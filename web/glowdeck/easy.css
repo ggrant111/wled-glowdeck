@@ -212,6 +212,7 @@
 #ez #ezNav button{min-height:56px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-size:var(--gd-fs-s);font-weight:600;color:var(--c-b)}
 #ez #ezNav [aria-current]{color:var(--accent)}
 #ezNav svg{width:24px;height:24px}
+#gdPanel[inert]{visibility:hidden}
 .ez #gdPanel iframe,.ez #gdSportsBar{left:var(--ezl,0px);width:auto}
 .ez #gdPanel iframe{width:calc(100% - var(--ezl,0px))}
 @media(min-width:700px){#ezStrip button{height:110px}#ez{--w:760px!important}}

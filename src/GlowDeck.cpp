@@ -33,6 +33,8 @@ static bool gdUpdateRunning(){ return false; }
 
 namespace gd {
 
+// Whose goals and wins the lights celebrate.
+enum Cheer : uint8_t { MyTeam, HomeTeam, AwayTeam, BothTeams };
 struct Settings {
   char team[4]="UTA";
   uint8_t delay=20, limit=100, presets[None]={};
@@ -48,7 +50,8 @@ struct Settings {
   uint16_t alerts=defaultAlerts;
   // 2.10.16: which team's colors fill the first half of the strip, taken from the old spare bytes.
   // 0 away (default), 1 home, 2 the followed team, 3 the opponent.
-  uint8_t order=0, spare=0;
+  uint8_t order=0;
+  uint8_t cheer=MyTeam; // after 3.6: a Cheer value in what was a spare zero byte
   // After 2.10.22: WLED segments the built-in effects use, one bit per segment ID. 0: every segment.
   uint32_t segs=0;
   static constexpr uint16_t defaultAlerts=1<<Start|1<<Goal|1<<Against|1<<Win|1<<Loss;
@@ -59,7 +62,7 @@ struct Settings {
     if(tint[0]>0xFFFFFF || tint[1]>0xFFFFFF)return false;
     for(auto p:presets)if(p>250)return false;
     for(auto& id:ids)if(!id.valid())return false;
-    return colors<=3 && order<=3 && Lights::validTeam(team) && receivers.valid();
+    return colors<=3 && order<=3 && cheer<=BothTeams && Lights::validTeam(team) && receivers.valid();
   }
   bool store(bool write) {
     nvs_handle_t h;
@@ -106,6 +109,7 @@ struct Settings {
     alerts=json["alerts"].is<uint16_t>()?json["alerts"].as<uint16_t>():defaultAlerts;
     // Clients from before 2.10.16 send no order: away colors come first, as before.
     order=json["order"].is<uint8_t>()?json["order"].as<uint8_t>():0;
+    cheer=json["cheer"].is<uint8_t>()?json["cheer"].as<uint8_t>():uint8_t(MyTeam);
     // Older clients send no segments: every segment, as WLED selection no longer applies.
     segs=json["segs"].is<uint32_t>()?json["segs"].as<uint32_t>():0;
     delay=json["delay"];
@@ -118,7 +122,7 @@ struct Settings {
   }
 };
 
-enum Action : uint8_t { Invalid, Arm, Stop, Test, Save, Refresh, Locked, BadNodes, Identify, Revert, Share, AlertTest, Order };
+enum Action : uint8_t { Invalid, Arm, Stop, Test, Save, Refresh, Locked, BadNodes, Identify, Revert, Share, AlertTest, Order, Side };
 struct Command {
   Action type=Invalid;
   Settings options;
@@ -136,6 +140,7 @@ struct Status {
   int http=0;
   uint8_t receiversActive=0;
   bool recovering=false, temporary=false;
+  bool theirs=false; // the active effect celebrates the other club (both teams chosen)
   char identifying[16]={};
   // Built-in look per event for the dashboard preview: effect, then three
   // colors. fx 255 marks an event without a look (team colors unknown).
@@ -165,6 +170,8 @@ struct Status {
     o["colors"]=bool(cfg.colors&1);
     o["share"]=bool(cfg.colors&2);
     o["order"]=cfg.order;
+    o["cheer"]=cfg.cheer;
+    o["theirs"]=theirs;
     o["segs"]=cfg.segs;
     o["isHome"]=game.isHome;
     o["temporary"]=temporary;
@@ -262,12 +269,14 @@ class Sports final : public Usermod {
   }
   // The same recipes the strip runs, for the current matchup.
   void preview() {
-    Lights::Pair mine, them;
-    const Lights::Pair* ours=own(mine);
-    const Lights::Pair* other=opponent(them);
     for(int i=0;i<None;++i) {
+      Lights::Pair mine, them;
       Lights::Event e{};
-      if(!ours || !Lights::recipe(e,i,ours,255,other,false,leagues[view.cfg.league].kind)) {
+      Effect fx=Effect(i);
+      bool t=false;
+      share(fx,t);
+      const Lights::Pair* ours=star(mine,t);
+      if(!ours || !Lights::recipe(e,fx,ours,255,rival(them,t),false,leagues[view.cfg.league].kind)) {
         view.lookFx[0]=255; return;
       }
       view.lookFx[i]=e.fx;
@@ -287,7 +296,13 @@ class Sports final : public Usermod {
     view.active=None;
     restoring=false;
   }
-  void show(Effect fx) {
+  void show(Effect fx,bool them=false) {
+    them=them && fx<None;
+    if(them!=view.theirs) {
+      // The same event for the other club is a new event.
+      view.theirs=them;
+      if(fx<None){attempted=alerted=None;remote.resend();}
+    }
     if(waitingForLock) {
       if(fx!=attempted && !due(millis(),retryAfter))return;
       waitingForLock=false;
@@ -304,11 +319,11 @@ class Sports final : public Usermod {
     if(restoring)return;
     attempted=fx;
     lights.target(view.cfg.segs);
-    Lights::Pair away, home, mine, them;
+    Lights::Pair away, home, mine, other;
     const int a=first();
     const bool ok=fx==Matchup ? lights.matchup(side(a,away),side(1-a,home),view.cfg.limit)
-                               : lights.show(fx,own(mine),view.cfg.presets[fx],view.cfg.limit,
-                                             opponent(them),leagues[view.cfg.league].kind);
+                               : lights.show(fx,star(mine,view.theirs),view.cfg.presets[fx],view.cfg.limit,
+                                             rival(other,view.theirs),leagues[view.cfg.league].kind);
     if(ok) {
       if(fx==Matchup && view.active!=None)view.note(view.active,"Restored");
       view.error="";
@@ -317,7 +332,7 @@ class Sports final : public Usermod {
     } else {
       const char* why=lights.error();
       if(view.armed && lights.busy()) {
-        attempted=view.active;
+        attempted=view.active==fx?None:view.active; // the same effect may wait with new colors
         view.error=why;
         waitingForLock=true;
         retryAfter=millis()+250;
@@ -343,7 +358,13 @@ class Sports final : public Usermod {
                                          "coffee","bell","stopwatch","dart","trophy","x"};
     const char* title=titles[leagues[c.league].kind][fx];
     if(!*title)return;
-    char text[48], click[40];
+    char text[48], click[40], named[48];
+    // With both teams celebrated, say whose event it is.
+    if(c.cheer==BothTeams && (fx==Goal || fx==Win || (fx==Shootout && leagues[c.league].kind!=Hockey) ||
+                              (fx==Advantage && leagues[c.league].kind!=Basketball))) {
+      snprintf(named,sizeof(named),"%s: %s",cheerHome()!=view.theirs?g.home:g.away,title);
+      title=named;
+    }
     if(g.phase==Live || g.phase==Final)
       snprintf(text,sizeof(text),"%s %d - %d %s",g.away,int(g.awayScore),int(g.homeScore),g.home);
     else snprintf(text,sizeof(text),"%s at %s",g.away,g.home);
@@ -377,16 +398,51 @@ class Sports final : public Usermod {
     p={g.color[i],g.alt[i]?g.alt[i]:0xFFFFFF};
     return &p;
   }
-  // The other club in the followed game, or null before a game is known.
-  const Lights::Pair* opponent(Lights::Pair& p) const {
-    const Game& g=view.game;
-    if(!g.away[0] || !g.home[0])return nullptr;
-    return side(g.isHome?0:1,p);
+  bool known() const { return view.game.away[0] && view.game.home[0]; }
+  // The celebrated side of the current game. With both teams, the followed team counts as ours.
+  bool cheerHome() const {
+    const uint8_t c=view.cfg.cheer;
+    return c==HomeTeam || (c!=AwayTeam && view.game.isHome);
+  }
+  // With both teams chosen, an opponent event is the other club's own event.
+  void share(Effect& fx,bool& them) const {
+    if(view.cfg.cheer!=BothTeams || them)return;
+    const Effect to=fx==Against?Goal:fx==Loss?Win:fx==Shorthanded?Advantage:fx;
+    them=to!=fx;
+    fx=to;
+  }
+  // Colors of the club an event celebrates, and of the club it plays against (null before a
+  // game is known).
+  const Lights::Pair* star(Lights::Pair& p,bool them) const {
+    if(!known() || (cheerHome()!=them)==view.game.isHome)return own(p);
+    if(side(cheerHome()!=them,p))return &p;
+    p={0xFFFFFF,0xFFFFFF}; // ESPN has no colors for this club
+    return &p;
+  }
+  const Lights::Pair* rival(Lights::Pair& p,bool them) const {
+    return known()?side(cheerHome()==them,p):nullptr;
+  }
+  // The engine reads a game from the celebrated side. Crunch time belongs to neither.
+  Game seen(Game g) const {
+    if(cheerHome()!=g.isHome) {
+      g.isHome=!g.isHome;
+      g.strength=mirror(g.strength);
+    }
+    return g;
+  }
+  Strength mirror(Strength s) const {
+    if(leagues[view.cfg.league].kind==Basketball)return s;
+    return s==Power?Kill:s==Kill?Power:s;
   }
   void clearGame() {
     view.game=Game(); view.seen=false; view.http=0; group=0;
     for(auto& line:view.log)line=Record();
     detailId=0; failures=0; scanned=false;
+  }
+  void test(Effect fx) {
+    bool them=false;
+    share(fx,them);
+    show(fx,them);
   }
   void command(Command& c,uint32_t now) {
     if(c.type==Stop) {
@@ -410,6 +466,13 @@ class Sports final : public Usermod {
       view.cfg.order=c.options.order;
       if(view.active==Matchup)attempted=None; // redraw the primary
       remote.resend();
+      return;
+    }
+    if(c.type==Side) {
+      // Applies at once too. An event in progress belongs to the previous choice, so it ends.
+      if(view.cfg.cheer==c.options.cheer)return;
+      view.cfg.cheer=c.options.cheer;
+      if(view.armed){engine.retarget(view.cfg.colors);alerted=None;nextPoll=now;}
       return;
     }
     if(c.type==Share) {
@@ -442,7 +505,7 @@ class Sports final : public Usermod {
       if(view.active<None){view.error="A game effect is playing. Test after it ends.";return;}
       view.error="";
       view.testing=true;
-      show(c.effect);
+      test(c.effect);
       testEnd=now+5000;
       return;
     }
@@ -483,7 +546,7 @@ class Sports final : public Usermod {
       view.feed="Connecting";
     } else if(c.type==Test) {
       view.testing=true;
-      show(c.effect);
+      test(c.effect);
       testEnd=millis()+5000;
     } else {
       view.note(None,c.type==Revert?"Settings reloaded":"Settings saved");
@@ -521,9 +584,9 @@ class Sports final : public Usermod {
         if(!detailId)scanned=true;
         detailId=(phase==Live || phase==Pregame || (view.cfg.league && phase==Future))?r.game.id:0;
         if(view.armed) {
-          engine.observe(r.game,now,view.cfg.delay,view.cfg.colors,leagues[view.cfg.league].kind);
+          engine.observe(seen(r.game),now,view.cfg.delay,view.cfg.colors,leagues[view.cfg.league].kind,view.cfg.cheer==BothTeams);
           if(phase==Live && !r.game.inter && !r.game.so && engine.strength()!=Even)
-            view.game.strength=engine.strength();
+            view.game.strength=cheerHome()==r.game.isHome?engine.strength():mirror(engine.strength());
         }
         if(r.group)group=r.group;
         view.feed=!r.game.id?(view.cfg.league?"No upcoming game":"No game in the next 7 days"):
@@ -607,7 +670,7 @@ public:
       shown=engine.visible();
       // A real game event ends a test early.
       if(view.testing && shown<None)view.testing=false;
-      if(!view.testing)show(shown==Matchup && !(view.cfg.colors&1) ? None : shown);
+      if(!view.testing)show(shown==Matchup && !(view.cfg.colors&1) ? None : shown,engine.theirs());
     }
     const bool identify=probeLevel!=0;
     const bool playing=(view.armed || view.testing) && view.active<None && !restoring;
@@ -615,9 +678,9 @@ public:
     const Effect event=identify ? (view.testing?Before:None) : playing?view.active:split?Matchup:None;
     Lights::Pair mine, away, home, them;
     remote.loop(identify?probe:view.cfg.receivers, identify?&probeId:view.cfg.ids,
-                event,own(mine),identify?probeLevel:view.cfg.limit,identify,now,network.busy() || alerts.busy(),
+                event,star(mine,view.theirs),identify?probeLevel:view.cfg.limit,identify,now,network.busy() || alerts.busy(),
                 event==Matchup?side(first(),away):nullptr,event==Matchup?side(1-first(),home):nullptr,
-                identify?nullptr:opponent(them),leagues[view.cfg.league].kind);
+                identify?nullptr:rival(them,view.theirs),leagues[view.cfg.league].kind);
     if(identify && !view.testing && !remote.pending()) {
       probeLevel=0;
       view.identifying[0]=0;
@@ -675,6 +738,13 @@ public:
       if(!obj["order"].is<uint8_t>() || obj["order"].as<uint8_t>()>3)return;
       c.type=Order;
       c.options.order=obj["order"].as<uint8_t>();
+      xQueueOverwrite(commands,&c);
+      return;
+    }
+    if(!strcmp(op,"cheer")) {
+      if(!obj["cheer"].is<uint8_t>() || obj["cheer"].as<uint8_t>()>BothTeams)return;
+      c.type=Side;
+      c.options.cheer=obj["cheer"].as<uint8_t>();
       xQueueOverwrite(commands,&c);
       return;
     }
