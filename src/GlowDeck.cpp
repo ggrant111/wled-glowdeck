@@ -10,6 +10,9 @@
 #include "Web.h"
 #endif
 #include <nvs.h>
+#ifdef GD_ARCHITECTURAL_FX
+#include "SceneStore.h"
+#endif
 // The build stamps the release version here (see tools/ui_package.py).
 #if __has_include("gd_recovery.h")
 #include "gd_recovery.h"
@@ -554,6 +557,9 @@ public:
   }
   void setup() override {
     brandDefaults();
+#ifdef GD_ARCHITECTURAL_FX
+    scenes::setup();
+#endif
     commands=xQueueCreate(1,sizeof(Command));
     sounds.setup();
     published=xQueueCreate(1,sizeof(Status));
@@ -571,6 +577,9 @@ public:
 #endif
   }
   void loop() override {
+#ifdef GD_ARCHITECTURAL_FX
+    scenes::loop();
+#endif
     if(!commands || !published)return;
     const uint32_t now=millis();
     Command c;
@@ -622,6 +631,9 @@ public:
 #endif
   }
   void readFromJsonState(JsonObject& root) override {
+#ifdef GD_ARCHITECTURAL_FX
+    scenes::readCommand(root);
+#endif
     JsonObject obj=root["glowdeck"].as<JsonObject>();
     if(obj.isNull() || !commands)return;
     const char* op=obj["cmd"]|"";

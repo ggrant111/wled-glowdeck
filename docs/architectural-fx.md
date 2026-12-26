@@ -25,6 +25,8 @@ Controls use ordinary WLED effect parameters:
 - **Color drift** (c3): 0–31; zero keeps the pattern's color phase fixed.
 - **Main, Background, Accent** and palette: choose colors; with no palette, the
   renderer interpolates main/accent (an unset/black accent defaults to main).
+  The selected palette is retained when entering these effects, even when
+  WLED loads the recommended effect slider defaults.
 
 The renderer uses fixed-size control/frame/sample structs and no per-pixel
 allocation, resident scene catalog, remote services, or new LED drivers.

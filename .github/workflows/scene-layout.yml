@@ -1,0 +1,41 @@
+name: Holiday library, Scene Builder timeline and layout
+on:
+  pull_request:
+    paths:
+      - 'web/glowdeck/**'
+      - 'tests/effects.cjs'
+      - 'tests/scene-layout.cjs'
+      - '.github/workflows/scene-layout.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  layout:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, webkit]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Fetch pinned WLED frontend libraries
+        run: |
+          mkdir -p .build/WLED
+          git -C .build/WLED init
+          git -C .build/WLED fetch --depth=1 https://github.com/wled/WLED.git c9fca5cb4be5200188babacb08d675ba0ff18340
+          git -C .build/WLED checkout --detach FETCH_HEAD
+      - name: Install browser test dependencies
+        run: |
+          npm install --no-save playwright
+          npx playwright install --with-deps ${{ matrix.browser }}
+      - name: Test holiday presets, Scene Builder timeline and phone/desktop widths
+        env:
+          GD_BROWSER: ${{ matrix.browser }}
+          GD_LAYOUT_ONLY: '1'
+        run: node tests/effects.cjs
