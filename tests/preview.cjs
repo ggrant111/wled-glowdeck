@@ -79,3 +79,40 @@ for(let id=223;id<228;id++){
 assert.equal(new Set(clipsArch).size,5,'all five architectural effects have distinct previews');
 assert(arch(226,2,18,0.4,variants[0]).join()===arch(226,15,18,0.4,variants[0]).join(),'gable symmetry');
 console.log('Five architectural previews and native sample parity passed');
+
+// Layered compositing uses the same immutable scene definitions, independent
+// clocks, masks and blend operators on both sides of the WLED API.
+const layered=vm.runInNewContext(source.slice(source.indexOf('function gdDot('),
+  source.indexOf('const gdVisible='))+'\n({prepare:gdLayerPrepare,rgb:gdLayerRGB,blend:gdLayerBlend,preset:gdLayerPreset})');
+const layeredControls=[
+ {sx:80,ix:80,c1:50,c2:22,c3:13,o1:false,o2:false,o3:false},
+ {sx:0,ix:0,c1:0,c2:0,c3:0,o1:false,o2:false,o3:false},
+ {sx:255,ix:255,c1:255,c2:255,c3:31,o1:false,o2:false,o3:false},
+ {sx:90,ix:12,c1:70,c2:100,c3:7,o1:true,o2:true,o3:true},
+ {sx:90,ix:12,c1:70,c2:100,c3:7,o1:false,o2:false,o3:true}
+];
+const layeredLook={c1:[0x55,0xb4,0xff],bg:[0x11,0x0c,0x09],accent:[0xff,0x77,0x20]};
+let layeredHash=2166136261;
+for(const c of layeredControls)for(let id=228;id<232;id++)for(const ms of [0,400,1000,999999,0xffffffff]){
+ const frame=layered.prepare(id,ms/1000,c);
+ for(let i=0;i<31;i++)for(const x of layered.rgb(frame,i,31,layeredLook))layeredHash=Math.imul(layeredHash^x,16777619)>>>0;
+}
+assert.equal(layeredHash.toString(16),'abc2a204','layered native/browser RGB sample parity');
+const layerClips=[];
+for(let id=228;id<232;id++){
+ const frames=Array.from({length:32},(_,i)=>sample(id,i/8,{...layeredLook,arch:layeredControls[0]}));
+ assert(frames.every(f=>f.length===20&&f.every(x=>!x.includes('NaN'))));
+ assert(new Set(frames.map(String)).size>1,'moving layered preview '+id);
+ layerClips.push(JSON.stringify(frames));
+}
+assert.equal(new Set(layerClips).size,4);
+const start=layered.prepare(228,1.234,layeredControls[0]);
+const stoppedPrimary=layered.prepare(228,1.234,{...layeredControls[0],sx:0});
+assert.notEqual(start.layers[0].shift,stoppedPrimary.layers[0].shift);
+assert.equal(start.layers[1].shift,stoppedPrimary.layers[1].shift);
+const disabled=layered.prepare(228,1.234,{...layeredControls[0],o1:true,o2:true});
+assert.equal(disabled.layers[1].l[11],0);
+assert.equal(disabled.layers[2].l[11],0);
+assert(Array.from({length:31},(_,i)=>i).some(i=>String(layered.rgb(start,i,31,layeredLook))!==String(layered.rgb(disabled,i,31,layeredLook))));
+assert.equal(layered.preset(228,{o3:true}).layers[1][1],0);
+console.log('Four layered previews and native RGB sample parity passed');

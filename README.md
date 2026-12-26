@@ -10,6 +10,13 @@ Control your LED strips from your phone and light up the room when your team sco
 
 **New here?** Start with a supported ESP32, a computer and a USB data cable. GlowDeck is preview firmware based on [WLED](https://github.com/wled/WLED/tree/c9fca5cb4be5200188babacb08d675ba0ff18340). Try it on a spare controller first.
 
+## Layered effects (experimental)
+
+Four native 1D effects in **Effects → Layered** compose multiple animation
+patterns in one segment. Adjust main motion, overlay motion, color cycling,
+brightness pulse, pattern width and layer visibility independently.
+See [layered FX engine and controls](docs/layered-fx.md).
+
 ## Architectural effects (experimental)
 
 Five native 1D effects for rooflines and permanent outdoor lights: Accent, Color Bands,
