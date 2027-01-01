@@ -1,5 +1,7 @@
 # Custom Scene Builder and Timeline — experimental
 
+> The simple interface leaves out the Scene Builder editor to save space. Scenes already saved on a controller still play. This page describes the editor in releases up to 3.7.
+
 Open **Effects → Scene Builder** (or choose **Layered Custom Scene** in the
 Effects library or a segment's effect picker). This is an original GlowDeck
 compositor, not a Govee protocol or animation decoder.

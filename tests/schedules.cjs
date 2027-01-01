@@ -43,7 +43,7 @@ let code=0;
 try{
   const dev=device();
   const {p,errors}=await open(browser,dev);
-  assert.match(await p.textContent('.scStat'),/Controller time 1:00 PM/);
+  assert.match(await p.textContent('.scStat'),/Time on your lights: 1:00 PM/);
   assert.match(await p.textContent('.scStat'),/Automatic time is off/);
   assert.equal(await p.locator('.scT').count(),4,'templates offered while empty');
 
@@ -72,7 +72,7 @@ try{
   await p.selectOption('#scP','1');
   await p.locator('#scO').fill('-15');
   assert.match(await p.textContent('#scOl'),/15 minutes before sunset/);
-  assert.match(await p.textContent('#scSum'),/Turns on Evening glow 15 min before sunset, every day\. Set the controller’s location/);
+  assert.match(await p.textContent('#scSum'),/Turns on Evening glow 15 min before sunset, every day\. Set the location/);
   await p.click('#scEdit [data-e=save]');
   await toast(p,/Schedule added/);
   assert.deepEqual(ins(dev)[1],{en:1,hour:254,min:-15,macro:1,dow:127,start:{mon:1,day:1},end:{mon:12,day:31}});
@@ -117,7 +117,7 @@ try{
   // A change made elsewhere is never overwritten.
   ins(dev).push({en:1,hour:12,min:0,macro:2,dow:127,start:{mon:1,day:1},end:{mon:12,day:31}});
   await p.click('.scC >> nth=2 >> .scSw');
-  await toast(p,/changed on the controller/);
+  await toast(p,/changed somewhere else/);
   assert.equal(ins(dev).length,4);
   assert.equal(ins(dev)[2].en,0);
   await p.waitForFunction(()=>document.querySelectorAll('.scC').length===4);

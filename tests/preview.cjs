@@ -148,7 +148,7 @@ console.log('Four roofline previews, motion, palette and symmetry passed');
 
 // Custom scene codec and native RGBW parity (same fixture as tests/scenes.cpp).
 const custom=vm.runInNewContext(source.slice(source.indexOf('function gdDot('),source.indexOf('const gdVisible='))+
- '\n({encode:gdSceneEncode,decode:gdSceneDecode,crc:gdSceneCRC,prepare:gdLayerPrepareScene,rgba:gdSceneRGBA,color:gdSceneColor,preset:gdLayerPreset,randomize:gdSceneRandomize,hsl:gdSceneHsl,timeline:gdSceneFrame,timelineTime:gdTimelineTime})');
+ '\n({encode:gdSceneEncode,decode:gdSceneDecode,crc:gdSceneCRC,prepare:gdLayerPrepareScene,rgba:gdSceneRGBA,color:gdSceneColor,preset:gdLayerPreset,timeline:gdSceneFrame,timelineTime:gdTimelineTime})');
 const fixture=custom.preset(228,layeredControls[0]);
 fixture.name='Roofline Test';fixture.base=custom.color(0x07030509);fixture.background=255;
 fixture.layers[2][3]=0;fixture.layers.push([2,3,3,3,64,63,65535,255,255,0,255,120,255,255,255,255]);
@@ -212,61 +212,6 @@ assert.equal(custom.encode(tf),th,'preview never mutates the draft');
 assert.equal(sample(232,1.2,{custom:tf}).length,20);
 console.log('Timeline v2 codec and all playback modes: parity '+timelineHash.toString(16));
 
-// Random suggestions are valid native scene records, use the requested hue
-// relationships, and never mutate or alter timing in the original draft.
-function rng(seed){let x=seed>>>0;return ()=>{x^=x<<13;x^=x>>>17;x^=x<<5;return (x>>>0)/4294967296}}
-function hue(c){
- const [r,g,b]=c.map(x=>x/255),m=Math.max(r,g,b),d=m-Math.min(r,g,b);
- return d?((m===r?(g-b)/d:m===g?2+(b-r)/d:4+(r-g)/d)*60+360)%360:0;
-}
-const circularError=(a,b)=>Math.abs((a-b+540)%360-180);
-const modes={complementary:180,split:150,analogous:30,triadic:120,monochromatic:0};
-assert.equal(String(custom.hsl(0,1,.5)),'255,0,0,0');
-assert.equal(String(custom.hsl(120,1,.5)),'0,255,0,0');
-assert.equal(String(custom.hsl(240,1,.5)),'0,0,255,0');
-const original=custom.encode(fixture),randomScenes=new Set(),autoModes=new Set();
-for(let k=1;k<=100;k++){
- // Mix the seeds to cover each harmony in automatic selection, not just
- // nearby xorshift states whose first sample would be nearly identical.
- const seed=Math.imul(k,0x9e3779b9);
- for(const [mode,delta] of Object.entries(modes)){
-  const generated=custom.randomize(fixture,mode,false,rng(seed));
-  const s=generated.scene,encoded=custom.encode(s);
-  assert.equal(generated.harmony,mode);
-  assert.equal(custom.encode(custom.decode(encoded)),encoded);
-  assert.equal(s.name,fixture.name);
-  assert(s.layers.length>=2&&s.layers.length<=4);
-  assert(s.layers.every(l=>l[6]>=512&&l[6]<=18*256&&l[8]<=28&&l[9]>=175));
-  assert(circularError((hue(s.from[1])-hue(s.from[0])+360)%360,delta)<2.1,mode+' hue relationship');
-  for(const c of [s.base,...s.from,...s.to])assert.equal(c[3],0);
-  randomScenes.add(encoded);
-  const frame=custom.prepare(s,1.25);
-  for(let i=0;i<72;i++)assert(custom.rgba(s,frame,i,72).every(x=>Number.isInteger(x)&&x>=0&&x<=255));
-  const recolor=custom.randomize(fixture,mode,true,rng(seed)).scene;
-  assert.equal(JSON.stringify(recolor.layers),JSON.stringify(fixture.layers));
-  assert.equal(recolor.name,fixture.name);
-  assert.equal(recolor.base[3],fixture.base[3]);
-  assert.equal(String(recolor.from.map(c=>c[3])),String(fixture.from.map(c=>c[3])));
-  assert.equal(String(recolor.to.map(c=>c[3])),String(fixture.to.map(c=>c[3])));
-  assert.notEqual(custom.encode(recolor),original);
-  assert.equal(custom.encode(fixture),original);
- }
- autoModes.add(custom.randomize(fixture,'auto',false,rng(seed)).harmony);
-}
-assert.equal(autoModes.size,5);
-assert(randomScenes.size>480);
-console.log('Scene randomizer: 500 generated and 500 recolored scenes, harmony, bounds and immutability verified');
-
-// Colors only recolors timeline endpoints and preserves all non-color fields.
-const timelineOriginal=custom.encode(tf),recolor=custom.randomize(tf,'triadic',true,rng(42)).scene;
-assert.equal(custom.encode(tf),timelineOriginal);
-const timing=t=>JSON.stringify(t.keys.map(({from,to,...k})=>k));
-assert.equal(timing(tf.timeline),timing(recolor.timeline));
-assert.equal(String(tf.timeline.keys.map(k=>k.from[3])),String(recolor.timeline.keys.map(k=>k.from[3])));
-assert.notEqual(custom.encode(recolor),timelineOriginal);
-assert.equal(custom.randomize(tf,'triadic',false,rng(42)).scene.timeline,undefined);
-console.log('Timeline randomizer compatibility passed');
-
 // Curated presets ship as browser data. Every timeline is a valid v2
 // scene, every direct preset uses a registered roofline effect and the
 // default main/accent gradient, and all 18 animations have distinct frames.
@@ -306,7 +251,7 @@ console.log('18 holiday presets: nine native, nine timeline, valid data, distinc
 // Theme recolor: stable repeated endpoints, no mutation or timing changes,
 // RGBW preserved, all nine themes and all nine timeline templates.
 const themes=vm.runInNewContext(source.slice(source.indexOf('function gdDot('),source.indexOf('const gdVisible='))+
- '\n({theme:gdColorTheme,recolor:gdThemeRecolor,scale:gdSceneScale,scene:gdHolidayScene,catalog:GD_HOLIDAY_CATALOG,encode:gdSceneEncode,decode:gdSceneDecode})');
+ '\n({theme:gdColorTheme,recolor:gdThemeRecolor,scene:gdHolidayScene,catalog:GD_HOLIDAY_CATALOG,encode:gdSceneEncode,decode:gdSceneDecode})');
 for(const original of themes.catalog){
  const scene=themes.scene(original).scene;
  const before=themes.encode(scene);
@@ -319,61 +264,10 @@ for(const original of themes.catalog){
    assert.equal(String(k.from),String(themed.from[k.layer]));
    assert.equal(String(k.to),String(themed.to[k.layer]));
   }
-  const scaled=themes.scale(themed,50,50);
-  assert.equal(scaled.layers[0][6],Math.round(themed.layers[0][6]/2));
-  assert.equal(scaled.timeline.keys[0].opacity,Math.round(themed.timeline.keys[0].opacity/2));
-  assert.equal(themes.encode(themes.decode(themes.encode(scaled))),themes.encode(scaled));
  }
  assert.equal(themes.encode(scene),before);
 }
 const withWhite=JSON.parse(JSON.stringify(tf));withWhite.from[0][3]=87;
 assert.equal(themes.recolor(withWhite,themes.theme(0)).from[0][3],87);
-console.log('81 theme/timeline combinations, endpoint continuity, color preservation and live motion/intensity scaling verified');
+console.log('81 theme/timeline combinations, endpoint continuity, and color preservation verified');
 
-// Portable v1 JSON is a lossless exchange format, not WLED API state.
-const exchange=vm.runInNewContext(source.slice(source.indexOf('function gdDot('),source.indexOf('const gdVisible='))+
- '\n({to:gdSceneToPortable,from:gdSceneFromPortable,parse:gdSceneImportText,encode:gdSceneEncode,decode:gdSceneDecode,scene:gdHolidayScene,catalog:GD_HOLIDAY_CATALOG,randomize:gdSceneRandomize,prompt:gdSceneAIPrompt})');
-const records=[fixture,tf,...exchange.catalog.map(t=>exchange.scene(t).scene)];
-for(let i=0;i<150;i++)records.push(exchange.randomize(records[i%11],'triadic',i%2===0,rng(i+1000)).scene);
-for(const r of records){
- const data=exchange.encode(r),portable=exchange.to(r),json=JSON.stringify(portable);
- assert.equal(exchange.encode(exchange.parse(json)),data,'portable JSON must round-trip exactly');
- assert.equal(exchange.encode(exchange.parse('```json\n'+json+'\n```')),data,'AI fenced JSON');
- assert.equal(exchange.encode(exchange.parse(JSON.stringify({gdScene:{id:123,slot:7,expected:0,data},seg:{start:9999,fx:0},on:false}))),data,'legacy installer extracts only scene data');
-}
-const mini={format:'glowdeck-scene',version:1,name:'Example Import',layers:[
- {colorA:'#ff0000',pattern:'bands',opacity:100},
- {colorA:'#00FF00',colorB:'#ffcc66',whiteA:21,whiteB:32,pattern:'comet',direction:'center-out',speed:2.5}],
- timeline:{duration:12.5,keyframes:[
- {time:8,layer:2,opacity:220,colorA:'#fff8ee'},
- {time:1,layer:2,speed:9.25,whiteB:0},
- {time:3,layer:1,opacity:0}]}};
-const imported=exchange.from(mini);
-assert.equal(imported.timeline.duration,125);
-assert.equal(imported.timeline.keys[0].motion,9.25*256);
-assert.equal(imported.timeline.keys[2].motion,9.25*256,'inherit previous value on same layer after sort');
-assert.equal(imported.timeline.keys[2].from[3],21);
-assert.equal(imported.timeline.keys[2].to[3],0);
-assert.equal(imported.timeline.keys[2].pattern,3);
-assert.equal(imported.timeline.keys[2].opacity,220);
-assert.equal(imported.layers[1][3],3);
-for(const change of [
- x=>x.version=2,x=>x.name='<img onerror=alert(1)>',x=>x.layers=[],x=>x.layers.push(...x.layers,...x.layers),
- x=>x.layers[0].colorA='red',x=>x.layers[0].speed=256,x=>x.layers[0].opacity=-1,
- x=>x.layers[0].width='8',x=>x.layers[0].pulseMin=200,x=>{x.layers[0].pulseMin=200;x.layers[0].pulseMax=100},
- x=>x.layers[0].foo=1,x=>x.timeline.duration=121,x=>x.timeline.duration=12.55,
- x=>x.timeline.keyframes[0].time=0,x=>x.timeline.keyframes[0].time=12.6,x=>x.timeline.keyframes[0].layer=0,
- x=>x.timeline.keyframes.push(x.timeline.keyframes[0]),x=>x.timeline.keyframes.push(...Array(8).fill(x.timeline.keyframes[0])),
- x=>x.timeline.keyframes[0].blend='screen',x=>x.seg={fx:232}
-]){
- // pulseMin=200 alone is valid with default 255; check only invalid cases.
- const copy=JSON.parse(JSON.stringify(mini));change(copy);
- if(copy.layers?.[0]?.pulseMin===200&&copy.layers[0].pulseMax===undefined)continue;
- assert.throws(()=>exchange.from(copy),'reject malformed scene '+JSON.stringify(copy));
-}
-assert.throws(()=>exchange.parse('x'.repeat(65537)));
-assert.throws(()=>exchange.parse('{"seg":{"fx":232,"c3":7}}'),/not a scene/);
-assert.throws(()=>exchange.parse('{"gdScene":{"data":"'+ '00'.repeat(129)+'"}}'),/empty scene/);
-const promptExample=exchange.prompt().match(/^\{"format":.*\}$/m)[0]; // one line, as the answer should be
-assert(exchange.parse(promptExample).timeline);
-console.log(records.length+' portable scenes round-tripped; partial keyframe inheritance, legacy compatibility, AI prompt and rejection tests passed');

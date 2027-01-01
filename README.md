@@ -12,30 +12,21 @@ Control your LED strips from your phone and light up the room when your team sco
 
 ## Layered effects (experimental)
 
-Four native 1D effects under **Edit look → Effect → Layered** compose multiple animation
+Four native 1D effects under **Settings → Advanced → All effects → Layered** compose multiple animation
 patterns in one segment. Adjust main motion, overlay motion, color cycling,
 brightness pulse, pattern width and layer visibility independently.
 See [layered FX engine and controls](docs/layered-fx.md).
 
-**Scene Builder** lets you create and preview your own animations using up to four
-independently colored layers. Save up to eight scenes on each controller and
-play them natively, even with the browser closed. **Timeline** adds up to eight
-keyframes across the layers, a 1–120 second duration, loop/ping-pong/play-once
-playback, smooth color/opacity/rate transitions and a scrubbable preview.
-Existing scenes continue to work. See [the Scene Builder guide](docs/scene-builder.md).
-
-**Holiday presets** provides 18 built-in animated designs for nine holidays:
-nine ready-to-apply native effects and nine customizable timeline templates.
-Browse the animation previews under **Edit look → Create** without using your saved slots.
-Timeline templates can be saved to a scene slot when you choose; no existing
-presets or scenes are automatically replaced.
+**Holiday animations** has nine built-in effects, and nine longer ones on controllers that
+support live scenes. Find them under **Settings → Advanced**. Animations saved earlier with
+Scene Builder still play. Its editor is not part of this interface.
 
 ## Architectural effects (experimental)
 
 Nine native 1D effects for rooflines and permanent outdoor lights: Accent, Color Bands,
 Comet Trails, Gable Burst, Aurora Drift, Eave Wash, Peak Sweep, Prism Chase and Starfall. **Sonic Boom** launches a rocket that bursts and sends waves out along the strip.
-Find them under **Effects → Architectural**. The four new roofline effects use
-independent layers and can also be customized as Scene Builder templates.
+Find them under **All effects → Architectural**. The four new roofline effects use
+independent layers.
 They support existing WLED segments, palettes, presets and direction controls; no Govee
 hardware or cloud account is needed. See [the FX design and testing notes](docs/architectural-fx.md).
 
@@ -93,7 +84,7 @@ Under **Install from files**, choose your **.gdu**. Check that the board matches
 
 <img src="docs/images/interface.png" width="300" alt="A C3 interface package passes the board and space checks. Install is enabled.">
 
-In **LED Preferences**, verify your strip type, data pin, LED count and current limit. On **Lights**, tap **Edit look** and try a color under **Colors**. Once the strip responds, pick an effect and tap **Save**.
+In **LED Preferences**, verify your strip type, data pin, LED count and current limit. On **Lights**, tap **See all looks**, then **One color**, and try red. Once the strip responds, play any look.
 
 ## 3. Start game lights
 

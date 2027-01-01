@@ -23,7 +23,7 @@ var pN = "", pI = 0, pNum = 0;
 var pmt = 1, pmtLS = 0;
 var lastinfo = {};
 // What the screens in easy.js show. Here because this file already draws while it loads.
-const ez={at:'',tab:'fx',hist:[],sig:'',sigT:0,loaded:0,key:'',edited:false,ids:[],nl:null,raf:0,drag:false,strip:'',grid:''};
+const ez={at:'',tab:'fx',look:'',from:'home',mood:'All',hist:[],sig:'',sigT:0,loaded:0,key:'',edited:false,ids:[],nl:null,raf:0,drag:false,strip:'',grid:''};
 var isM = false, mw = 0, mh=0;
 var bsOpts = null; // blending style options snapshot, used for dynamic filtering based on matrix mode (iOS compatibility)
 var ws, wsRpt=0;
@@ -266,7 +266,7 @@ function checkUsed(i)
 
 function pName(i)
 {
-	var n = "Preset " + i;
+	var n = "Look " + i;
 	if (pJson && pJson[i] && pJson[i].n) n = pJson[i].n;
 	return esc(n);
 }
@@ -313,9 +313,9 @@ function presetError(empty)
 
 	var cn = `<div class="pres c${empty?' gdEmpty':''}" style="padding:8px;margin-bottom:8px;${empty?'':'cursor:pointer;'}" ${empty?'':'onclick="loadPresets();"'}>`;
 	if (empty)
-		cn += `No presets yet. Save the current colors and effect as a preset to bring them back with one tap.`;
+		cn += `No saved looks yet. Save what’s playing to bring it back with one tap.`;
 	else
-		cn += `Sorry, there was an issue loading your presets!`;
+		cn += `Sorry, your looks didn’t load. Try again.`;
 
 	if (hasBackup) {
 		cn += `<br><br>`;
@@ -471,7 +471,7 @@ function gdPresetLook(id) {
 function gdSegsLook(segs) {
 	const looks = segs.map(s=>gdSegPal(s) || (gdRGBok(s.col?.[0]) ? 'rgb('+s.col[0].slice(0,3)+')' : '')).filter(Boolean).slice(0,8);
 	const fx = segs.find(s=>Number.isFinite(s.fx));
-	const name = fx && Array.isArray(eJson) ? eJson.find(o=>o.id==fx.fx)?.name : '';
+	const name = fx && Array.isArray(eJson) ? (ezLookOf(fx)?.n||gsFx(fx.fx)) : '';
 	const info = [name, segs.length>1 ? segs.length+' zones' : ''].filter(Boolean).join(' · ');
 	if(!looks.length && !info) return '';
 	const n = looks.length;
@@ -1157,9 +1157,9 @@ function scDays(dow) {
 }
 function scSeason(t) {return scAllYear(t) ? '' : `${SC_MON[t.ms-1]} ${t.ds} – ${SC_MON[t.me-1]} ${t.de}`;}
 function scWhat(p) {
-	if (!p) return 'No preset';
+	if (!p) return 'No look';
 	if (pJson && isObj(pJson[p])) return pName(p);
-	return `Preset ${p}`;
+	return `Look ${p}`;
 }
 function scMissing(p) {return Object.keys(pJson||{}).length > 1 && !isObj(pJson[p]);}
 function scNextText(n) {
@@ -1196,7 +1196,7 @@ function scLoad(quiet) {
 		sc.ok = true;
 	}).catch(e => {
 		if (gen !== gdGen) return;
-		sc.err = 'Could not read schedules from the controller';
+		sc.err = 'Could not read the schedule from your lights';
 		if (!quiet) showToast(sc.err, true);
 	}).finally(() => {
 		if (gen === gdGen) {sc.loading = null; scRender();}
@@ -1213,7 +1213,7 @@ async function scPost(body) {
 		r = await send({...body, pin});
 		if (r.status === 401) throw new Error('Wrong PIN');
 	}
-	if (r.status === 403) throw new Error('The controller refused the change from this page');
+	if (r.status === 403) throw new Error('The lights refused the change from this page');
 	if (!r.ok) throw new Error('HTTP ' + r.status);
 }
 // Replace the controller's whole timer list, unless it changed elsewhere since it was read.
@@ -1225,12 +1225,12 @@ async function scSave(list) {
 	if (gen !== gdGen) throw new Error('Controller changed');
 	if (JSON.stringify((cur.timers && cur.timers.ins) || []) !== sc.base) {
 		await scLoad(true);
-		throw new Error('Schedules changed on the controller. The latest are shown, please try again');
+		throw new Error('The schedule changed somewhere else. This is the latest, please try again');
 	}
 	const ins = list.map(scToCfg);
 	await scPost({timers: {ins}});
 	await scLoad(true);
-	if (JSON.stringify(sc.list.map(scToCfg)) !== JSON.stringify(ins)) throw new Error('The controller did not store the schedules');
+	if (JSON.stringify(sc.list.map(scToCfg)) !== JSON.stringify(ins)) throw new Error('The lights did not save the schedule');
 }
 
 // A preset that only turns the lights off, created on first use.
@@ -1249,11 +1249,11 @@ async function scMakeOff() {
 	let id = scOffId();
 	if (id) return id;
 	id = scFreeId();
-	if (!id) throw new Error('No free preset slot for the Off preset');
+	if (!id) throw new Error('No room to save the Off look');
 	const wasOn = isOn, n = 'Off (schedule)';
 	// WLED applies the saved command while storing it, so turn the lights back on if they were on.
 	const r = await fetch(getURL('/json/state'), {method:'post', headers:{'Content-Type':'application/json'}, body:JSON.stringify({psave:id, n, o:true, on:false})});
-	if (!r.ok) throw new Error('Could not save the Off preset');
+	if (!r.ok) throw new Error('Could not save the Off look');
 	if (wasOn) await requestJson({on:true});
 	pJson[id] = {n, on:false};
 	populatePresets();
@@ -1262,7 +1262,7 @@ async function scMakeOff() {
 async function scMakePreset(name) {
 	await gdSaveLiveForPreset();
 	const id = (() => {for (let i = 1; i <= 250; i++) if (!pJson || !pJson[i]) return i; return 0;})();
-	if (!id) throw new Error('No free preset slot');
+	if (!id) throw new Error('No room for another look');
 	await requestJson({psave:id, n:name, ib:true, sb:true});
 	pJson[id] = {n:name};
 	populatePresets();
@@ -1274,14 +1274,14 @@ function scIssues() {
 	const out = [], n = scNtp(), clk = scClock(), g = scTzGuess();
 	if (!sc.cfg) return out;
 	if (!n.en) out.push(['ntp', 'Automatic time is off, so schedules can run at the wrong time.', 'Turn on']);
-	else if (!clk) out.push(['', 'The controller has no time yet. Check its internet connection.']);
-	if (g.tz >= 0 && !g.same.includes(n.tz)) out.push(['tz', 'The controller’s time zone differs from this device.', 'Use this time zone']);
-	if (!scHasLoc() && sc.list.some(t => t.h >= SC_SUNSET)) out.push(['loc', 'Sunrise and sunset schedules need the controller’s location.', 'Set location']);
+	else if (!clk) out.push(['', 'Your lights don’t know the time yet. Check their internet connection.']);
+	if (g.tz >= 0 && !g.same.includes(n.tz)) out.push(['tz', 'Your lights are set to a different time zone than this phone.', 'Use this time zone']);
+	if (!scHasLoc() && sc.list.some(t => t.h >= SC_SUNSET)) out.push(['loc', 'Sunrise and sunset need to know where your lights are.', 'Set location']);
 	return out;
 }
 function scStatus() {
 	const clk = scClock();
-	let line = clk ? `Controller time ${scFmt(clk.now().getUTCHours()*60 + clk.now().getUTCMinutes())}` : 'Controller time not set';
+	let line = clk ? `Time on your lights: ${scFmt(clk.now().getUTCHours()*60 + clk.now().getUTCMinutes())}` : 'Your lights don’t know the time';
 	if (clk && scHasLoc()) {
 		const d = clk.now(), r = scSun(d, false, clk.off), s = scSun(d, true, clk.off);
 		if (r !== null) line += ` · Sunrise ${scFmt(r)}`;
@@ -1303,12 +1303,12 @@ async function scFix(k) {
 	} catch(e) {showToast(esc(e.message), true);}
 }
 function scLocOpen() {
-	const s = gsSheet('scLoc', 'Controller location', 'Cancel'), n = scNtp(), v = k => scHasLoc() ? n[k] : '';
+	const s = gsSheet('scLoc', 'Where are your lights?', 'Cancel'), n = scNtp(), v = k => scHasLoc() ? n[k] : '';
 	s.querySelector('.gsBody').innerHTML =
 		`<p class="gsHint">Used for sunrise and sunset. South and west are negative.</p>`+
 		`<div class="gsRow"><label class="gsF">Latitude<input id="scLat" type="number" step="0.01" inputmode="decimal" placeholder="40.76" value="${v('lt')}"></label>`+
 		`<label class="gsF">Longitude<input id="scLon" type="number" step="0.01" inputmode="decimal" placeholder="-111.89" value="${v('ln')}"></label></div>`+
-		`<p class="gsHint">The controller uses a new location after its next time sync, or right away after a restart.</p>`+
+		`<p class="gsHint">Your lights use a new location within a day, or right away after a restart.</p>`+
 		`<div class="gsRow gsEnd"><button class="btn" data-s="1">Save and restart</button><button class="btn gsPri" data-s="0">Save</button></div>`;
 	s.onclick = async e => {
 		const b = e.target.closest('[data-s]');
@@ -1344,7 +1344,7 @@ function scRender() {
 	if (sc.legacy) h += `<div class="scWarn"><span>Change schedules for WLED ${esc(lastinfo.ver||'')} in its settings.</span><button class="btn btn-s" data-e="legacy">Settings</button></div>`;
 	h += sc.list.map((t, i) => {
 		const n = nexts[i], dup = t.en && sc.list.some((u, j) => j !== i && u.en && u.h === t.h && u.m === t.m && (u.dow & t.dow));
-		let note = !t.en ? 'Off' : scMissing(t.p) ? 'Preset is missing' : t.h >= SC_SUNSET && !scHasLoc() ? 'Needs the location' : dup ? 'Same time as another schedule' : n ? 'Next ' + scNextText(n) : '';
+		let note = !t.en ? 'Off' : scMissing(t.p) ? 'That look was deleted' : t.h >= SC_SUNSET && !scHasLoc() ? 'Needs the location' : dup ? 'Same time as another schedule' : n ? 'Next ' + scNextText(n) : '';
 		const warn = t.en && (scMissing(t.p) || (t.h >= SC_SUNSET && !scHasLoc()) || dup);
 		const season = scSeason(t);
 		return `<div class="scC${t.en ? '' : ' off'}"><button type="button" class="scMain" data-e="edit" data-i="${i}"${sc.legacy ? ' disabled' : ''}>`+
@@ -1394,8 +1394,8 @@ function scEdit(i, t) {
 	if (typeof d.p === 'number' && d.p && !pres.includes(d.p)) pres.unshift(d.p);
 	s.querySelector('.gsBody').innerHTML =
 		`<div class="gsLbl">What happens</div>`+
-		`<label class="gsF"><select id="scP" aria-label="What happens">${pres.map(n => opt(n, 'Turn on ' + scWhat(n))).join('')}${opt('off', 'Turn the lights off')}${opt('new', 'Save the current look as a new preset…')}</select></label>`+
-		`<label class="gsF" id="scNw">New preset name<input id="scN" type="text" maxlength="32" placeholder="e.g. Evening glow" autocomplete="off"></label>`+
+		`<label class="gsF"><select id="scP" aria-label="What happens">${pres.map(n => opt(n, 'Turn on ' + scWhat(n))).join('')}${opt('off', 'Turn the lights off')}${opt('new', 'Save what’s playing as a new look…')}</select></label>`+
+		`<label class="gsF" id="scNw">Name<input id="scN" type="text" maxlength="32" placeholder="e.g. Evening glow" autocomplete="off"></label>`+
 		`<div class="gsLbl">When</div>`+
 		`<div class="scKinds">${[['time','Time'],['sunrise','Sunrise'],['sunset','Sunset'],['hourly','Every hour']].map(([k, l]) => `<button type="button" class="btn" data-k="${k}">${l}</button>`).join('')}</div>`+
 		`<label class="gsF" id="scTw">Time<input id="scT" type="time" required></label>`+
@@ -1449,11 +1449,11 @@ function scEditFill() {
 }
 function scEditSum() {
 	const d = sc.draft, t = {...d, p: typeof d.p === 'number' ? d.p : 1};
-	let s = scSentence(t, d.p === 'off' ? 'Turns the lights off' : d.p === 'new' ? `Turns on ${esc(gId('scN').value.trim() || 'the new preset')}` : '');
+	let s = scSentence(t, d.p === 'off' ? 'Turns the lights off' : d.p === 'new' ? `Turns on ${esc(gId('scN').value.trim() || 'the new look')}` : '');
 	if (!d.dow) s = 'Choose at least one day.';
 	const n = d.dow && d.en ? scNext(t, scClock()) : null;
 	if (n) s += ` Next: ${scNextText(n)}.`;
-	if (d.h >= SC_SUNSET && !scHasLoc()) s += ' Set the controller’s location so this can run.';
+	if (d.h >= SC_SUNSET && !scHasLoc()) s += ' Set the location so this can run.';
 	gId('scSum').innerHTML = s;
 }
 function scEditRead(e) {
@@ -1488,7 +1488,7 @@ async function scEditClick(e) {
 	}
 	if (b.dataset.e !== 'save') return;
 	if (!d.dow) return showToast('Choose at least one day', true);
-	if (d.p === 'new' && !gId('scN').value.trim()) return showToast('Name the new preset', true);
+	if (d.p === 'new' && !gId('scN').value.trim()) return showToast('Name the new look', true);
 	b.disabled = true;
 	try {
 		const t = {...d};
@@ -1741,7 +1741,7 @@ function gdDone() {
 
 function gdRow(o) {
 	const act = o.host === gdRemote;
-	const meta = [o.host || 'This controller', o.type, o.ver].filter(Boolean).map(esc).join(' · ');
+	const meta = [o.host || 'These lights', o.type, o.ver].filter(Boolean).map(esc).join(' · ');
 	const off = o.off ? ' off' : '';
 	const pwr = o.ip && o.vid >= 2307130 ? `<button type="button" class="gdNdP${o.on===false?' off':''}" data-ip="${esc(o.ip)}" aria-label="Toggle power for ${esc(o.name)}"><i class="icons">&#xe08f;</i></button>` : '';
 	const rm = o.manual ? `<button type="button" class="gdNdX" data-rm="${esc(o.host)}" aria-label="Remove ${esc(o.name)}">✕</button>` : '';
@@ -1764,7 +1764,7 @@ function populateNodes(i, n, man) {
 	let cn = `<div class="gdNdL">Home</div>${gdRow(home)}`;
 	if (found.length) cn += `<div class="gdNdL">On this network</div>` + found.map(gdRow).join('');
 	if (rows.length) cn += `<div class="gdNdL">Added</div>` + rows.map(gdRow).join('');
-	if (!found.length) cn += `<p class="gdNdN">${n && i && i.ndc < 0 ? 'Discovery is off. Turn on the instance list in Home’s Sync settings, or add a controller below.' : n ? 'No other controllers found. Add one by its IP address below.' : 'Could not load the instance list from Home.'}</p>`;
+	if (!found.length) cn += `<p class="gdNdN">${n && i && i.ndc < 0 ? 'Discovery is off. Turn on the instance list in Home’s Sync settings, or add a controller below.' : n ? 'No other lights found. Add one by its address below.' : 'Could not load the instance list from Home.'}</p>`;
 	if (!gdCanSwitch()) cn += `<p class="gdNdN">Switching needs GlowDeck opened at its plain http:// address. Secure pages cannot reach other controllers.</p>`;
 	gId('kn').innerHTML = cn;
 }
@@ -2203,10 +2203,10 @@ function readState(s,command=false)
 				errstr = "Could not mount filesystem!";
 				break;
 			case 11:
-				errstr = "Not enough space to save preset!";
+				errstr = "There isn’t enough room to save this look.";
 				break;
 			case 12:
-				errstr = "Preset not found.";
+				errstr = "That look was deleted.";
 				break;
 			case 13:
 				errstr = "Missing ir.json.";
@@ -2328,7 +2328,7 @@ function setEffectParameters(idx)
 		btn.dataset.hide = used ? 0 : 1;
 		// Short default labels fit three buttons on a phone; the title keeps the full name.
 		const own = coOnOff[i] && !/^[!123]$/.test(coOnOff[i]) ? coOnOff[i] : '';
-		btn.dataset.name = own || ['Main','Second','Accent'][i];
+		btn.dataset.name = own || ['Main','Second','Third'][i];
 		btn.textContent = '';
 		btn.title = (own || ['Main','Background','Accent'][i]) + ' color';
 		if (used) {
@@ -2554,7 +2554,7 @@ function makePlSel(p, el)
 	var plSelContent = "";
 	delete pJson["0"];	// remove filler preset
 	Object.entries(pJson).sort(cmpP).forEach((a)=>{
-		var n = a[1].n ? esc(a[1].n) : "Preset " + a[0];
+		var n = a[1].n ? esc(a[1].n) : "Look " + a[0];
 		if (isPlaylist(a[1])) n += ' &#9654;'; // mark playlist
 		if (cfg.comp.idsort) n = a[0] + ' ' + n;
 		// skip endless playlists and itself
@@ -2567,7 +2567,7 @@ function refreshPlE(p)
 {
 	var plEDiv = gId(`ple${p}`);
 	if (!plEDiv) return;
-	var content = "<div class=\"first c\">Playlist entries</div>";
+	var content = "<div class=\"first c\">Looks in this mix</div>";
 	plJson[p].ps.forEach((e,i)=>{content += makePlEntry(p,i);});
 
 	content += `<div class="hrz"></div>`;
@@ -2683,10 +2683,10 @@ function makeP(i,pl)
 </label>
 <div id="pl${i}o1" style="display:${rep>0?"block":"none"}">
 <div class="c">Repeat <input type="number" id="pl${i}rp" oninput="plR(${i})" max=127 min=0 value=${rep>0?rep:1}> times</div>
-<div class="sel">End preset:<br>
+<div class="sel">Finish with:<br>
 <div class="sel-p"><select class="sel-ple" id="pl${i}selEnd" onchange="plR(${i})" data-val=${plJson[i].end?plJson[i].end:0}>
 <option value="0">None</option>
-<option value="255" ${plJson[i].end && plJson[i].end==255?"selected":""}>Restore preset</option>
+<option value="255" ${plJson[i].end && plJson[i].end==255?"selected":""}>What was playing</option>
 ${makePlSel(i, plJson[i].end?plJson[i].end:0)}
 </select></div></div>
 </div>
@@ -2720,7 +2720,7 @@ ${makePlSel(i, plJson[i].end?plJson[i].end:0)}
 <div class="h">(leave empty for no Quick load button)</div>
 <div ${pl&&i==0?"style='display:none'":""}>
 <label class="check revchkl">
-	<span class="lstIname">${pl?"Show playlist editor":(i>0)?"Overwrite with state":"Use current state"}</span>
+	<span class="lstIname">${pl?"Show mix editor":(i>0)?"Overwrite with state":"Use current state"}</span>
 	<input type="checkbox" id="p${i}cstgl" onchange="tglCs(${i})" ${(i==0||pl)?"checked":""}>
 	<span class="checkmark"></span>
 </label>
@@ -2789,7 +2789,7 @@ function makePlEntry(p,i)
 function makePlUtil()
 {
 	if (pNum < 2) {
-		showToast("You need at least 2 presets to make a playlist!"); //return;
+		showToast("Save at least 2 looks to make a mix."); //return;
 	}
 	let p = gId('putil');
 	p.classList.remove('staybot');
@@ -2810,8 +2810,8 @@ function resetPUtil()
 	let p = gId('putil');
 	p.classList.add('staybot');
 	p.classList.remove('pres');
-	p.innerHTML = `<button class="btn btn-s gdPri" onclick="makePUtil()" style="float:left;"><i class="icons btn-icon">&#xe18a;</i>Preset</button>`
-	+ `<button class="btn btn-s" onclick="makePlUtil()" style="float:right;"><i class="icons btn-icon">&#xe18a;</i>Playlist</button>`;
+	p.innerHTML = `<button class="btn btn-s gdPri" onclick="makePUtil()" style="float:left;"><i class="icons btn-icon">&#xe18a;</i>Look</button>`
+	+ `<button class="btn btn-s" onclick="makePlUtil()" style="float:right;"><i class="icons btn-icon">&#xe18a;</i>Mix</button>`;
 }
 
 function tglCs(i)
@@ -3113,7 +3113,6 @@ function setPreset(i)
 		delete obj.n;  // no need for name
 	}
 	if (isPlaylist(i)) obj.on = true; // force on
-	showToast("Loading " + pName(i));
 	requestJson(obj);
 	// The preset may bring its own scene. Read it for the names and previews.
 	if (gdSceneSupported()) setTimeout(()=>gdSceneFetch().catch(()=>{}), 600);
@@ -3126,7 +3125,7 @@ async function saveP(i,pl)
 	if (!pI || pI < 1) pI = (i>0) ? i : getLowestUnusedP();
 	if (pI > 250) {alert("Preset ID must be 250 or less."); return;}
 	pN = gId(`p${i}txt`).value;
-	if (pN == "") pN = (pl?"Playlist ":"Preset ") + pI;
+	if (pN == "") pN = (pl?"Mix ":"Look ") + pI;
 	var obj = {};
 	if (!gId(`p${i}cstgl`).checked) {
 		var raw = gId(`p${i}api`).value;
@@ -3775,7 +3774,7 @@ function gdSaveSheet(){
  if(!dlg){
   dlg=d.createElement('dialog');
   dlg.id='gdSave';dlg.className='sheet';dlg.setAttribute('aria-labelledby','gdSaveT');
-  dlg.innerHTML='<form id="gdSaveF" novalidate><div class="sheeth"><span id="gdSaveT">Save this look</span><button class="btn btn-xs" type="button" data-x aria-label="Close"><i class="icons rot45">&#xe18a;</i></button></div>'+
+  dlg.innerHTML='<form id="gdSaveF" novalidate><div class="sheeth"><span id="gdSaveT">Name this look</span><button class="btn btn-xs" type="button" data-x aria-label="Close"><i class="icons rot45">&#xe18a;</i></button></div>'+
    '<div id="gdSaveLook"></div>'+
    '<label class="gdSaveLbl" for="gdSaveN">Name</label><input id="gdSaveN" type="text" maxlength="32" autocomplete="off" enterkeyhint="done">'+
    '<p id="gdSaveWarn" role="status"></p>'+
@@ -3783,8 +3782,8 @@ function gdSaveSheet(){
    '<details class="gdSaveMore"><summary>More options</summary>'+
    '<label class="gdSaveOpt"><input type="checkbox" id="gdSaveBri" checked><span>Include brightness</span></label>'+
    '<label class="gdSaveOpt"><input type="checkbox" id="gdSaveSb" checked><span>Save zone layout</span></label>'+
-   '<label class="gdSaveOpt"><input type="checkbox" id="gdSaveBoot"><span>Apply when the controller starts</span></label></details>'+
-   '<div class="gdSegFoot"><button class="btn gdSaveGo" type="submit">Save as new preset</button><button class="btn ezRep" type="button"></button></div></form>';
+   '<label class="gdSaveOpt"><input type="checkbox" id="gdSaveBoot"><span>Play when the lights get power</span></label></details>'+
+   '<div class="gdSegFoot"><button class="btn gdSaveGo" type="submit">Save as a new look</button><button class="btn ezRep" type="button"></button></div></form>';
   d.body.append(dlg);
   dlg.querySelectorAll('[data-x]').forEach(b=>b.onclick=()=>dlg.close());
   gId('gdSaveN').oninput=gdSaveCheck;
@@ -3795,10 +3794,10 @@ function gdSaveSheet(){
  const cur=gdSaveCur();
  const rep=dlg.querySelector('.ezRep');
  rep.hidden=!cur;
- if(cur)rep.textContent='Replace '+(pJson[cur].n||'Preset '+cur);
+ if(cur)rep.textContent='Replace '+(pJson[cur].n||'Look '+cur);
  gId('gdSaveLook').innerHTML=gdSegsLook(gdSegLive())||'';
  // The effect's name, numbered if a preset already has it.
- const base=(selectedFx===232&&gdSceneAt(+gId('sliderC3').value)?.name)||gsFx(selectedFx)||'Preset',names=new Set(Object.values(pJson).map(p=>(p?.n||'').toLowerCase()));
+ const now=ezName(),base=!now||now===EZ_MIX?'My look':/^my /i.test(now)?now:'My '+now,names=new Set(Object.values(pJson).map(p=>(p?.n||'').toLowerCase()));
  let name=base,k=2;
  while(names.has(name.toLowerCase()))name=base+' '+k++;
  gId('gdSaveN').value=name;
@@ -3816,8 +3815,8 @@ function gdSaveCheck(){
  const free=gdFreeP(),name=gId('gdSaveN').value.trim(),w=gId('gdSaveWarn'),go=gId('gdSave').querySelector('.gdSaveGo');
  const same=name&&Object.entries(pJson).find(([k,p])=>+k>0&&(p?.n||'').toLowerCase()===name.toLowerCase());
  let msg='';
- if(!free)msg='All 250 preset slots are in use. Replace a preset, or delete one under Presets.';
- else if(same)msg='You already have a preset named “'+name+'”. This saves another one.';
+ if(!free)msg='There’s no room for another look. Delete one under My looks first.';
+ else if(same)msg='You already have a look named “'+name+'”. This saves another one.';
  w.textContent=msg;w.hidden=!msg;
  go.disabled=!free;
 }
@@ -3825,7 +3824,7 @@ function gdSaveCheck(){
 async function gdSavePreset(upd){
  const id=upd||gdFreeP();
  if(!id)return;
- const name=upd?pJson[id].n||'Preset '+id:gId('gdSaveN').value.trim()||'Preset '+id;
+ const name=upd?pJson[id].n||'Look '+id:gId('gdSaveN').value.trim()||'Look '+id;
  const go=gId('gdSave').querySelectorAll('.gdSegFoot .btn');if(go[upd?1:0].disabled)return;
  const busy=on=>go.forEach(b=>b.disabled=on);
  busy(true);
@@ -3923,7 +3922,7 @@ function gdRender(){
  let all=[];
  for(let r of rows){
   let id=+r.dataset.id,name=r.querySelector('.lstIname').textContent.replace(/[🎨•⋮▦♪♫]/gu,'').trim();
-  if(!name||name==='-'||name.includes('RSVD')||name.startsWith('Legacy alias:'))continue;
+  if(!name||id===232||name==='-'||name.includes('RSVD')||name.startsWith('Legacy alias:'))continue;
   let caps=gdCaps(id);
   all.push({id,name,caps,cat:gdFamily(name,(r.dataset.opt||'').split(';')[3]||'')});
  }
@@ -3944,7 +3943,6 @@ function gdRender(){
   play.setAttribute('aria-label',[e.name,...gdCaption(e.caps)].join('. '));
   play.title=gdCaption(e.caps).join(' · ');
   play.onclick=()=>{
-   if(e.id===232)return gdSceneOpen();
    if(e.id!==selectedFx)setFX(e.id);
    gdStore('recent',[e.id,...gdList('recent').filter(x=>x!==e.id)].slice(0,10));
    gdRender();
@@ -4369,62 +4367,6 @@ function gdSceneDecode(hex){
 // Browser-only scene suggestions. One hue family per layer; gradient endpoints
 // usually stay in the same family to avoid muddy opposite-hue RGB interpolation.
 // Result is ordinary scene v1 data, with no new ESP32 runtime or per-scene storage cost.
-const GD_SCENE_HARMONIES={
- complementary:[0,180],split:[0,150,210],analogous:[0,30,-30],triadic:[0,120,240],monochromatic:[0]
-};
-const GD_SCENE_HARMONY_NAMES={complementary:'Complementary',split:'Split complementary',analogous:'Analogous',triadic:'Triadic',monochromatic:'Monochromatic'};
-function gdSceneHsl(h,s,l){
- h=((h%360)+360)%360/60;
- const c=(1-Math.abs(2*l-1))*s,x=c*(1-Math.abs(h%2-1)),m=l-c/2;
- const rgb=h<1?[c,x,0]:h<2?[x,c,0]:h<3?[0,c,x]:h<4?[0,x,c]:h<5?[x,0,c]:[c,0,x];
- return [...rgb.map(v=>Math.max(0,Math.min(255,Math.round((v+m)*255)))),0];
-}
-function gdSceneRandomize(scene,scheme='auto',colorsOnly=false,rng=Math.random){
- const pick=a=>a[Math.floor(rng()*a.length)],integer=(a,b)=>a+Math.floor(rng()*(b-a+1));
- const between=(a,b)=>a+rng()*(b-a);
- const keys=Object.keys(GD_SCENE_HARMONIES);
- const mode=keys.includes(scheme)?scheme:pick(keys),offsets=GD_SCENE_HARMONIES[mode],hue=integer(0,359);
- // Never mutate the source draft: an undo can restore the entire previous scene.
- const out=JSON.parse(JSON.stringify(scene));
- if(!colorsOnly){
-  out.layers=[];out.from=[];out.to=[];out.background=255;delete out.timeline;
-  const count=pick([2,3,3,4]),direction=integer(0,3);
-  for(let i=0;i<count;i++){
-   const pattern=i===0?pick([1,2,4]):i===1?pick([1,2,3,4]):pick([3,4,5,5]);
-   const sparkle=pattern===5;
-   const width=sparkle?1:integer(i===0?8:3,i===0?32:18),gap=integer(3,18);
-   // Motion is Q8 pixels/sec. Keep random suggestions in a moderate speed
-   // range and avoid rapid global pulses or dense, high-speed flashing.
-   const rate=integer(sparkle?2:3,sparkle?7:18)*256;
-   const source=i===0||i===1&&rng()<.7?3:0;
-   out.layers.push([pattern,i===0?direction:i===1?direction^1:integer(0,3),
-    i===0?0:pick([0,2,3]),source,width,gap,rate,source===3?integer(4,36):0,
-    pick([0,integer(6,28)]),integer(175,225),255,
-    i===0?integer(205,255):i===1?integer(125,195):integer(85,165),
-    integer(0,255),integer(0,255),integer(0,255),sparkle?integer(6,20):0]);
-  }
- }
- // Choose a dim secondary/split hue for the background, so even a two-layer
- // suggestion can use all three hues. Preserve explicitly configured white
- // channels in Colors only mode; full suggestions introduce no RGBW white.
- out.base=gdSceneHsl(hue+offsets[offsets.length-1],between(.45,.72),between(.035,.075));
- if(colorsOnly)out.base[3]=scene.base[3];
- for(let i=0;i<out.layers.length;i++){
-  const h=hue+offsets[i%offsets.length],highlight=i>=2;
-  const sat=between(highlight ? .48 : .68,highlight ? .78 : .92);
-  const light=between(highlight ? .62 : .43,highlight ? .78 : .59);
-  const a=gdSceneHsl(h,sat,light);
-  const b=gdSceneHsl(h+integer(-9,9),Math.max(.4,sat-.10),Math.min(.88,light+between(.12,.22)));
-  if(colorsOnly){a[3]=scene.from[i][3];b[3]=scene.to[i][3]}
-  out.from[i]=a;out.to[i]=b;
- }
- if(colorsOnly&&out.timeline)for(const k of out.timeline.keys){
-  const h=hue+offsets[(k.layer+Math.floor(k.tick/10))%offsets.length];
-  const a=gdSceneHsl(h,between(.62,.84),between(.43,.65)),b=gdSceneHsl(h+integer(-12,12),between(.48,.7),between(.62,.82));
-  a[3]=k.from[3];b[3]=k.to[3];k.from=a;k.to=b;
- }
- return {scene:out,harmony:mode};
-}
 
 // Curated first-party holiday library. Everything here is ordinary scene
 // data or native effect state; no new firmware IDs, palette files or buffers.
@@ -4468,13 +4410,6 @@ function gdThemeRecolor(scene,theme){
  if(out.timeline)for(const k of out.timeline.keys){k.from=map(k.from);k.to=map(k.to)}
  return out;
 }
-function gdSceneScale(scene,motion,intensity){
- const out=JSON.parse(JSON.stringify(scene)),scale=(v,p,max)=>Math.min(max,Math.round(v*p/100));
- for(const l of out.layers){l[6]=scale(l[6],motion,65535);l[7]=scale(l[7],motion,255);l[8]=scale(l[8],motion,255);l[11]=scale(l[11],intensity,255)}
- if(out.timeline)for(const k of out.timeline.keys){k.motion=scale(k.motion,motion,65535);k.color=scale(k.color,motion,255);k.pulse=scale(k.pulse,motion,255);k.opacity=scale(k.opacity,intensity,255)}
- return out;
-}
-function gdThemeOptions(){return '<option value="">Choose a color theme</option>'+GD_HOLIDAY_CATALOG.map((t,i)=>'<option value="'+i+'">'+t.holiday+'</option>').join('')}
 function gdHolidayScene(theme){
  const [name,description,bg,a,b,c,d,duration,mode,pattern,direction]=theme.scene;
  // Different holidays use bands, broad waves or pools and an independent
@@ -4512,143 +4447,8 @@ function gdHolidayScene(theme){
 // Portable scene JSON v1 is independent of the controller's binary record
 // version, selected slot, segment IDs and device configuration. All parsed
 // values are converted to ordinary scene data, never executed as API commands.
-const GD_PORTABLE_FORMAT='glowdeck-scene',GD_PORTABLE_LIMIT=65536;
-const GD_PORTABLE_PATTERNS=['solid','bands','wave','comet','pools','sparkle'];
-const GD_PORTABLE_DIRECTIONS=['forward','reverse','center-out','ends-in'];
-const GD_PORTABLE_BLENDS=['over','add','screen','lighten'];
-const GD_PORTABLE_MODES=['loop','ping-pong','once'];
-const GD_PORTABLE_FIELDS=['pattern','direction','colorA','colorB','whiteA','whiteB','speed','opacity','colorCycle','pulseRate'];
-function gdPortableObject(value,path,fields){
- if(!value||typeof value!=='object'||Array.isArray(value))throw Error(path+' must be an object.');
- for(const key of Object.keys(value))if(!fields.includes(key))throw Error(path+' has an unknown field: '+key);
- return value;
-}
-function gdPortableNumber(value,min,max,path,integer=true){
- if(typeof value!=='number'||!Number.isFinite(value)||value<min||value>max||integer&&!Number.isInteger(value))
-  throw Error(path+' must be '+(integer?'an integer':'a number')+' from '+min+' to '+max+'.');
- return value;
-}
-function gdPortableEnum(value,values,path){
- const index=values.indexOf(value);
- if(index<0)throw Error(path+' must be one of: '+values.join(', ')+'.');
- return index;
-}
-function gdPortableColor(value,white,path){
- if(typeof value!=='string'||!/^#[0-9a-fA-F]{6}$/.test(value))throw Error(path+' must be #RRGGBB.');
- return [...[1,3,5].map(i=>parseInt(value.slice(i,i+2),16)),white];
-}
-function gdPortableTime(value,min,max,path){
- const v=gdPortableNumber(value,min,max,path,false)*10;
- if(Math.abs(v-Math.round(v))>1e-7)throw Error(path+' must have at most one decimal place.');
- return Math.round(v);
-}
-function gdPortableTarget(record,base,path){
- // Partial keyframes inherit the preceding key on the SAME layer, in time order.
- const out={...base,from:base.from.slice(),to:base.to.slice()};
- if('pattern' in record)out.pattern=gdPortableEnum(record.pattern,GD_PORTABLE_PATTERNS,path+'.pattern');
- if('direction' in record)out.direction=gdPortableEnum(record.direction,GD_PORTABLE_DIRECTIONS,path+'.direction');
- if('speed' in record)out.motion=Math.round(gdPortableNumber(record.speed,0,65535/256,path+'.speed',false)*256);
- for(const [key,field] of [['opacity','opacity'],['colorCycle','color'],['pulseRate','pulse']])
-  if(key in record)out[field]=gdPortableNumber(record[key],0,255,path+'.'+key);
- for(const [c,w,field] of [['colorA','whiteA','from'],['colorB','whiteB','to']]){
-  if(c in record)out[field]=gdPortableColor(record[c],out[field][3],path+'.'+c);
-  if(w in record)out[field][3]=gdPortableNumber(record[w],0,255,path+'.'+w);
- }
- return out;
-}
-function gdSceneFromPortable(obj){
- gdPortableObject(obj,'Scene',['format','version','name','background','backgroundWhite','layers','timeline']);
- if(obj.format!==GD_PORTABLE_FORMAT||obj.version!==1)throw Error('Expected format "glowdeck-scene", version 1.');
- if(typeof obj.name!=='string'||!/^[A-Za-z0-9 _-]{1,23}$/.test(obj.name)||!obj.name.trim())throw Error('Name must be 1–23 letters, numbers, spaces, dashes or underscores.');
- if(!Array.isArray(obj.layers)||obj.layers.length<1||obj.layers.length>4)throw Error('Use 1–4 layers.');
- const scene={name:obj.name,base:gdPortableColor(obj.background??'#000000',gdPortableNumber(obj.backgroundWhite??0,0,255,'backgroundWhite'),'background'),background:255,layers:[],from:[],to:[]};
- obj.layers.forEach((layer,i)=>{
-  const path='Layer '+(i+1);
-  gdPortableObject(layer,path,[...GD_PORTABLE_FIELDS,'blend','source','width','gap','pulseMin','pulseMax','positionOffset','colorOffset','pulseOffset','sparkleDensity']);
-  if(!('colorA' in layer))throw Error(path+'.colorA is required.');
-  const target=gdPortableTarget(layer,{pattern:0,direction:0,opacity:255,motion:1024,color:0,pulse:0,from:[255,255,255,0],to:[255,255,255,0]},path);
-  if(!('colorB' in layer))target.to=target.from.slice();
-  if('whiteB' in layer)target.to[3]=gdPortableNumber(layer.whiteB,0,255,path+'.whiteB');
-  const num=(key,lo,hi,otherwise)=>gdPortableNumber(key in layer?layer[key]:otherwise,lo,hi,path+'.'+key);
-  const source=gdPortableEnum(layer.source??('colorB' in layer?'gradient':'solid'),['solid','gradient'],path+'.source')===1?3:0;
-  const low=num('pulseMin',0,255,255),high=num('pulseMax',0,255,255);
-  if(low>high)throw Error(path+'.pulseMin cannot exceed pulseMax.');
-  scene.layers.push([target.pattern,target.direction,gdPortableEnum(layer.blend??'over',GD_PORTABLE_BLENDS,path+'.blend'),source,
-   num('width',1,64,8),num('gap',0,63,8),target.motion,target.color,target.pulse,low,high,target.opacity,
-   num('positionOffset',0,255,0),num('colorOffset',0,255,0),num('pulseOffset',0,255,0),num('sparkleDensity',0,255,18)]);
-  scene.from.push(target.from);scene.to.push(target.to);
- });
- if('timeline' in obj){
-  const t=gdPortableObject(obj.timeline,'Timeline',['duration','mode','keyframes']);
-  const duration=gdPortableTime(t.duration,1,120,'Timeline.duration');
-  if(!Array.isArray(t.keyframes)||t.keyframes.length>GD_TIMELINE_MAX)throw Error('Use 0–8 keyframes total.');
-  const entries=t.keyframes.map((key,i)=>{
-   const path='Keyframe '+(i+1);gdPortableObject(key,path,[...GD_PORTABLE_FIELDS,'time','layer']);
-   return {key,path,tick:gdPortableTime(key.time,.1,duration/10,path+'.time'),layer:gdPortableNumber(key.layer,1,scene.layers.length,path+'.layer')-1};
-  }).sort(gdTimelineSort);
-  const last=scene.layers.map((_,i)=>gdTimelineBase(scene,i));
-  scene.timeline={duration,mode:gdPortableEnum(t.mode??'loop',GD_PORTABLE_MODES,'Timeline.mode'),keys:[]};
-  entries.forEach(({key,path,tick,layer})=>{
-   if(last[layer].tick===tick)throw Error(path+' duplicates another key at the same time and layer.');
-   const value={...gdPortableTarget(key,last[layer],path),tick,layer};last[layer]=value;scene.timeline.keys.push(value);
-  });
- }
- return gdSceneDecode(gdSceneEncode(scene)); // native codec is the final authority.
-}
-function gdSceneToPortable(scene){
- // Validate and canonicalize before exporting, including an unsaved draft.
- scene=gdSceneDecode(gdSceneEncode(scene));
- if(!scene)throw Error('No scene to export.');
- const hex=c=>'#'+c.slice(0,3).map(x=>x.toString(16).padStart(2,'0')).join('').toUpperCase();
- const target=k=>({pattern:GD_PORTABLE_PATTERNS[k.pattern],direction:GD_PORTABLE_DIRECTIONS[k.direction],
-  colorA:hex(k.from),colorB:hex(k.to),whiteA:k.from[3],whiteB:k.to[3],
-  speed:k.motion/256,opacity:k.opacity,colorCycle:k.color,pulseRate:k.pulse});
- const out={format:GD_PORTABLE_FORMAT,version:1,name:scene.name,background:hex(scene.base),backgroundWhite:scene.base[3],
-  layers:scene.layers.map((l,i)=>({...target(gdTimelineBase(scene,i)),source:l[3]===3?'gradient':'solid',blend:GD_PORTABLE_BLENDS[l[2]],
-   width:l[4],gap:l[5],pulseMin:l[9],pulseMax:l[10],positionOffset:l[12],colorOffset:l[13],pulseOffset:l[14],sparkleDensity:l[15]}))};
- if(scene.timeline)out.timeline={duration:scene.timeline.duration/10,mode:GD_PORTABLE_MODES[scene.timeline.mode],
-  keyframes:scene.timeline.keys.map(k=>({time:k.tick/10,layer:k.layer+1,...target(k)}))};
- return out;
-}
 // What copying from a chat on a phone does to JSON: words around it, curly quotes, odd
 // spaces, line breaks inside names and numbers, and a comma too many.
-function gdSceneRepair(text){
- const a=text.indexOf('{'),b=text.lastIndexOf('}');if(a<0||b<a)throw Error('No JSON');
- return text.slice(a,b+1).replace(/[\u201c\u201d\u201e\u201f\u2033\uff02]/g,'"').replace(/[\u00a0\u2000-\u200a\u202f\u3000]/g,' ').replace(/[\u200b-\u200d\u2060\ufeff]/g,'').replace(/[\u2010-\u2015\u2212]/g,'-')
-  .replace(/"[^"]*"/g,s=>s.replace(/\s*[\r\n]+\s*/g,/^"#/.test(s)?'':' ')).replace(/,\s*([}\]])/g,'$1');
-}
-function gdSceneImportText(text){
- if(typeof text!=='string'||text.length>GD_PORTABLE_LIMIT)throw Error('Choose a JSON file smaller than 64 KB.');
- let input=text.replace(/^\uFEFF/,'').trim();
- // AI chat output is often wrapped in a single Markdown JSON code fence.
- const fence=input.match(/^```(?:json)?\s*\n([\s\S]*?)\n?```$/i);if(fence)input=fence[1];
- let obj;try{obj=JSON.parse(input)}catch(e){try{obj=JSON.parse(gdSceneRepair(input))}catch(e2){throw Error('Invalid JSON. Copy the whole answer, from the first { to the last }. If the AI split it over lines, ask for it on a single line.')}}
- if(!obj||typeof obj!=='object'||Array.isArray(obj))throw Error('Expected one scene JSON object.');
- if(obj.format===GD_PORTABLE_FORMAT)return gdSceneFromPortable(obj);
- // Older installer JSON: read the canonical data ONLY. Ignore its id, slot,
- // expected CRC, restart and any unrelated state commands. No raw POST.
- if(obj.gdScene&&typeof obj.gdScene.data==='string'){
-  const scene=gdSceneDecode(obj.gdScene.data.toLowerCase());if(!scene)throw Error('This installer contains an empty scene.');
-  return scene;
- }
- if('seg' in obj||'psave' in obj||'playlist' in obj)throw Error('This is a preset, not a scene. Import the scene JSON or the original scene installer.');
- throw Error('Expected a GlowDeck scene JSON (format "glowdeck-scene", version 1).');
-}
-function gdSceneAIPrompt(){
- return `Create one original LED scene for GlowDeck outdoor house lights. Ask which holiday, mood, colors and animation length I want if not specified. Return the scene as minified JSON on ONE single line in a code block, so that it can be copied and imported: no line breaks, no indentation, no comments, no trailing commas, straight double quotes only, and no other text. Use exactly this format:
-
-{"format":"glowdeck-scene","version":1,"name":"Festive Roofline","background":"#081409","layers":[{"pattern":"bands","direction":"forward","source":"gradient","blend":"over","colorA":"#CC1234","colorB":"#FFF3DC","width":8,"gap":8,"speed":4,"opacity":0},{"pattern":"comet","direction":"center-out","source":"gradient","blend":"screen","colorA":"#0DBB53","colorB":"#FFD478","width":12,"gap":18,"speed":8,"opacity":0}],"timeline":{"duration":24,"mode":"loop","keyframes":[{"time":6,"layer":1,"opacity":240,"speed":6},{"time":15,"layer":2,"opacity":220,"speed":14},{"time":24,"layer":1,"opacity":0,"speed":4},{"time":24,"layer":2,"opacity":0,"speed":8}]}}
-
-Rules:
-- Use 1–4 layers, ordered back to front; name 1–23 ASCII letters, digits, spaces, _ or -.
-- All RGB colors must be "#RRGGBB". Optional backgroundWhite, whiteA, whiteB are 0–255 (default 0).
-- Patterns: solid, bands, wave, comet, pools, sparkle. Directions: forward, reverse, center-out, ends-in. Sources: solid, gradient. Blends: over, add, screen, lighten. colorA is required; colorB is optional and implies gradient unless source is explicit.
-- width 1–64 pixels; gap 0–63 pixels; speed 0–255.996 pixels/sec (decimal allowed); opacity, colorCycle, pulseRate, pulseMin, pulseMax, positionOffset, colorOffset, pulseOffset, sparkleDensity integer 0–255. pulseMin <= pulseMax. Default opacity 255, speed 4, pulseMin and pulseMax 255, no color cycle or pulse.
-- Timeline optional; duration 1–120 seconds; mode loop, ping-pong or once. At most 8 keyframes TOTAL. Each time 0.1–duration, one decimal at most. layer is 1-based. No duplicate layer/time. At time zero base layer settings apply. Each keyframe may set pattern, direction, colorA, colorB, whiteA, whiteB, speed, opacity, colorCycle, pulseRate; omitted settings inherit the prior keyframe on that layer. Other fields cannot vary over time. Color, rates and opacity interpolate; pattern/direction change at the keyframe.
-- Make motion and color changes complementary and deliberate. Avoid rapid whole-house flashing. For seamless loops make moving layers fade to zero at both ends, leaving the same background; or use ping-pong. Keep within all limits, do not include LED counts, Wi-Fi settings, segment IDs, preset commands, or binary data.
-- Before answering, check that the whole answer is one line of JSON that JSON.parse accepts.
-`;
-}
 
 function gdPaint(canvas,t){
  const id=canvas.fx,ctx=canvas.getContext('2d'),custom=id===232?canvas.look?.custom:null,layerFrame=custom?gdSceneFrame(custom,t):gdLayered(id)?gdLayerPrepare(id,t,canvas.look?.arch):null;
@@ -4829,11 +4629,11 @@ let gsLooks={};
 function gsLookOf(g){
  if(g.fx===232)return {custom:gdSceneAt(g.c3),c0:g.col?.[0]?.slice(0,3)||[0,0,0]};
 	let col=[0,1,2].map(i=>Array.isArray(g.col?.[i])&&g.col[i].length>=3?g.col[i].slice(0,3):[0,0,0]);
-	let key=[g.fx,g.pal,col.join(),!!(isObj(palettesData)&&palettesData[g.pal]),...((gdArch(g.fx)||gdLayered(g.fx))?[g.sx,g.ix,g.c1,g.c2,g.c3,g.o1,g.o2,g.o3]:[])].join('|');
+	let key=[g.fx,g.pal,col.join(),fxdata?.length,!!(isObj(palettesData)&&palettesData[g.pal]),...((gdArch(g.fx)||gdLayered(g.fx))?[g.sx,g.ix,g.c1,g.c2,g.c3,g.o1,g.o2,g.o3]:[])].join('|');
 	if(gsLooks[key])return gsLooks[key];
 	if(Object.keys(gsLooks).length>200)gsLooks={};
 	let fd=Array.isArray(fxdata)&&fxdata[g.fx]||'',o=fd.split(';'),p=fd?(o[2]||'').split(',')[0]:'!',cols=fd?(o[1]||'').split(','):['!','!','!'];
-	return gsLooks[key]={c0:col[0],c1:cols[0]?col[0]:null,bg:cols[1]&&col[1].some(v=>v>0)?col[1]:null,pal:p&&isNaN(p)?gdPalette(g.pal,i=>col[i]):null,accent:col[2],arch:(gdArch(g.fx)||gdLayered(g.fx))?{sx:g.sx,ix:g.ix,c1:g.c1,c2:g.c2,c3:g.c3,o1:g.o1,o2:g.o2,o3:g.o3}:undefined};
+	return gsLooks[key]={c0:col[0],cs:col.map(c=>c.some(Boolean)?c:col[0]),c1:cols[0]?col[0]:null,bg:cols[1]&&col[1].some(v=>v>0)?col[1]:null,pal:p&&isNaN(p)?gdPalette(g.pal,i=>col[i]):null,accent:col[2],arch:(gdArch(g.fx)||gdLayered(g.fx))?{sx:g.sx,ix:g.ix,c1:g.c1,c2:g.c2,c3:g.c3,o1:g.o1,o2:g.o2,o3:g.o3}:undefined};
 }
 function gsHsl(h,sat,l){h=((h%360)+360)%360/30;let a=sat*Math.min(l,1-l),f=n=>{let k=(n+h)%12;return 255*(l-a*Math.max(-1,Math.min(k-3,9-k,1)))};return [f(0),f(8),f(4)]}
 function gsDotRGB(fx,i,t,k){
@@ -4841,7 +4641,8 @@ function gsDotRGB(fx,i,t,k){
 	if(!o)return k.c0; // no simulation: the primary color
 	let [c,b]=o;b=Math.max(0,Math.min(1,b||0));
 	if(!b)return k.bg||[0,0,0];
-	let base=k.pal?k.pal(c===174?i/20:c/360):c===174&&k.c1?k.c1:gsHsl(c,.95,.5);
+	// An effect drawn in several hues uses the zone's own colors in turn.
+	let base=k.pal?k.pal(c===174?i/20:c/360):k.c1?c===174?k.c1:k.cs[Math.min(2,c/120|0)]:gsHsl(c,.95,.5);
 	return base.map(v=>v*b);
 }
 // WLED's blend modes per channel, top a over bottom b (FX_fcn.cpp blendSegment).
@@ -4911,7 +4712,7 @@ function gsFxAll(){
 	let out=[];
 	for(let r of gId('fxlist').querySelectorAll('.lstI[data-id]')){
 		let id=+r.dataset.id,name=r.querySelector('.lstIname')?.textContent.replace(/[🎨•⋮▦♪♫]/gu,'').trim();
-		if(!name||name==='-'||name.includes('RSVD')||name.startsWith('Legacy alias:'))continue;
+		if(!name||id===232||name==='-'||name.includes('RSVD')||name.startsWith('Legacy alias:'))continue;
 		out.push({id,name,caps:gdCaps(id),cat:gdFamily(name,(r.dataset.opt||'').split(';')[3]||'')});
 	}
 	return out;
@@ -4947,7 +4748,6 @@ function gsFxOpen(keys){
 }
 function gsFxSet(fx){
 	let segs=gsFxSegs();if(!segs.length)return;
-	if(fx===232){const ids=segs.map(g=>g.id),slot=segs[0].fx===232?segs[0].c3:0;gId('gsFx').close();return gdSceneOpen(ids,slot??0)}
 	requestJson({seg:segs.map(g=>({id:g.id,...gdEffectChange(g,fx)}))});
 	for(let g of segs)g.fx=fx; // show the choice before the controller answers
 	gdStore('recent',[fx,...gdList('recent').filter(x=>x!==fx)].slice(0,10));
@@ -6039,7 +5839,7 @@ function gdHolidayItems(filter='all'){
  GD_HOLIDAY_CATALOG.forEach((theme,i)=>{
   if(filter!=='all'&&filter!==String(i))return;
   if(gdHolidayHasFx(theme.native[1]))list.push({kind:'native',i,holiday:theme.holiday,...gdHolidayNative(theme)});
-  if(gdSceneSupported()&&gdSceneVersion===2)list.push({kind:'timeline',i,holiday:theme.holiday,...gdHolidayScene(theme)});
+  if(gdLiveSupported)list.push({kind:'timeline',i,holiday:theme.holiday,...gdHolidayScene(theme)});
  });
  return list;
 }
@@ -6048,19 +5848,16 @@ async function gdHolidayOpen(){
  let dlg=gId('gdHolidayDialog');
  if(!dlg){
   dlg=d.createElement('dialog');dlg.id='gdHolidayDialog';dlg.className='sheet gdHolidayDialog';dlg.setAttribute('aria-labelledby','gdHolidayTitle');
-  dlg.innerHTML='<div class="sheeth"><span id="gdHolidayTitle">Holiday presets</span><button type="button" class="btn" id="gdHolidayClose">Close</button></div>'+
+  dlg.innerHTML='<div class="sheeth"><span id="gdHolidayTitle">Holiday animations</span><button type="button" class="btn" id="gdHolidayClose">Close</button></div>'+
    '<label class="gdHolidayFilter">Holiday<select id="gdHolidayFilter"><option value="all">All holidays</option>'+GD_HOLIDAY_CATALOG.map((t,i)=>'<option value="'+i+'">'+t.holiday+'</option>').join('')+'</select></label>'+
    '<p id="gdHolidayNotice" role="status"></p><div id="gdHolidayList"></div>'+
-   '<p class="gdSceneHelp">Play on your selected lights. Save as preset to keep an animation; timeline playback needs live-scene firmware for instant play.</p>';
+   '<p class="gdSceneHelp">Save it to my looks to keep it.</p>';
   d.body.append(dlg);
   gId('gdHolidayClose').onclick=()=>dlg.close();
   gId('gdHolidayFilter').onchange=gdHolidayRender;
   gId('gdHolidayList').onclick=async e=>{
    const b=e.target.closest('button[data-kind]');if(!b||gdLiveBusy)return;
    const theme=GD_HOLIDAY_CATALOG[+b.dataset.theme],p=gdHolidayNative(theme);
-   if(b.dataset.kind==='edit'||b.dataset.kind==='timeline'&&!gdLiveSupported){
-    dlg.close();return gdSceneOpen(null,null,gdHolidayScene(theme).scene);
-   }
    b.disabled=true;
    try{
     if(b.dataset.kind==='native'){
@@ -6085,13 +5882,13 @@ async function gdHolidayOpen(){
 }
 function gdHolidayRender(){
  const list=gId('gdHolidayList'),items=gdHolidayItems(gId('gdHolidayFilter').value);
- gId('gdHolidayNotice').textContent=gdSceneVersion===2?'':gdSceneSupported()?'Timeline presets require the timeline firmware update. Native effects are ready to use.':'';
+ gId('gdHolidayNotice').textContent='';
  list.innerHTML=items.map(p=>{
   const sw=p.colors.map(c=>'<span style="background:#'+c.toString(16).padStart(6,'0')+'" title="#'+c.toString(16).padStart(6,'0').toUpperCase()+'"></span>').join('');
   return '<article class="gdHolidayCard"><div class="gdHolidayCardTop"><span>'+p.holiday+'</span><small>'+(p.kind==='native'?'Native effect':(p.scene.timeline.duration/10)+'s · Timeline')+'</small></div>'+
    '<canvas width="440" height="66" aria-label="Animated preview of '+p.name+'"></canvas><div class="gdHolidayName"><b>'+p.name+'</b><div class="gdHolidaySwatches" aria-label="Preset colors">'+sw+'</div></div>'+
-   '<p>'+p.description+'</p><button type="button" class="btn gdHolidayApply" data-theme="'+p.i+'" data-kind="'+p.kind+'" aria-label="'+(p.kind==='native'||gdLiveSupported?'Play ':'Edit ')+p.name+'">'+(p.kind==='native'||gdLiveSupported?'Play on lights':'Edit timeline')+'</button>'+(p.kind==='timeline'&&gdLiveSupported?'<button type="button" class="btn" data-theme="'+p.i+'" data-kind="edit">Customize</button>':'')+'</article>';
- }).join('')||'<p>No compatible holiday presets are available for this controller.</p>';
+   '<p>'+p.description+'</p><button type="button" class="btn gdHolidayApply" data-theme="'+p.i+'" data-kind="'+p.kind+'" aria-label="Play '+p.name+'">Play on lights</button>'+'</article>';
+ }).join('')||'<p>None of these work on your lights.</p>';
  list.querySelectorAll('canvas').forEach((cv,i)=>{cv.holidayPreset=items[i];cv.holidayEpoch=performance.now();cv.holidayOffset=items[i].scene?items[i].scene.timeline.duration*.035:.5;gdHolidayPaint(cv,cv.holidayOffset)});
 }
 function gdHolidayPaint(cv,t){
@@ -6118,15 +5915,14 @@ setInterval(()=>{
 },120);
 
 // ---------- Custom scene builder (controller-local, native playback) ----------
-let gdLiveSupported=false,gdLiveScene=null,gdLiveBusy=false,gdLiveTimer=null,gdLivePending=null,gdLiveTask=null,gdEditorTargets=[],gdEditorLive=false,gdEditorColors=null,gdEditorScaleBase=null,gdLiveSerial=0;
-let gdSceneVersion=1,gdSceneSlots=[],gdSceneLoaded=false,gdSceneLoading=null,gdSceneDraft=null,gdSceneSlot=0,gdSceneBusy=false,gdSceneDirty=false,gdSceneBaseline='',gdSceneTargets=null,gdSceneUndo=null;
+let gdLiveSupported=false,gdLiveScene=null,gdLiveBusy=false,gdLiveSerial=0;
+let gdSceneVersion=1,gdSceneSlots=[],gdSceneLoaded=false,gdSceneLoading=null;
 function gdSceneSupported(){return Array.isArray(eJson)&&eJson.some(e=>Number(e.id)===232&&e.name.startsWith('Layered Custom Scene'))}
 // Firmware that writes the playing scene into the preset itself. No scene slot is needed.
 let gdPresetScenes=false;
 function gdSceneReset(){
- gdSceneVersion=1;gdTimelineReset();gdLiveSupported=false;gdPresetScenes=false;gdLiveScene=null;gdLiveBusy=false;gdLivePending=null;gdLiveTask=null;clearTimeout(gdLiveTimer);gdEditorLive=false;gdEditorTargets=[];gdEditorColors=null;
- gdSceneSlots=[];gdSceneLoaded=false;gdSceneLoading=null;gdSceneDraft=null;gdSceneBusy=false;gdSceneDirty=false;gdSceneBaseline='';gdSceneTargets=null;gdSceneUndo=null;
- gId('gdSceneImportDialog')?.close();gId('gdSceneDialog')?.close();gId('gdHolidayDialog')?.close();gId('gdThemeDialog')?.close();
+ gdSceneVersion=1;gdLiveSupported=gdPresetScenes=gdLiveBusy=gdSceneLoaded=false;gdLiveScene=gdSceneLoading=null;gdSceneSlots=[];
+ gId('gdHolidayDialog')?.close();gId('gdThemeDialog')?.close();
 }
 function gdSceneRequest(url,opts={}){const ac=new AbortController(),timer=setTimeout(()=>ac.abort(),5000);return fetch(url,{...opts,signal:ac.signal}).finally(()=>clearTimeout(timer))}
 async function gdSceneFetch(){
@@ -6225,30 +6021,6 @@ async function gdPlayLive(scene,ids,colors=null,gen=gdGen,restart=true){
   return true;
  }finally{if(gen===gdGen)gdLiveBusy=false}
 }
-function gdQueueLive(colors=null){
- if(!gdEditorLive||!gdLiveSupported||!gdSceneDraft||gdSceneBusy)return;
- if(colors)gdEditorColors=colors;
- gdLivePending={scene:JSON.parse(JSON.stringify(gdSceneDraft)),ids:gdEditorTargets.slice(),colors:gdEditorColors,gen:gdGen};
- clearTimeout(gdLiveTimer);
- gdSceneMessage('Updating lights…');
- gdLiveTimer=setTimeout(gdDrainLive,220);
-}
-async function gdDrainLive(){
- if(gdLiveTask||!gdLivePending)return;
- const job=gdLivePending;gdLivePending=null;
- const work=gdPlayLive(job.scene,job.ids,job.colors,job.gen,false);
- gdLiveTask=work;
- try{await work;if(job.gen===gdGen&&!gdLivePending)gdSceneMessage(isOn?'Playing on lights · Not saved':'Applied · Lights are off · Not saved')}
- catch(e){if(job.gen===gdGen){gdSceneMessage(e.message);gdLivePending=null}}
- finally{if(gdLiveTask===work){gdLiveTask=null;if(gdLivePending)gdDrainLive()}}
-}
-async function gdFlushLive(){
- clearTimeout(gdLiveTimer);
- while(gdLiveTask||gdLivePending){
-  if(gdLiveTask)try{await gdLiveTask}catch(e){}
-  else await gdDrainLive();
- }
-}
 async function gdApplyTheme(index){
  const theme=isObj(index)?index:gdColorTheme(index),gen=gdGen,state=await gdGetState(gen),targets=gdSceneTargetSegs(null,state.seg.filter(g=>g.stop>g.start),state.mainseg);
  if(!targets.length)throw Error('Select at least one segment first.');
@@ -6259,7 +6031,7 @@ async function gdApplyTheme(index){
   const v=await gdSceneFetch();
   if(!gdLiveSupported)throw Error('Install live-scene firmware to recolor timeline animations.');
   if(new Set(custom.map(g=>g.c3)).size>1)throw Error('Select one animation at a time to recolor its timeline.');
-  const scene=gdSceneAt(custom[0].c3);if(!scene)throw Error('Open Scene Builder to choose an animation first.');
+  const scene=gdSceneAt(custom[0].c3);if(!scene)throw Error('Play the animation again first.');
   await gdPlayLive(gdThemeRecolor(scene,theme),custom.map(g=>g.id),theme.col,gen,false);
  }
  if(native.length){
@@ -6286,7 +6058,7 @@ function gdThemeOpen(){
 }
 async function gdSaveLiveForPreset(){
  if(!gdSegLive().some(g=>g.fx===232&&g.c3===8))return;
- const gen=gdGen;await gdFlushLive();
+ const gen=gdGen;
  const state=await gdGetState(gen),targets=state.seg.filter(g=>g.stop>g.start&&g.fx===232&&g.c3===8);
  if(!targets.length)return;
  const v=await gdSceneFetch();
@@ -6294,542 +6066,14 @@ async function gdSaveLiveForPreset(){
  if(gdPresetScenes)return; // the preset will hold the scene
  let slot=v.slots.indexOf(v.live);
  if(slot<0)slot=gdSceneSlots.findIndex(x=>!x);
- if(slot<0)throw Error('All 8 scene slots are full. Open Scene Builder to choose a slot to replace.');
+ if(slot<0)throw Error('There is no room to save another animation like this one.');
  if(v.slots[slot]!==v.live)await gdWriteScene(slot,v.live,v.slots[slot],gen);
  await gdApplyState(targets.map(g=>({id:g.id,fx:232,c3:slot,fxdef:false})),gen);
 }
-// ---------- Portable scene exchange (browser-only) ----------
-let gdImportedScene=null,gdImportGeneration=0,gdImportTimer=null,gdImportReady=false,gdImportBusy=false,gdImportEpoch=0,gdImportTargets=[];
-function gdSceneDownload(scene){
- const portable=gdSceneToPortable(scene);
- const blob=new Blob([JSON.stringify(portable,null,2)+'\n'],{type:'application/json'});
- const url=URL.createObjectURL(blob),a=d.createElement('a');
- a.href=url;a.download=portable.name.replace(/ +/g,'-')+'.json';d.body.append(a);a.click();a.remove();
- setTimeout(()=>URL.revokeObjectURL(url),1000);
-}
-function gdImportStatus(text){gId('gdImportStatus').textContent=text}
-function gdImportRefresh(){
- const scene=gdImportedScene,preview=gId('gdImportPreview'),compatible=scene&&gdImportReady&&(!scene.timeline||gdSceneVersion===2);
- preview.hidden=!scene;
- gId('gdImportPlay').hidden=!gdLiveSupported;
- gId('gdImportPlay').disabled=gdImportBusy||!compatible||!gdLiveSupported;
- gId('gdImportSave').disabled=gdImportBusy||!compatible;
- gId('gdImportPreset').hidden=!gdPresetScenes;
- gId('gdImportPreset').disabled=gdImportBusy||!compatible||!gdPresetScenes;
- gId('gdImportEdit').disabled=gdImportBusy||!compatible;
- if(!scene)return;
- gId('gdImportName').textContent=scene.name;
- gId('gdImportSummary').textContent=scene.layers.length+' layer'+(scene.layers.length===1?'':'s')+
-  (scene.timeline?' · '+(scene.timeline.duration/10)+'s · '+GD_PORTABLE_MODES[scene.timeline.mode]+' · '+scene.timeline.keys.length+' keyframes':' · Continuous layered animation');
- const cv=gId('gdImportCanvas');cv.holidayPreset={scene};cv.holidayOffset=scene.timeline?scene.timeline.duration*.035:.35;cv.holidayEpoch=gdImportEpoch;
- gdHolidayPaint(cv,cv.holidayOffset);
- if(!gdImportReady)gdImportStatus('Preview only. Reading controller capabilities…');
- else if(!compatible)gdImportStatus('This timeline needs newer firmware. Static scenes can still be imported.');
- else gdImportStatus(gdPresetScenes?'Ready. Play it, or save it as a preset.':'Ready. Play without saving, or save to the first available scene slot.');
-}
-function gdImportValidate(){
- clearTimeout(gdImportTimer);gdImportedScene=null;
- const source=gId('gdImportText').value;
- if(!source.trim()){gdImportRefresh();gdImportStatus('Choose a JSON file or paste a scene.');return}
- try{
-  gdImportedScene=gdSceneImportText(source);
-  gdImportEpoch=performance.now();gdImportRefresh();
- }catch(e){gdImportedScene=null;gdImportRefresh();gdImportStatus(e.message)}
-}
-function gdImportLock(yes){
- gdImportBusy=yes;
- const dlg=gId('gdSceneImportDialog');if(!dlg)return;
- for(const id of ['gdImportFile','gdImportText','gdImportPromptBtn','gdImportExample','gdImportClose'])gId(id).disabled=yes;
- for(const id of ['gdImportPlay','gdImportPreset','gdImportSave','gdImportEdit'])gId(id).disabled=yes||!gdImportedScene||!gdImportReady||!!gdImportedScene.timeline&&gdSceneVersion!==2||(id==='gdImportPlay'&&!gdLiveSupported)||(id==='gdImportPreset'&&!gdPresetScenes);
-}
-async function gdImportAction(action){
- const dlg=gId('gdSceneImportDialog'),gen=gdGen,session=gdImportGeneration,scene=gdImportedScene;
- if(gdImportBusy||!scene||!gdImportReady)return;
- const editor=gId('gdSceneDialog'),wasOpen=editor?.open;
- if(wasOpen&&gdSceneDirty&&!confirm('Replace the current unsaved scene draft? Your saved scenes will not change.'))return;
- const ids=gdImportTargets.slice();gdImportLock(true);
- let committedSlot=null,savedPreset=0;
- try{
-  if(wasOpen)await gdFlushLive();
-  if(gen!==gdGen||session!==gdImportGeneration)throw Error('Controller changed');
-  const v=await gdSceneFetch();
-  if(scene.timeline&&v.version!==2)throw Error('Install timeline-capable firmware before playing this scene.');
-  if(action==='edit'){
-   dlg.close();if(wasOpen)editor.close();
-   await gdSceneOpen(ids,null,scene,true);return;
-  }
-  if(!ids.length)throw Error('Select at least one lighting segment first.');
-  const state=await gdGetState(gen);
-  const targets=gdSceneTargetSegs(ids,state.seg.filter(g=>g.stop>g.start),state.mainseg);
-  if(targets.length!==ids.length)throw Error('Selected segments changed. Reopen Import scene.');
-  if(action==='play'){
-   gdImportStatus('Playing on selected lights…');
-   await gdPlayLive(scene,ids,null,gen);
-  }else if(action==='preset'){
-   const id=gdFreeP();if(!id)throw Error('All 250 preset slots are in use. Delete one on the Presets tab.');
-   gdImportStatus('Saving as preset '+id+'…');
-   await gdPlayLive(scene,ids,null,gen);
-   const r=await gdSceneRequest(getURL('/json/state'),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({psave:id,n:scene.name,ib:true,sb:true})});
-   if(!r.ok)throw Error('It is playing, but the preset was not saved (HTTP '+r.status+').');
-   if(gen!==gdGen)return;
-   pJson[id]={n:scene.name};populatePresets();setTimeout(loadPresets,750);savedPreset=id;
-  }else{
-   const data=gdSceneEncode(scene);
-   let slot=v.slots.indexOf(data);
-   if(slot<0)slot=v.slots.findIndex(x=>x===gdSceneEncode(null));
-   if(slot<0)throw Error(gdPresetScenes?'All eight scene slots are full. Use Save as preset, which needs no slot.':'All eight scene slots are full. Open in Scene Builder to select a slot to replace.');
-   gdImportStatus('Saving to scene '+(slot+1)+'…');
-   if(v.slots[slot]!==data)await gdWriteScene(slot,data,v.slots[slot],gen);
-   committedSlot=slot;
-   await gdApplyState(targets.map(g=>({id:g.id,fx:232,c3:slot,pal:0,fxdef:false,col:gdSceneSummaryColors(scene)})),gen);
-  }
-  if(gen!==gdGen||session!==gdImportGeneration)return;
-  dlg.close();if(wasOpen)editor.close();
-  showToast(savedPreset?'Saved '+scene.name+' as preset '+savedPreset:action==='play'?(isOn?'Playing ':'Applied (lights off): ')+scene.name:
-   'Saved '+scene.name+' in scene '+(committedSlot+1)+(isOn?' · Playing':' · Lights off'));
- }catch(e){if(gen===gdGen&&session===gdImportGeneration)gdImportStatus((committedSlot===null?'':'Scene '+(committedSlot+1)+' was saved, but playback was not confirmed. ')+e.message)}
- finally{if(gen===gdGen&&session===gdImportGeneration)gdImportLock(false)}
-}
-async function gdSceneImportOpen(){
- if(!gdSceneSupported())return;
- let dlg=gId('gdSceneImportDialog');
- if(!dlg){
-  dlg=d.createElement('dialog');dlg.id='gdSceneImportDialog';dlg.className='sheet gdSceneImportDialog';dlg.setAttribute('aria-labelledby','gdImportTitle');
-  dlg.innerHTML='<div class="sheeth"><span id="gdImportTitle">Import scene</span><button type="button" class="btn" id="gdImportClose">Close</button></div>'+
-   '<label class="gdImportFile">Choose a scene JSON file<input id="gdImportFile" type="file" accept=".json,application/json,text/plain"></label>'+
-   '<label>Or paste JSON<textarea id="gdImportText" rows="4" placeholder="Paste a scene from ChatGPT or another AI..." spellcheck="false" autocomplete="off"></textarea></label>'+
-   '<div class="gdImportTools"><button type="button" class="btn" id="gdImportPromptBtn">Copy AI prompt</button><button type="button" class="btn" id="gdImportExample">Download example</button></div>'+
-   '<div id="gdImportPromptBox" hidden><label>AI instructions<textarea id="gdImportPrompt" readonly rows="6" spellcheck="false"></textarea></label><p class="gdSceneHelp">Paste these instructions into an AI chat, ask for your animation, then import the JSON it returns.</p></div>'+
-   '<section id="gdImportPreview" hidden><b id="gdImportName"></b><small id="gdImportSummary"></small><canvas id="gdImportCanvas" width="440" height="66" aria-label="Animated scene preview"></canvas>'+
-   '<div class="gdImportActions"><button type="button" class="btn gdImportPrimary" id="gdImportPlay" hidden>Play on lights</button><button type="button" class="btn gdImportPrimary" id="gdImportPreset" hidden>Save as preset</button><button type="button" class="btn gdImportPrimary" id="gdImportSave">Save to scene slot</button><button type="button" class="btn" id="gdImportEdit">Open in Scene Builder</button></div></section>'+
-   '<p id="gdImportStatus" role="status"></p><p class="gdSceneHelp">Previewing a file never changes your lights. Saving never overwrites a preset or a scene slot you already use.</p>';
-  d.body.append(dlg);
-  gId('gdImportClose').onclick=()=>{if(!gdImportBusy)dlg.close()};
-  dlg.addEventListener('cancel',e=>{if(gdImportBusy)e.preventDefault()});
-  dlg.addEventListener('close',()=>{clearTimeout(gdImportTimer);gdImportedScene=null;gdImportBusy=false;gdImportGeneration++});
-  gId('gdImportText').oninput=()=>{
-   gdImportGeneration++;const session=gdImportGeneration;
-   clearTimeout(gdImportTimer);gdImportedScene=null;gdImportRefresh();
-   gdImportTimer=setTimeout(()=>{if(session===gdImportGeneration&&dlg.open)gdImportValidate()},120);
-  };
-  gId('gdImportFile').onchange=async e=>{
-   const file=e.target.files[0];if(!file)return;
-   const session=++gdImportGeneration;gdImportedScene=null;gdImportRefresh();
-   try{
-    if(file.size>GD_PORTABLE_LIMIT)throw Error('Choose a JSON file smaller than 64 KB.');
-    const text=await file.text();
-    if(session!==gdImportGeneration||!dlg.open)return;
-    gId('gdImportText').value=text;gdImportValidate();
-   }catch(err){if(session===gdImportGeneration)gdImportStatus(err.message)}
-  };
-  gId('gdImportPromptBtn').onclick=async()=>{
-   const box=gId('gdImportPromptBox'),area=gId('gdImportPrompt');
-   area.value=gdSceneAIPrompt();box.hidden=false;
-   try{if(navigator.clipboard&&window.isSecureContext){await navigator.clipboard.writeText(area.value);showToast('AI prompt copied');return}}catch(e){}
-   area.focus();area.select();area.setSelectionRange(0,area.value.length);
-   try{if(d.execCommand('copy')){showToast('AI prompt copied');return}}catch(e){}
-   showToast('Select and copy the AI instructions.');
-  };
-  gId('gdImportExample').onclick=()=>gdSceneDownload(gdHolidayScene(GD_HOLIDAY_CATALOG[0]).scene);
-  gId('gdImportPlay').onclick=()=>gdImportAction('play');
-  gId('gdImportPreset').onclick=()=>gdImportAction('preset');
-  gId('gdImportSave').onclick=()=>gdImportAction('save');
-  gId('gdImportEdit').onclick=()=>gdImportAction('edit');
- }
- if(dlg.open)return;
- gdImportGeneration++;gdImportedScene=null;gdImportReady=false;gdImportBusy=false;
- gdImportTargets=gId('gdSceneDialog')?.open?gdEditorTargets.slice():gdSceneTargetSegs().map(g=>g.id);
- gId('gdImportText').value='';gId('gdImportFile').value='';gId('gdImportPromptBox').hidden=true;
- dlg.showModal();gdImportLock(false);gdImportValidate();
- const gen=gdGen;
- try{await gdSceneFetch();if(gen===gdGen&&dlg.open&&!gdImportBusy){gdImportReady=true;gdImportRefresh()}}
- catch(e){if(gen===gdGen&&dlg.open)gdImportStatus('Could not read the controller. Preview is available; reopen to retry.')}
-}
-setInterval(()=>{
- const dlg=gId('gdSceneImportDialog');if(!dlg?.open||!gdImportedScene||d.hidden)return;
- const cv=gId('gdImportCanvas');
- gdHolidayPaint(cv,cv.holidayOffset+(gdMotion.matches?0:(performance.now()-gdImportEpoch)/1000));
-},120);
-
 function gdSceneCatalog(){
  if(gdSceneLoaded||gdSceneLoading)return;
  const gen=gdGen;
  gdSceneLoading=gdSceneFetch().catch(()=>{}).finally(()=>{if(gen===gdGen)gdSceneLoading=null});
 }
-function gdSceneStarter(id=228){
- const templates={228:'Roofline Ribbon',229:'Skyline Sweep',230:'Northern Lights',231:'Celebration',233:'Eave Wash',234:'Peak Sweep',235:'Prism Chase',236:'Starfall'};
- const s=gdLayerPreset(id);
- return {name:templates[id],base:[8,8,15,0],background:255,
-  layers:s.layers.map(l=>{l[3]=l[3]===3?3:0;return l}),
-  from:[[240,25,18,0],[25,100,255,0],[255,190,80,0]],to:[[15,200,65,0],[140,25,255,0],[255,255,255,0]]};
-}
-function gdSceneDefaultLayer(){return [1,0,0,0,8,8,1024,0,0,255,255,255,0,0,0,18]}
-function gdSceneSelect(slot){
- clearTimeout(gdLiveTimer);gdLivePending=null;
- gdSceneSlot=slot;gdSceneDraft=gdSceneSlots[slot]?JSON.parse(JSON.stringify(gdSceneSlots[slot])):gdSceneStarter();
- gdTimelineReset();gdSceneBaseline=gdSceneEncode(gdSceneSlots[slot]);gdSceneDirty=false;gdSceneUndo=null;gdSceneRender();
-}
-function gdSceneMessage(msg){gId('gdSceneStatus').textContent=msg}
-function gdSceneForgetUndo(){
- gdSceneUndo=null;const b=gId('gdSceneUndo');if(b)b.disabled=true;
-}
-function gdSceneRandomizeDraft(colorsOnly){
- if(gdSceneBusy||!gdSceneDraft)return;
- const previous={scene:gdSceneDraft,dirty:gdSceneDirty,colors:gdEditorColors};gdEditorColors=null;
- const generated=gdSceneRandomize(gdSceneDraft,gId('gdSceneHarmony').value,colorsOnly);
- gdSceneUndo=previous;gdSceneDraft=generated.scene;gdTimelineReset();gdSceneDirty=true;gdSceneRender();
- gdSceneMessage(GD_SCENE_HARMONY_NAMES[generated.harmony]+(colorsOnly?' colors':' scene')+' generated · Unsaved changes'+(!colorsOnly&&previous.scene.timeline?' · Timeline cleared; Undo restores it':''));gdQueueLive();
-}
-function gdSceneUndoRandom(){
- if(!gdSceneUndo||gdSceneBusy)return;
- gdSceneDraft=gdSceneUndo.scene;gdEditorColors=gdSceneUndo.colors;gdTimelineReset();gdSceneDirty=gdSceneUndo.dirty;gdSceneUndo=null;gdSceneRender();
- gdSceneMessage(gdSceneDirty?'Previous draft restored · Unsaved changes':'Previous draft restored');gdQueueLive();
-}
-// Timeline editor. A keyframe is an entire layer target; the base layer
-// defines its implicit time-zero state. Editing the draft never posts state.
-let gdTimelineLayer=0,gdTimelineSelected=null,gdTimelineClock={playing:false,offset:0,start:0,local:true};
-function gdTimelineReset(){
- gdTimelineLayer=0;gdTimelineSelected=null;gdTimelineClock={playing:false,offset:0,start:0,local:true};
-}
-function gdHolidayPreviewStart(scene){
- gdTimelineReset();if(scene.timeline)gdTimelineClock={playing:!gdMotion.matches,offset:scene.timeline.duration*35,start:performance.now(),local:gdMotion.matches};
-}
-function gdTimelineRaw(){return Math.max(0,Math.floor(gdTimelineClock.offset+(gdTimelineClock.playing?performance.now()-gdTimelineClock.start:0)))}
-function gdTimelineCursor(){
- const t=gdSceneDraft?.timeline;if(!t)return 0;
- const raw=gdTimelineRaw();return gdTimelineClock.local?Math.min(raw,t.duration*100):gdTimelineTime(t,raw);
-}
-function gdTimelineSeek(tick){
- gdTimelineClock={playing:false,offset:tick*100,start:0,local:true};gdTimelineUpdateCursor();
-}
-function gdTimelineUpdateCursor(){
- const t=gdSceneDraft?.timeline;if(!t)return;
- const pos=gdTimelineCursor(),scrub=gId('gdTimelineScrub');
- scrub.value=Math.round(pos/100);gId('gdTimelineTime').textContent=(pos/1000).toFixed(1)+' / '+(t.duration/10).toFixed(1)+' s';
- gId('gdTimelinePlay').textContent=gdTimelineClock.playing?'Pause':'Play preview';
- gId('gdTimelineTracks').style.setProperty('--playhead',pos/(t.duration*100)*100+'%');
-}
-function gdTimelineMarkup(){
- return '<section id="gdTimeline" class="gdTimeline" hidden><header><b>Timeline</b><button class="btn" type="button" id="gdTimelineToggle">Enable timeline</button></header>'+
-  '<div id="gdTimelineBody" hidden><div class="gdSceneFields"><label>Duration (seconds)<input type="number" inputmode="decimal" min="1" max="120" step="0.1" id="gdTimelineDuration"></label>'+
-  '<label>Playback<select id="gdTimelineMode"><option value="0">Loop</option><option value="1">Ping-pong</option><option value="2">Play once</option></select></label></div>'+
-  '<div class="gdTimelineTransport"><button type="button" id="gdTimelinePlay" class="btn">Play preview</button><button type="button" id="gdTimelineRestart" class="btn">Restart</button></div>'+
-  '<label class="gdTimelineScrub">Playhead <output id="gdTimelineTime"></output><input type="range" min="0" max="300" value="0" step="1" id="gdTimelineScrub"></label>'+
-  '<div id="gdTimelineTracks" class="gdTimelineTracks"></div>'+
-  '<div class="gdSceneTop"><label>Target layer<select id="gdTimelineLayer"></select></label><button type="button" class="btn gdTimelinePrimary" id="gdTimelineAdd">+ Keyframe</button></div>'+
-  '<label class="gdTimelineKeyLabel">Keyframes <output id="gdTimelineCount"></output><select id="gdTimelineKey"></select></label>'+
-  '<div id="gdTimelineEdit" hidden></div><p class="gdSceneHelp">The base layer is the starting state. Colors, opacity and rates blend between keyframes; pattern and direction switch at the keyframe.</p></div></section>';
-}
-function gdTimelineBind(){
- gId('gdTimelineToggle').onclick=()=>{
-  if(gdSceneVersion!==2||!gdSceneDraft)return;
-  if(gdSceneDraft.timeline){
-   if(gdSceneDraft.timeline.keys.length&&!confirm('Remove all timeline keyframes from this draft?'))return;
-   delete gdSceneDraft.timeline;
-  }else gdSceneDraft.timeline={duration:300,mode:0,keys:[]};
-  gdTimelineReset();gdSceneChanged();gdTimelineRender();
- };
- gId('gdTimelineDuration').onchange=e=>{
-  const t=gdSceneDraft.timeline,value=Math.round(Number(e.target.value)*10);
-  if(!Number.isInteger(value)||value<GD_TIMELINE_MIN||value>GD_TIMELINE_DURATION||t.keys.some(k=>k.tick>value)){
-   e.target.value=t.duration/10;gdSceneMessage('Duration must be 1–120 seconds and include every keyframe.');return;
-  }
-  const pos=Math.min(gdTimelineCursor(),value*100);t.duration=value;gdTimelineSeek(pos/100);gdSceneChanged();gdTimelineRender();
- };
- gId('gdTimelineMode').onchange=e=>{const pos=gdTimelineCursor();gdSceneDraft.timeline.mode=+e.target.value;gdTimelineSeek(pos/100);gdSceneChanged();gdTimelineRender()};
- gId('gdTimelineScrub').oninput=e=>gdTimelineSeek(+e.target.value);
- gId('gdTimelinePlay').onclick=()=>{
-  const t=gdSceneDraft.timeline,raw=gdTimelineRaw();
-  if(gdTimelineClock.playing)gdTimelineClock={playing:false,offset:raw,start:0,local:false};
-  else gdTimelineClock={playing:true,offset:t.mode===2&&raw>=t.duration*100?0:raw,start:performance.now(),local:false};
-  gdTimelineUpdateCursor();
- };
- gId('gdTimelineRestart').onclick=()=>{gdTimelineClock={playing:true,offset:0,start:performance.now(),local:false};gdTimelineUpdateCursor()};
- gId('gdTimelineLayer').onchange=e=>{gdTimelineLayer=+e.target.value;gdTimelineSelected=null;gdTimelineRender()};
- gId('gdTimelineKey').onchange=e=>{
-  const key=e.target.value===''?null:gdSceneDraft.timeline.keys[+e.target.value];
-  gdTimelineSelect(key);
- };
- gId('gdTimelineTracks').onclick=e=>{
-  const b=e.target.closest('button[data-key]');if(b)gdTimelineSelect(gdSceneDraft.timeline.keys[+b.dataset.key]);
- };
- gId('gdTimelineAdd').onclick=()=>{
-  const s=gdSceneDraft,t=s.timeline,l=gdTimelineLayer,tick=Math.max(1,Math.min(t.duration,Math.round(gdTimelineCursor()/100)));
-  const found=t.keys.find(k=>k.layer===l&&k.tick===tick);
-  if(found){gdTimelineSelect(found);return}
-  if(t.keys.length>=GD_TIMELINE_MAX)return;
-  const f=gdSceneFrame(s,tick/10,true),layer=f.layers[l].l;
-  const key={tick,layer:l,pattern:layer[0],direction:layer[1],opacity:layer[11],motion:layer[6],color:layer[7],pulse:layer[8],from:f.from[l].slice(),to:f.to[l].slice()};
-  t.keys.push(key);t.keys.sort(gdTimelineSort);gdSceneChanged();gdTimelineSelect(key);
- };
-}
-function gdTimelineSelect(k){
- gdTimelineSelected=k||null;
- if(k){gdTimelineLayer=k.layer;gdTimelineSeek(k.tick)}
- gdTimelineRender();
-}
-function gdTimelineRender(){
- const pane=gId('gdTimeline');if(!pane)return;
- pane.hidden=gdSceneVersion!==2;
- const s=gdSceneDraft,t=s?.timeline;
- gId('gdTimelineBody').hidden=!t;
- gId('gdTimelineToggle').textContent=t?'Remove timeline':'Enable timeline';
- if(!t||pane.hidden)return;
- if(gdTimelineLayer>=s.layers.length)gdTimelineLayer=0;
- if(!t.keys.includes(gdTimelineSelected))gdTimelineSelected=null;
- gId('gdTimelineDuration').value=t.duration/10;gId('gdTimelineMode').value=t.mode;gId('gdTimelineScrub').max=t.duration;
- gId('gdTimelineLayer').innerHTML=s.layers.map((_,i)=>'<option value="'+i+'">Layer '+(i+1)+'</option>').join('');
- gId('gdTimelineLayer').value=gdTimelineLayer;
- gId('gdTimelineCount').textContent=t.keys.length+' / '+GD_TIMELINE_MAX;
- gId('gdTimelineAdd').disabled=t.keys.length>=GD_TIMELINE_MAX;
- const keyLabel=k=>'Layer '+(k.layer+1)+' · '+(k.tick/10).toFixed(1)+'s';
- const track=gId('gdTimelineTracks');
- track.innerHTML=s.layers.map((_,i)=>'<div class="gdTimelineLane"><span>Layer '+(i+1)+'</span><div class="gdTimelineTrack">'+t.keys.map((k,j)=>k.layer===i?'<button type="button" class="gdTimelineMarker" style="--position:'+(k.tick/t.duration*100)+'%" data-key="'+j+'" aria-label="'+keyLabel(k)+'" aria-pressed="'+(k===gdTimelineSelected)+'"></button>':'').join('')+'</div></div>').join('')+'<div class="gdTimelineAxis"><span>0s</span><span>'+(t.duration/20).toFixed(1)+'s</span><span>'+(t.duration/10).toFixed(1)+'s</span></div>';
- gId('gdTimelineKey').innerHTML='<option value="">Select a keyframe</option>'+t.keys.map((k,i)=>'<option value="'+i+'">'+keyLabel(k)+'</option>').join('');
- gId('gdTimelineKey').value=gdTimelineSelected?String(t.keys.indexOf(gdTimelineSelected)):'';
- gdTimelineRenderKey();gdTimelineUpdateCursor();
-}
-function gdTimelineRenderKey(){
- const pane=gId('gdTimelineEdit'),k=gdTimelineSelected;
- pane.hidden=!k;
- if(!k){pane.innerHTML='';return}
- const t=gdSceneDraft.timeline;
- const options=(values,current)=>values.map((n,i)=>'<option value="'+i+'"'+(i===current?' selected':'')+'>'+n+'</option>').join('');
- const range=(name,prop,max)=>'<label>'+name+' <output>'+k[prop]+'</output><input type="range" data-tk="'+prop+'" value="'+k[prop]+'" min="0" max="'+max+'"></label>';
- const pick=(name,prop)=>'<label>'+name+'<input type="color" data-tc="'+prop+'" value="'+gdSceneHex(k[prop])+'"></label><label>White <output>'+k[prop][3]+'</output><input type="range" data-tw="'+prop+'" min="0" max="255" value="'+k[prop][3]+'"></label>';
- pane.innerHTML='<header><b>Layer '+(k.layer+1)+' keyframe</b><button class="btn" type="button" id="gdTimelineRemove">Remove</button></header>'+
-  '<div class="gdSceneFields"><label>Time (seconds)<input type="number" inputmode="decimal" id="gdTimelineKeyTime" min="0.1" step="0.1" max="'+t.duration/10+'" value="'+k.tick/10+'"></label>'+
-  '<label>Pattern<select data-tk="pattern">'+options(['Solid','Bands','Wave','Comet','Pools','Sparkle'],k.pattern)+'</select></label>'+
-  '<label>Direction<select data-tk="direction">'+options(['Forward','Reverse','Center out','Ends in'],k.direction)+'</select></label>'+
-  range('Opacity','opacity',255)+range('Motion speed','motion',65535)+range('Color cycle','color',255)+range('Pulse rate','pulse',255)+
-  pick('Color A','from')+(gdSceneDraft.layers[k.layer][3]===3?pick('Color B','to'):'')+'</div>';
- gId('gdTimelineRemove').onclick=()=>{t.keys.splice(t.keys.indexOf(k),1);gdTimelineSelected=null;gdSceneChanged();gdTimelineRender()};
- gId('gdTimelineKeyTime').onchange=e=>{
-  const tick=Math.round(Number(e.target.value)*10);
-  if(!Number.isInteger(tick)||tick<1||tick>t.duration||t.keys.some(x=>x!==k&&x.layer===k.layer&&x.tick===tick)){
-   e.target.value=k.tick/10;gdSceneMessage('Choose a unique time inside the timeline for this layer.');return;
-  }
-  k.tick=tick;t.keys.sort(gdTimelineSort);gdSceneChanged();gdTimelineSelect(k);
- };
- pane.oninput=e=>{
-  const x=e.target;
-  if(x.dataset.tc){gdEditorColors=null;k[x.dataset.tc].splice(0,3,...gdSceneParseColor(x.value))}
-  else if(x.dataset.tw)k[x.dataset.tw][3]=+x.value;
-  else if(x.dataset.tk)k[x.dataset.tk]=+x.value;
-  else return;
-  if(x.type==='range')x.previousElementSibling.textContent=x.value;
-  gdSceneChanged();
- };
-}
-function gdSceneLock(yes){
- gdSceneBusy=yes;const f=gId('gdSceneForm');if(f)f.disabled=yes;
- const close=gId('gdSceneClose');if(close)close.disabled=yes;
-}
-async function gdSceneOpen(targets=null,initialSlot=null,initialDraft=null,imported=false){
- if(!gdSceneSupported())return;
- let dlg=gId('gdSceneDialog');
- if(!dlg){
-  dlg=d.createElement('dialog');dlg.id='gdSceneDialog';dlg.className='sheet gdSceneDialog';dlg.setAttribute('aria-labelledby','gdSceneTitle');
-  dlg.innerHTML='<div class="sheeth"><span id="gdSceneTitle">Scene Builder</span><button id="gdSceneClose" class="btn" type="button">Close</button></div>'+
-   '<fieldset id="gdSceneForm"><div class="gdSceneExchange"><button class="btn" type="button" id="gdSceneImport">Import JSON</button><button class="btn" type="button" id="gdSceneExport">Export JSON</button></div><div class="gdSceneTop"><label>Scene slot<select id="gdSceneSlot"></select></label><label>Scene name<input id="gdSceneName" maxlength="23" autocomplete="off"></label></div>'+
-    '<div id="gdSceneLiveBox" hidden><button class="btn gdScenePrimary" type="button" id="gdSceneLivePlay">Play on lights</button><label class="gdSceneLiveToggle"><input type="checkbox" id="gdSceneLiveToggle" checked> Live updates on lights</label><p class="gdSceneHelp">Changes play immediately, without saving. Save scene to keep them after reboot.</p></div>'+
-   '<label>Color theme<select id="gdSceneTheme">'+gdThemeOptions()+'</select></label>'+
-   '<div class="gdSceneFields" id="gdSceneQuick"><label>Motion speed <output id="gdSceneMotionOut">100%</output><input type="range" id="gdSceneMotion" min="0" max="200" value="100"></label><label>Animation intensity <output id="gdSceneIntensityOut">100%</output><input type="range" id="gdSceneIntensity" min="0" max="200" value="100"></label></div>'+
-   '<div class="gdScenePreview"><canvas id="gdSceneCanvas" width="720" height="64" aria-label="Animated preview"></canvas><label>Preview pixels <input type="range" id="gdSceneLength" min="20" max="180" value="72"><output id="gdSceneLengthOut">72</output></label></div>'+
-   gdTimelineMarkup()+
-   '<div class="gdSceneRandom"><label>Color harmony<select id="gdSceneHarmony"><option value="auto">Surprise me</option><option value="complementary">Complementary</option><option value="split">Split complementary</option><option value="analogous">Analogous</option><option value="triadic">Triadic</option><option value="monochromatic">Monochromatic</option></select></label><div class="gdSceneRandomActions"><button class="btn gdScenePrimary" type="button" id="gdSceneRandom">Randomize scene</button><button class="btn" type="button" id="gdSceneRandomColors">Colors only</button><button class="btn" type="button" id="gdSceneUndo" disabled>Undo</button></div></div>'+
-   '<div class="gdSceneTop"><label>Background <input id="gdSceneBase" type="color"></label><label>White channel <input id="gdSceneBaseW" type="range" min="0" max="255"></label></div>'+
-   '<div class="gdSceneTop"><label>Start from <select id="gdSceneTemplate"><option value="">Choose a template</option><option value="228">Ribbon</option><option value="229">Skyline</option><option value="230">Aurora</option><option value="231">Celebration</option><option value="233">Eave Wash</option><option value="234">Peak Sweep</option><option value="235">Prism Chase</option><option value="236">Starfall</option></select></label><button type="button" class="btn" id="gdSceneAdd">+ Add layer</button></div>'+
-   '<div id="gdSceneLayers"></div><div class="gdSceneActions"><button class="btn" type="button" id="gdSceneDelete">Clear slot</button><button class="btn" type="button" id="gdScenePlay">Play saved</button><button class="btn gdScenePrimary" type="button" id="gdSceneSave">Save scene</button></div></fieldset>'+
-   '<p id="gdSceneStatus" role="status"></p><p class="gdSceneHelp">Layers blend bottom to top. Live updates are temporary; save a scene or use Save as preset to keep it. White is approximated on screen.</p>';
-  d.body.append(dlg);
-  gId('gdSceneImport').onclick=gdSceneImportOpen;
-  gId('gdSceneExport').onclick=()=>{try{gdSceneDownload(gdSceneDraft)}catch(e){gdSceneMessage(e.message)}};
-  gId('gdSceneClose').onclick=async()=>{if(!gdSceneBusy&&(!gdSceneDirty||gdEditorLive||confirm('Discard unsaved scene edits?'))){await gdFlushLive();dlg.close()}};
-  gId('gdSceneLiveToggle').onchange=e=>{gdEditorLive=e.target.checked;if(gdEditorLive)gdQueueLive();else{clearTimeout(gdLiveTimer);gdLivePending=null;gdSceneMessage('Preview only · Lights keep playing the last applied scene')}};
-  gId('gdSceneLivePlay').onclick=()=>{gdEditorLive=true;gId('gdSceneLiveToggle').checked=true;gdQueueLive()};
-  gId('gdSceneTheme').onchange=e=>{
-   if(e.target.value==='')return;
-   const theme=gdColorTheme(+e.target.value);gdSceneForgetUndo();gdSceneDraft=gdThemeRecolor(gdSceneDraft,theme);gdSceneDirty=true;gdSceneRender();gdQueueLive(theme.col);
-   e.target.value='';
-  };
-  dlg.addEventListener('cancel',e=>{if(gdSceneBusy||gdLiveTask||gdLivePending||gdSceneDirty&&!gdEditorLive&&!confirm('Discard unsaved scene edits?'))e.preventDefault()});
-  gId('gdSceneSlot').onchange=async e=>{if(gdSceneDirty&&!gdEditorLive&&!confirm('Discard unsaved scene edits?')){e.target.value=gdSceneSlot;return}const next=+e.target.value;await gdFlushLive();gdEditorColors=null;gdSceneSelect(next)};
-  for(const id of ['gdSceneMotion','gdSceneIntensity']){
-   gId(id).oninput=()=>{
-    if(!gdEditorScaleBase)gdEditorScaleBase=JSON.parse(JSON.stringify(gdSceneDraft));
-    const motion=+gId('gdSceneMotion').value,intensity=+gId('gdSceneIntensity').value;
-    gId('gdSceneMotionOut').textContent=motion+'%';gId('gdSceneIntensityOut').textContent=intensity+'%';
-    gdSceneForgetUndo();gdSceneDraft=gdSceneScale(gdEditorScaleBase,motion,intensity);gdSceneDirty=true;gdSceneRender(true);gdQueueLive();
-   };
-  }
-  gdTimelineBind();
-  gId('gdSceneRandom').onclick=()=>gdSceneRandomizeDraft(false);
-  gId('gdSceneRandomColors').onclick=()=>gdSceneRandomizeDraft(true);
-  gId('gdSceneUndo').onclick=gdSceneUndoRandom;
-  gId('gdSceneName').oninput=e=>{gdSceneDraft.name=e.target.value;gdSceneChanged()};
-  gId('gdSceneBase').oninput=e=>{gdEditorColors=null;gdSceneDraft.base.splice(0,3,...gdSceneParseColor(e.target.value));gdSceneChanged()};
-  gId('gdSceneBaseW').oninput=e=>{gdSceneDraft.base[3]=+e.target.value;gdSceneChanged()};
-  gId('gdSceneTemplate').onchange=e=>{
-   const value=e.target.value;if(!value)return;
-   if(!gdSceneDirty||confirm('Replace the current draft?')){
-    gdSceneForgetUndo();
-    gdSceneDraft=value.startsWith('holiday:')?gdHolidayScene(GD_HOLIDAY_CATALOG[+value.slice(8)]).scene:gdSceneStarter(+value);
-    if(value.startsWith('holiday:')){gdEditorColors=gdColorTheme(+value.slice(8)).col;gdHolidayPreviewStart(gdSceneDraft)}else{gdTimelineReset();const t=gdThemeMatch(gdSceneTargetSegs(gdEditorTargets)[0]);if(t>=0)gdSceneDraft=gdThemeRecolor(gdSceneDraft,gdColorTheme(t))}gdSceneDirty=true;gdSceneRender();gdQueueLive();
-   }
-   e.target.value='';
-  };
-  gId('gdSceneAdd').onclick=()=>{if(gdSceneDraft.layers.length===4)return;gdSceneForgetUndo();gdSceneDraft.layers.push(gdSceneDefaultLayer());gdSceneDraft.from.push([255,150,30,0]);gdSceneDraft.to.push([20,130,255,0]);gdSceneDirty=true;gdSceneRender();gdQueueLive()};
-  gId('gdSceneSave').onclick=()=>gdSceneSave(false);
-  gId('gdSceneDelete').onclick=()=>{if(confirm('Clear this saved slot? Presets referencing it will use the segment fallback color.'))gdSceneSave(true)};
-  gId('gdScenePlay').onclick=async()=>{
-   if(gdSceneDirty||!gdSceneSlots[gdSceneSlot])return;
-   const fx={fx:232,c3:gdSceneSlot,fxdef:false,pal:0,col:gdEditorColors||gdSceneSummaryColors(gdSceneSlots[gdSceneSlot])};
-   gdSceneLock(true);
-   try{await gdApplyState(gdEditorTargets.map(id=>({id,...fx})));gdSceneMessage('Playing saved scene.');dlg.close()}
-   catch(e){gdSceneMessage(e.message)}finally{gdSceneLock(false)}
-  };
- }
- if(dlg.open)return;
- gdSceneTargets=targets;gdSceneDraft=null;gdEditorTargets=gdSceneTargetSegs(targets).map(g=>g.id);
- gId('gdScenePlay').textContent=targets?'Play saved on '+targets.length+' segment'+(targets.length===1?'':'s'):'Play saved';
- dlg.showModal();gdSceneLock(true);gdSceneMessage('Reading scenes from controller…');
- const gen=gdGen;
- try{
-  await gdSceneFetch();
-  if(gen!==gdGen)return;
-  gdEditorLive=gdLiveSupported&&!imported;gId('gdSceneLiveBox').hidden=!gdLiveSupported;gId('gdSceneLiveToggle').checked=gdEditorLive;
-  const current=gdSceneTargetSegs(gdEditorTargets)[0];gdEditorColors=gdThemeMatch(current)>=0?current.col.map(c=>c.slice()):null;const working=gdLiveSupported&&current?.fx===232&&current.c3===8?gdLiveScene:null;
-  let slot=initialSlot!==null?Math.min(7,initialSlot):current?.fx===232?Math.min(7,current.c3):0;
-  if(working&&!initialDraft){
-   const empty=gdSceneSlots.findIndex(x=>!x);if(empty>=0)slot=empty;
-   else slot=0;
-  }
-  if(initialDraft){
-   if(initialDraft.timeline&&gdSceneVersion!==2)throw Error('This timeline requires timeline-capable firmware.');
-   const empty=gdSceneSlots.findIndex(x=>!x);
-   if(initialSlot===null&&empty>=0)slot=empty;
-   if(!imported&&!gdLiveSupported&&gdSceneSlots[slot]&&!confirm('All scene slots may be in use. Load this holiday as an unsaved draft in slot '+(slot+1)+'? Saving will replace '+gdSceneSlots[slot].name+'.')){
-    dlg.close();gdSceneLock(false);return;
-   }
-  }
-  gdSceneSelect(slot);
-  if(initialDraft){
-   const themeIndex=GD_HOLIDAY_CATALOG.findIndex(t=>t.scene[0]===initialDraft.name);gdEditorColors=!imported&&themeIndex>=0?gdColorTheme(themeIndex).col:null;
-   gdSceneDraft=JSON.parse(JSON.stringify(initialDraft));gdHolidayPreviewStart(gdSceneDraft);gdSceneDirty=true;gdSceneRender();
-   gdSceneMessage(imported?'Imported as a preview-only draft. Play on lights or save when ready.':gdLiveSupported?'Ready to play on lights. Saving is optional.':'Holiday timeline loaded as a draft. Save scene, then play.');
-  }else if(working){gdSceneDraft=JSON.parse(JSON.stringify(working));gdHolidayPreviewStart(gdSceneDraft);gdSceneDirty=true;gdSceneRender();gdSceneMessage('Editing the live scene · Not saved')}
-  else gdSceneMessage('Scenes are saved on this controller.');
- }catch(e){if(gen===gdGen){gdSceneMessage(e.message);gId('gdSceneForm').disabled=true;gId('gdSceneClose').disabled=false;gdSceneBusy=false;}return}
- if(gen===gdGen)gdSceneLock(false);
-}
-function gdSceneParseColor(s){return [1,3,5].map(i=>parseInt(s.slice(i,i+2),16))}
 function gdSceneHex(c){return '#'+c.slice(0,3).map(x=>x.toString(16).padStart(2,'0')).join('')}
-function gdSceneChanged(){
- gdSceneResetScale();gdSceneForgetUndo();gdSceneDirty=true;gId('gdScenePlay').disabled=true;gdSceneMessage('Unsaved changes');gdQueueLive();
-}
-function gdSceneResetScale(){
- gdEditorScaleBase=null;
- for(const id of ['gdSceneMotion','gdSceneIntensity']){if(gId(id)){gId(id).value=100;gId(id+'Out').textContent='100%'}}
-}
-function gdSceneRender(keepScale=false){
- if(!keepScale)gdSceneResetScale();
- const s=gdSceneDraft;
- gId('gdSceneSlot').innerHTML=gdSceneSlots.map((c,i)=>'<option value="'+i+'">'+(i+1)+' · '+(c?c.name:'Empty')+'</option>').join('');
- gId('gdSceneSlot').value=gdSceneSlot;gId('gdSceneName').value=s.name;
- const template=gId('gdSceneTemplate');template.querySelector('[data-holiday]')?.remove();
- if(gdSceneVersion===2){
-  const group=d.createElement('optgroup');group.label='Holiday timelines';group.dataset.holiday='1';
-  GD_HOLIDAY_CATALOG.forEach((theme,i)=>{const opt=d.createElement('option');opt.value='holiday:'+i;opt.textContent=theme.scene[0]+' · '+theme.holiday;group.append(opt)});
-  template.append(group);
- }
- gId('gdSceneBase').value=gdSceneHex(s.base);gId('gdSceneBaseW').value=s.base[3];
- gId('gdScenePlay').disabled=gdSceneDirty||!gdSceneSlots[gdSceneSlot];
- gId('gdSceneDelete').disabled=!gdSceneSlots[gdSceneSlot];gId('gdSceneAdd').disabled=s.layers.length===4;
- gId('gdSceneUndo').disabled=!gdSceneUndo;
- const select=(label,k,options,value)=>'<label>'+label+'<select data-k="'+k+'">'+options.map(([v,n])=>'<option value="'+v+'"'+(v===value?' selected':'')+'>'+n+'</option>').join('')+'</select></label>';
- const range=(name,k,value,max,min=0,step=1)=>'<label>'+name+' <output>'+value+'</output><input type="range" min="'+min+'" max="'+max+'" step="'+step+'" value="'+value+'" data-k="'+k+'"></label>';
- const pick=(name,k,c)=>'<label>'+name+'<input type="color" data-color="'+k+'" value="'+gdSceneHex(c)+'"></label>'+range('White',k+'w',c[3],255);
- const controls=(l)=>select('Pattern',0,[[0,'Solid'],[1,'Bands'],[2,'Wave'],[3,'Comet'],[4,'Pools'],[5,'Sparkle']],l[0])+select('Direction',1,[[0,'Forward'],[1,'Reverse'],[2,'Center out'],[3,'Ends in']],l[1])+select('Blend',2,[[0,'Over'],[1,'Add'],[2,'Screen'],[3,'Lighten']],l[2])+select('Colors',3,[[0,'Solid'],[3,'Gradient']],l[3])+range('Width (pixels)',4,l[4],64,1)+range('Gap (pixels)',5,l[5],63)+range('Motion speed',6,l[6],65535)+range('Opacity',11,l[11],255);
- const advanced=l=>range('Color cycle',7,l[7],255)+range('Pulse rate',8,l[8],255)+range('Pulse minimum',9,l[9],255)+range('Pulse maximum',10,l[10],255)+range('Position offset',12,l[12],255)+range('Color offset',13,l[13],255)+range('Pulse offset',14,l[14],255)+range('Sparkle density',15,l[15],255);
- gId('gdSceneLayers').innerHTML=s.layers.map((l,i)=>'<section class="gdSceneLayer" data-layer="'+i+'"><header><b>Layer '+(i+1)+'</b><div><button type="button" data-op="up" aria-label="Move layer earlier" '+(!i?'disabled':'')+'>↑</button><button type="button" data-op="down" aria-label="Move layer later" '+(i===s.layers.length-1?'disabled':'')+'>↓</button><button type="button" data-op="remove" aria-label="Remove layer" '+(s.layers.length===1?'disabled':'')+'>×</button></div></header><div class="gdSceneFields">'+controls(l)+pick('Color A','a',s.from[i])+'<div class="gdSceneColorB" '+(l[3]!==3?'hidden':'')+'>'+pick('Color B','b',s.to[i])+'</div></div><details><summary>Advanced timing and sparkle</summary><div class="gdSceneFields">'+advanced(l)+'</div></details></section>').join('');
- for(const el of gId('gdSceneLayers').querySelectorAll('[data-layer]')){
-  const i=+el.dataset.layer,l=s.layers[i];
-  el.oninput=e=>{
-   const x=e.target,k=x.dataset.k;
-   if(x.dataset.color){gdEditorColors=null;const c=x.dataset.color==='a'?s.from[i]:s.to[i];c.splice(0,3,...gdSceneParseColor(x.value))}
-   else if(k==='aw'||k==='bw'){(k==='aw'?s.from[i]:s.to[i])[3]=+x.value}
-   else if(k!==undefined){
-    l[+k]=+x.value;
-    if(+k===9&&l[9]>l[10]){l[10]=l[9];const y=el.querySelector('[data-k="10"]');y.value=l[10];y.previousElementSibling.textContent=l[10]}
-    if(+k===10&&l[10]<l[9]){l[9]=l[10];const y=el.querySelector('[data-k="9"]');y.value=l[9];y.previousElementSibling.textContent=l[9]}
-    if(+k===3){el.querySelector('.gdSceneColorB').hidden=l[3]!==3;gdTimelineRender()}
-   }else return;
-   if(x.type==='range')x.previousElementSibling.textContent=x.value;
-   gdSceneChanged();
-  };
-  el.onclick=e=>{
-   const op=e.target.dataset.op;
-   if(!op)return;
-   const j=op==='up'?i-1:i+1;
-   for(const a of [s.layers,s.from,s.to]){
-    if(op==='remove')a.splice(i,1);else [a[i],a[j]]=[a[j],a[i]];
-   }
-   if(s.timeline){
-    if(op==='remove')s.timeline.keys=s.timeline.keys.filter(k=>k.layer!==i);
-    for(const k of s.timeline.keys){
-     if(op==='remove'){if(k.layer>i)k.layer--}
-     else if(k.layer===i)k.layer=j;else if(k.layer===j)k.layer=i;
-    }
-    s.timeline.keys.sort(gdTimelineSort);gdTimelineLayer=Math.min(gdTimelineLayer,s.layers.length-1);
-    if(!s.timeline.keys.includes(gdTimelineSelected))gdTimelineSelected=null;
-   }
-   gdSceneForgetUndo();gdSceneDirty=true;gdSceneRender();gdQueueLive();
-  };
- }
- gdTimelineRender();
- if(gdSceneDirty)gdSceneMessage('Unsaved changes');
-}
-async function gdSceneSave(clear){
- if(gdSceneBusy)return;
- const gen=gdGen,slot=gdSceneSlot;
- if(!clear&&gdSceneSlots[slot]&&gdSceneDirty&&!confirm('Replace saved scene “'+gdSceneSlots[slot].name+'” in slot '+(slot+1)+'?'))return;
- await gdFlushLive();if(gen!==gdGen)return;
- gdSceneLock(true);gdSceneMessage('Saving to controller…');
- try{
-  if(!clear&&gdSceneDraft.timeline&&gdSceneVersion!==2)throw Error('Install timeline-capable firmware before saving this scene.');
-  const data=gdSceneEncode(clear?null:gdSceneDraft),existing=gdSceneBaseline,latest=await gdSceneFetch();
-  if(latest.slots[slot]!==existing)throw Error('This slot changed elsewhere. Reopen the editor before saving.');
-  await gdWriteScene(slot,data,existing,gen);
-  if(!clear&&gdLiveSupported){
-   const state=await gdGetState(gen);
-   const targets=gdSceneTargetSegs(gdEditorTargets,state.seg,state.mainseg).filter(g=>g.fx===232&&g.c3===8);
-   if(targets.length)await gdApplyState(targets.map(g=>({id:g.id,fx:232,c3:slot,fxdef:false})),gen);
-  }
-  gdSceneSelect(slot);gdSceneMessage(clear?'Slot cleared.':'Scene saved. Play saved to recall it.');
- }catch(e){if(gen===gdGen)gdSceneMessage(e.message)}
- finally{if(gen===gdGen)gdSceneLock(false)}
-}
 
-setInterval(()=>{
- const dlg=gId('gdSceneDialog');
- if(!dlg?.open||!gdSceneDraft||d.hidden)return;
- const cv=gId('gdSceneCanvas'),ctx=cv.getContext('2d'),n=+gId('gdSceneLength').value;
- gId('gdSceneLengthOut').textContent=n;
- const s=gdSceneDraft;
- let f;
- if(s.timeline){
-  const raw=gdTimelineRaw();
-  if(gdTimelineClock.playing&&s.timeline.mode===2&&raw>=s.timeline.duration*100){
-   gdTimelineClock={playing:false,offset:s.timeline.duration*100,start:0,local:true};
-  }
-  gdTimelineUpdateCursor();
-  f=gdSceneFrame(s,gdTimelineRaw()/1000,gdTimelineClock.local);
- }else f=gdLayerPrepareScene(s,gdMotion.matches?.35:performance.now()/1000);
- ctx.clearRect(0,0,cv.width,cv.height);
- const step=cv.width/n;
- for(let i=0;i<n;i++){
-  ctx.fillStyle='rgb('+gdSceneDisplay(gdSceneRGBA(s,f,i,n))+')';
-  ctx.beginPath();ctx.arc((i+.5)*step,cv.height/2,Math.max(1,Math.min(12,step*.40)),0,Math.PI*2);ctx.fill();
- }
-},80);

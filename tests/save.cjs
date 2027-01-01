@@ -20,17 +20,19 @@ const saves=dev=>dev.log.filter(b=>b.psave);
  try{
   for(const [name,opts] of [['phone',{...devices['iPhone 13'],deviceScaleFactor:1}],['desktop',{viewport:{width:1280,height:860}}]]){
    const {ctx,page,dev,errors}=await open(browser,opts,{0:{},1:{n:'Rainbow',seg:[{col:[[255,0,0]],fx:9,pal:0}]},3:{n:'Calm',seg:[{col:[[0,0,255]],fx:2,pal:0}]}});
-   const row=page.locator('#ezPre [data-z=save]');
-   assert(await row.isVisible(),name+': Save this look is on Lights');
-   // New preset: named after the effect, numbered when taken, saved to the lowest free ID.
+   const row={click:()=>page.evaluate(()=>gdSaveSheet())};
+   assert(await page.isHidden('#ezKeep'));await page.click('#ezNow button');await page.waitForTimeout(300);
+   assert(await page.isVisible('#ezKeep button'),name+': Save is on Change it');
+   await page.click('#ezBack');await page.waitForTimeout(300);
+   // New preset: named after the look, numbered when taken, saved to the lowest free ID.
    await row.click();
    await page.waitForTimeout(300);
    assert(await page.evaluate(()=>gId('gdSave').matches(':modal')));
-   assert.equal(await page.inputValue('#gdSaveN'),'Rainbow 2');
+   assert.equal(await page.inputValue('#gdSaveN'),'My look');
    assert(await page.isHidden('#gdSave .ezRep'),name+': nothing to replace without a loaded preset');
    assert.match(await page.textContent('#gdSaveLook'),/Rainbow · 3 zones/);
    await page.fill('#gdSaveN','calm');
-   assert.match(await page.textContent('#gdSaveWarn'),/already have a preset named “calm”/);
+   assert.match(await page.textContent('#gdSaveWarn'),/already have a look named “calm”/);
    await page.fill('#gdSaveN','Evening');
    assert(await page.isHidden('#gdSaveWarn'));
    await page.keyboard.press('Enter');
@@ -68,7 +70,7 @@ const saves=dev=>dev.log.filter(b=>b.psave);
    await row.click();
    await page.waitForTimeout(300);
    assert.equal(await page.textContent('#gdSave .ezRep'),'Replace Calm');
-   assert.equal(await page.inputValue('#gdSaveN'),'Rainbow 3',name+': new is the default, numbered past the earlier save');
+   assert.equal(await page.inputValue('#gdSaveN'),'My Calm',name+': a new look is the default');
    await page.click('#gdSave .ezRep');
    await page.waitForTimeout(400);
    s=saves(dev).at(-1);
@@ -80,7 +82,7 @@ const saves=dev=>dev.log.filter(b=>b.psave);
   // With quick-load presets the quick row shows only those, so offer to add the new one.
   {
    const {ctx,page,dev,errors}=await open(browser,{viewport:{width:1000,height:800}},{0:{},1:{n:'Warm',ql:'W',seg:[{col:[[255,170,90]],fx:0}]},2:{n:'Cold',seg:[{col:[[0,0,255]],fx:0}]}});
-   await page.click('#ezPre [data-z=save]');
+   await page.evaluate(()=>gdSaveSheet());
    await page.waitForTimeout(300);
    assert(await page.isVisible('#gdSaveQL'));
    assert(await page.isChecked('#gdSaveQL'));
@@ -96,9 +98,9 @@ const saves=dev=>dev.log.filter(b=>b.psave);
   {
    const full={0:{}};for(let i=1;i<=250;i++)full[i]={n:'P'+i,seg:[{col:[[i,0,0]],fx:0}]};
    const {ctx,page,errors}=await open(browser,{viewport:{width:1000,height:800}},full);
-   await page.click('#ezPre [data-z=save]');
+   await page.evaluate(()=>gdSaveSheet());
    await page.waitForTimeout(300);
-   assert.match(await page.textContent('#gdSaveWarn'),/All 250 preset slots/);
+   assert.match(await page.textContent('#gdSaveWarn'),/no room for another look/);
    assert(await page.isDisabled('#gdSave .gdSaveGo'));
    assert.deepEqual(errors,[]);
    await ctx.close();

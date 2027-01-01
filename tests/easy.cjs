@@ -1,4 +1,4 @@
-// The default layout: Lights, Edit look, Zones, Schedule, Sports and Settings.
+// The simple layout: Lights, Looks, Change it, All effects, Zones, Schedule, Sports and Settings.
 // Usage: node tests/easy.cjs [WLED checkout, default .build/WLED] (supplies iro.js and rangetouch.js)
 // SCREENSHOTS=dir saves a picture of each screen.
 const {chromium}=require('playwright');
@@ -29,8 +29,8 @@ function device(leds=150){
   await attach(p,dev);
   await p.route('**/sports*',r=>r.fulfill({contentType:'text/html',body:'<body>Sports page<script>window.got=[];addEventListener("message",e=>got.push(e.data))</script>'}));
   await p.goto('http://wled.local/'+hash);
-  await p.waitForSelector('#ezStrip button');
-  await p.waitForFunction(()=>!gdBusy&&(!Object.keys(pJson).length||gId('ezPre').children.length>1));
+  await p.waitForSelector('#ezPre button');
+  await p.waitForFunction(()=>!gdBusy&&(!Object.keys(pJson).length||gId('ezPre').children.length>1&&fxdata.length>1));
   await p.waitForTimeout(400);
   return p;
  };
@@ -46,7 +46,7 @@ function device(leds=150){
     const r=e.getBoundingClientRect();
     if(!r.width||!r.height||!e.checkVisibility({visibilityProperty:true})||e.closest('.scSw,#sliders,#fxopt,#hexw,#tune,.scStat'))continue;
     if(r.width<43.5||r.height<43.5)out.push((e.id||e.textContent.trim()||e.ariaLabel)+' '+Math.round(r.width)+'x'+Math.round(r.height));
-    if(r.right>innerWidth+1&&!e.closest('#gdCats,#ezStrip'))out.push((e.id||e.textContent.trim())+' runs off the screen');
+    if(r.right>innerWidth+1&&!e.closest('#gdCats,#ezStrip,#ezWhere'))out.push((e.id||e.textContent.trim())+' runs off the screen');
    }
    return out;
   });
@@ -56,13 +56,14 @@ function device(leds=150){
   const dev=device(),p=await open(dev);
   const last=()=>dev.log.at(-1);
   // ---- Lights ----
-  assert.deepEqual(await p.locator('#ezStrip button').allInnerTexts(),ZONES);
-  assert.deepEqual(await p.locator('#ezPre button').allInnerTexts(),['Playlist\nEvening mix','Aurora','Movie Night','Save this look']);
-  assert.match(await text(p,'#ezNow'),/Mixed effects\s+Not saved as a preset/);
+  assert.equal(await p.locator('#ezWall').isVisible(),true);
+  // Your looks first, then ready-made ones that this controller can play, without repeating a name.
+  assert.deepEqual(await p.locator('#ezPre button').allInnerTexts(),['Mix\nEvening mix','Aurora','Movie Night','Fireplace','Twinkle','Rainbow']);
+  assert.match(await text(p,'#ezNow'),/A mix of looks\s+On your lights now/);
   await fits(p,'Lights');
   await p.click('#ezPre button:has-text("Aurora")');await settle(p);
   assert.equal(last().pd,1);
-  assert.match(await text(p,'#ezNow'),/Aurora\s+Playing on all 3 zones/);
+  assert.match(await text(p,'#ezNow'),/Aurora\s+On your lights now/);
   assert.equal(await p.getAttribute('#ezPre [data-p="1"]','aria-pressed'),'true');
   await shot(p,'lights');
   await p.click('#ezPwr');await settle(p);
@@ -71,11 +72,88 @@ function device(leds=150){
   await p.click('#ezPwr');await settle(p);
   await p.locator('#sliderBri').evaluate(e=>{e.value=200;e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}))});await settle(p);
   assert.equal(dev.state.bri,200);
-  assert.match(await text(p,'#ezBri'),/78%/);
-  assert.match(await text(p,'#ezNow'),/Playing on all/,'brightness alone is not an edit');
+  assert.match(await text(p,'#ezHome .ezD'),/78%/);
+  assert.match(await text(p,'#ezNow'),/On your lights now/,'brightness alone is not an edit');
 
-  // ---- Edit look: every zone, then one ----
-  await p.click('[data-z=edit]');await settle(p);
+  // ---- Looks: one tap plays one on every zone ----
+  await p.click('[data-z=looks]');await settle(p);
+  await fits(p,'Looks');
+  await p.fill('#ezQ','COZY');await settle(p);
+  assert.deepEqual(await p.locator('#ezAll button').allInnerTexts(),['Fireplace'],'search by feeling, among what this controller can play');
+  await p.fill('#ezQ','zzz');await settle(p);
+  assert.match(await text(p,'#ezAll'),/No look by that name/);
+  await p.click('#ezMoods [data-mood=Party]');await settle(p);
+  assert.equal(await p.inputValue('#ezQ'),'','choosing a mood clears the search');
+  assert.ok((await p.locator('#ezAll button').allInnerTexts()).includes('Rainbow'));
+  await shot(p,'looks');
+  await p.click('#ezAll [data-l="Color chase"]');await settle(p);
+  const play=last();
+  assert.equal(play.on,true);assert.deepEqual(play.seg.map(s=>[s.id,s.fx,s.fxdef,s.sel]),[0,1,2].map(i=>[i,28,true,true]));
+  assert.deepEqual(dev.state.seg.map(s=>s.col[0].slice(0,3)),[0,1,2].map(()=>[31,139,255]));
+  assert.match(await text(p,'#ezNow'),/Color chase\s+On your lights now/);
+  assert.equal(await p.getAttribute('#ezAll [data-l="Color chase"]','aria-pressed'),'true');
+
+  // ---- Change it: every zone, then one ----
+  await p.click('#ezNow button');await settle(p);
+  await fits(p,'Change it');
+  assert.equal(await text(p,'#ezT'),'Color chase');
+  assert.equal(await p.locator('#ezUndo').isDisabled(),true);
+  assert.equal(await p.getAttribute('#ezSets [data-s="0"]','aria-pressed'),'true','starts on its original colors');
+  assert.equal(await text(p,'#ezTune [data-k=ix] b'),'Block size');
+  const slide=(k,v)=>p.locator(`#ezTune [data-k=${k}] input`).evaluate((e,v)=>{e.value=v;e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}))},v);
+  await slide('sx',240);await settle(p);
+  assert.deepEqual(dev.state.seg.map(s=>s.sx),[240,240,240]);
+  assert.match(await text(p,'#ezTune [data-k=sx]'),/Fast/);
+  await p.click('#ezSets [data-s="2"]');await p.waitForTimeout(700);
+  assert.deepEqual(dev.state.seg[0].col.map(c=>c.slice(0,3)),[[255,122,47],[179,18,106],[255,194,74]]);
+  assert.equal(await p.getAttribute('#ezSets [data-s="2"]','aria-pressed'),'true');
+  await p.click('#ezWhere button:has-text("Center")');await settle(p);
+  assert.deepEqual(dev.state.seg.map(s=>s.sel),[false,true,false]);
+  await p.click('#ezSets [data-s="5"]');await settle(p);
+  assert.equal(await text(p,'#ezT'),'Pick your own colors');
+  await fits(p,'Own colors');
+  await p.click('#csl1');await settle(p);
+  assert.deepEqual(dev.state.seg.map(s=>s.sel),[false,true,false],'choosing a color slot keeps the zone');
+  await p.click('#ezSw [aria-label=Blue]');await settle(p);
+  assert.deepEqual(dev.state.seg.map(s=>s.col[1].slice(0,3)),[[179,18,106],[48,122,255],[179,18,106]],'only the chosen zone changes');
+  await shot(p,'own');
+  await p.click('#ezBack');await settle(p);
+  assert.equal(await p.getAttribute('#ezSets [data-s="5"]','aria-pressed'),'true');
+  await p.click('#ezWhere button:has-text("All")');await settle(p);
+  await p.click('#csl1',{force:true}).catch(()=>{});
+  for(let i=0;i<9&&!await p.locator('#ezUndo').isDisabled();i++){await p.click('#ezUndo');await settle(p)}
+  assert.deepEqual(dev.state.seg.map(s=>[s.sx,s.col[0][0],s.col[1][0]]),[0,1,2].map(()=>[110,31,255]),'undo goes back to the look as it was');
+  // Save it. It becomes the first thing to compare with, and shows on Lights.
+  await slide('sx',20);await settle(p);
+  await p.click('#ezKeep button');
+  assert.equal(await p.inputValue('#gdSaveN'),'My Color chase');
+  await p.fill('#gdSaveN','Dance');await p.click('#gdSave .gdSaveGo');await p.waitForTimeout(1300);
+  assert.equal(dev.presets[4].n,'Dance');
+  await p.click('#ezBack');await p.click('#ezBack');await settle(p);
+  assert.match(await text(p,'#ezNow'),/Dance\s+On your lights now/);
+  assert.equal(await p.getAttribute('#ezPre [data-p="4"]','aria-pressed'),'true');
+  // One color, and a look that can't be recolored.
+  await p.click('[data-z=looks]');await settle(p);
+  await p.click('#ezMoods [data-mood=All]');await p.click('#ezAll [data-l="One color"]');await settle(p);
+  assert.equal(await text(p,'#ezT'),'One color');
+  assert.equal(await p.locator('#csl').isVisible(),false);
+  await p.click('#ezSw [aria-label=Green]');await settle(p);
+  assert.deepEqual(dev.state.seg.map(s=>[s.fx,...s.col[0].slice(0,3)]),[0,1,2].map(()=>[0,71,232,107]));
+  await shot(p,'one');
+  await p.click('#ezBack');await settle(p);
+  assert.equal(await p.locator('#ezLooks').isVisible(),true,'Back returns to Looks');
+  await p.click('#ezBack');await settle(p);
+  await p.click('#ezPre [data-p="1"]');await settle(p);
+  delete dev.presets[4];await p.evaluate(()=>loadPresets());await p.waitForTimeout(500);
+  // A controller that stops answering gets a way to help.
+  await p.evaluate(()=>gdConn('r'));await settle(p);
+  await p.click('#ezLost');
+  assert.match(await text(p,'#ezHelp'),/Is it plugged in\?/);
+  await p.click('#ezHelp [data-x]');await p.evaluate(()=>gdConn('g'));await settle(p);
+  assert.equal(await p.locator('#ezLost').isVisible(),false);
+
+  // ---- All effects: every zone, then one ----
+  await p.evaluate(()=>{ezGo('look')});await settle(p);
   assert.match(await text(p,'#ezFor'),/Changing all zones/);
   await fits(p,'Effect');
   assert.equal(await p.locator('#ezUndo').isDisabled(),true);
@@ -109,15 +187,16 @@ function device(leds=150){
   await p.fill('#hexc','00FF00');await p.click('#hexcnf');await settle(p);
   assert.deepEqual(dev.state.seg[1].col[0].slice(0,3),[0,255,0]);
   await shot(p,'colors');
-  await p.click('#ezTh [data-th="1"]');await p.waitForTimeout(700);
-  assert.deepEqual(dev.state.seg[1].col.map(c=>c.slice(0,3)),[[255,122,47],[179,18,106],[255,194,74]]);
+  await p.waitForTimeout(1000); // changes closer together than this undo as one
+  await p.click('#ezSw [aria-label=Pink]');await p.waitForTimeout(1000);
+  assert.deepEqual(dev.state.seg[1].col[0].slice(0,3),[255,74,172]);
   // Undo steps back through every change to the preset
   await p.click('#ezUndo');await settle(p);
   assert.deepEqual(dev.state.seg[1].col[0].slice(0,3),[0,255,0]);
-  assert.match(await p.evaluate(()=>{ezHome();return gId('ezNow').textContent}),/Edited, not saved yet/);
+  assert.match(await p.evaluate(()=>{ezNow();return gId('ezNow').textContent}),/Changed, not saved yet/);
   for(let i=0;i<8&&!await p.locator('#ezUndo').isDisabled();i++){await p.click('#ezUndo');await settle(p)}
   assert.deepEqual(dev.state.seg.map(s=>s.fx),[38,38,38]);
-  assert.match(await p.evaluate(()=>{ezHome();return gId('ezNow').textContent}),/Playing on all/,'undoing everything is no longer an edit');
+  assert.match(await p.evaluate(()=>{ezNow();return gId('ezNow').textContent}),/On your lights now/,'undoing everything is no longer an edit');
   await p.click('[data-z=all]');await settle(p);
   assert.deepEqual(dev.state.seg.map(s=>s.sel),[true,true,true]);
   // An effect with its own colors says so instead of offering colors that do nothing.
@@ -130,25 +209,34 @@ function device(leds=150){
 
   // ---- Save: a new preset, or replace the loaded one ----
   await p.click('#ezSave');
-  assert.deepEqual((await p.locator('#gdSave .gdSegFoot button:visible').allInnerTexts()),['Save as new preset','Replace Aurora']);
+  assert.deepEqual((await p.locator('#gdSave .gdSegFoot button:visible').allInnerTexts()),['Save as a new look','Replace Aurora']);
   await shot(p,'save');
   await p.fill('#gdSaveN','Cozy');await p.click('#gdSave .gdSaveGo');await p.waitForTimeout(1300);
   assert.equal(dev.presets[4].n,'Cozy');
-  await p.click('#ezBack');await settle(p);
-  assert.match(await text(p,'#ezNow'),/Cozy\s+Playing/);
+  await p.evaluate(()=>{ezGo('home')});await settle(p);
+  assert.match(await text(p,'#ezNow'),/Cozy\s+On your/);
   await p.click('#ezPre [data-p="2"]');await settle(p);
-  await p.click('[data-z=edit]');await settle(p);
+  await p.evaluate(()=>{ezPick(ezLive().map(g=>g.id));ez.tab='fx';ezGo('look')});await settle(p);
   await p.click('#gdGrid [data-fx="9"] button');await settle(p);
   await p.click('#ezSave');await p.click('#gdSave .ezRep');await p.waitForTimeout(1300);
   assert.equal(dev.presets[2].n,'Movie Night');
   assert.equal(dev.log.filter(x=>x.psave).at(-1).psave,2);
   await p.goBack();await settle(p);
-  assert.equal(await p.locator('#ezHome').isVisible(),true,'the phone’s back button leaves Edit look');
+  assert.equal(await p.locator('#ezHome').isVisible(),true,'the phone’s back button leaves All effects');
 
   // ---- Settings and Zones ----
   await p.click('#ezNav [data-go=settings]');await settle(p);
   await fits(p,'Settings');
   await shot(p,'settings');
+  await p.click('#ezRows [data-z=fix]');await settle(p);
+  await fits(p,'Fix a problem');
+  for(const k of ['lost','order','count','dim','moved']){await p.click(`#ezRows [data-z=${k}]`);assert.ok(await p.locator('#ezHelp li').count()>1,k);await p.click('#ezHelp [data-x]')}
+  await p.click('#ezBack');await p.click('#ezRows [data-z=adv]');await settle(p);
+  await fits(p,'Advanced');
+  assert.deepEqual(await p.locator('#ezRows a').evaluateAll(a=>a.map(x=>new URL(x.href).pathname)),['/cpal.htm','/settings/leds','/settings/wifi','/settings','/edit']);
+  await p.click('#ezRows [data-z=fx]');await settle(p);assert.equal(await p.locator('#gdGrid').isVisible(),true);
+  await p.click('#ezBack');await settle(p);assert.equal(await text(p,'#ezT'),'Advanced');
+  await p.click('#ezBack');await settle(p);
   await p.click('#ezRows [data-z=zones]');await settle(p);
   await fits(p,'Zones');
   const before=JSON.stringify(dev.state.seg),sent=dev.log.length;
@@ -219,6 +307,7 @@ function device(leds=150){
   await p.click('#ezNav [data-go=home]');await settle(p);
   await p.click('[data-z=presets]');await settle(p);
   assert.equal(await p.locator('#pcont .pres').count(),4);
+  assert.ok(await p.locator('#Presets').evaluate(e=>{const r=e.getBoundingClientRect();return Math.abs(r.left-(innerWidth-r.right))<2}),'My looks is centered');
   // A new preset or playlist is not the startup preset unless you say so, even when there is none (bootps 0).
   assert.equal(dev.info.leds.bootps,0);
   await p.evaluate(()=>makePUtil());assert.equal(await p.isChecked('#p0bps'),false);
@@ -236,14 +325,14 @@ function device(leds=150){
   await p.click('[data-z=sound]');await p.click('#gsAct .gsMi >> nth=0');await settle(p);
   assert.equal(dev.state.AudioReactive.on,true,'sound reactive effects');
   assert.deepEqual(dev.cfgLog.at(-1),{um:{AudioReactive:{enabled:true}}},'kept after a restart');
-  assert.match(await text(p,'#ezRows'),/Sound reactive effects are on/);
+  assert.match(await text(p,'#ezRows'),/Lights react to sound: on/);
   delete dev.state.AudioReactive;await p.evaluate(()=>requestJson());await settle(p);
   await p.click('[data-z=sound]');
   assert.match(await text(p,'#gsAct'),/no microphone support/,'a board without a microphone says so');
   await p.keyboard.press('Escape');
 
   // ---- Everything the old layout could do ----
-  await p.click('#ezNav [data-go=home]');await p.click('[data-z=edit]');await settle(p);
+  await p.click('#ezNav [data-go=home]');await p.evaluate(()=>{ezPick(ezLive().map(g=>g.id));ez.tab='fx';ezGo('look')});await settle(p);
   await p.click('#gdGrid [data-fx="28"] button');await settle(p);
   await p.click('#ezFrz');await settle(p);
   assert.ok(dev.state.seg.every(s=>s.frz));
@@ -291,9 +380,11 @@ function device(leds=150){
    const one=device(60);one.presets={0:{}};one.info.leds.lc=3;one.info.leds.seglc=[3];one.info.leds.rgbw=true;
    one.state.seg=[{...one.state.seg[0],start:0,stop:60,len:60,n:'',fx:0,col:[[255,160,0,10],[0,0,0,0],[0,0,0,0]]}];
    const q=await open(one);
-   assert.deepEqual(await q.locator('#ezStrip button').allInnerTexts(),['Whole strip']);
-   assert.deepEqual(await q.locator('#ezPre button').allInnerTexts(),['Save this look']);
-   await q.click('[data-z=edit]');await settle(q);
+   assert.equal(await q.locator('#ezPre button').count(),4,'a new owner starts with the ready-made looks this controller can play');
+   await q.click('#ezNow button');await settle(q);
+   assert.equal(await text(q,'#ezT'),'One color','changing a plain color goes straight to the colors');
+   assert.equal(await q.locator('#ezWhere').isVisible(),false,'no zones to choose with one zone');
+   await q.evaluate(()=>{ez.tab='fx';ezGo('look')});await settle(q);
    assert.equal(await q.locator('#ezFor').isVisible(),false,'no zone hint with one zone');
    assert.match(await text(q,'#ezDock'),/nothing to adjust/);
    await q.click('#ezTabs [data-t=color]');
@@ -307,7 +398,7 @@ function device(leds=150){
    m.state.seg=[{...m.state.seg[0],start:0,stop:8,startY:0,stopY:8,len:8,n:'Panel'}];
    const q=await open(m);
    await q.click('#ezNav [data-go=settings]');
-   await q.locator('#ezRows',{hasText:'8 × 8 matrix'}).waitFor();
+   await q.locator('#ezRows',{hasText:'8 × 8 light panel'}).waitFor();
    await q.click('#ezRows [data-z=zones]');await settle(q);
    assert.equal(await q.locator('#segcont').isVisible(),true);
    await q.click('#ezBack');await settle(q);
@@ -318,7 +409,7 @@ function device(leds=150){
   for(const [name,viewport] of [['small',{width:320,height:568}],['desktop',{width:1280,height:800}]]){
    const q=await open(device(),{viewport});
    await fits(q,name+' Lights');await shot(q,name);
-   for(const at of ['look','zones','schedule','settings']){
+   for(const at of ['looks','tune','own','look','zones','schedule','settings','fix','adv']){
     await q.evaluate(a=>ezGo(a),at);await settle(q);await fits(q,name+' '+at);
     if(at==='look'){await q.click('#ezTabs [data-t=color]');await fits(q,name+' colors')}
    }

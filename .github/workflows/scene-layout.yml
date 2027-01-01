@@ -1,10 +1,9 @@
-name: Holiday library, Scene Builder timeline and layout
+name: Holiday library and layout
 on:
   pull_request:
     paths:
       - 'web/glowdeck/**'
       - 'tests/effects.cjs'
-      - 'tests/scene-layout.cjs'
       - 'tests/files.cjs'
       - 'tests/palettes.cjs'
       - 'web/wled/**'
@@ -37,7 +36,7 @@ jobs:
         run: |
           npm install --no-save playwright
           npx playwright install --with-deps ${{ matrix.browser }}
-      - name: Test holiday presets, Scene Builder timeline and phone/desktop widths
+      - name: Test holiday animations and phone/desktop widths
         env:
           GD_BROWSER: ${{ matrix.browser }}
           GD_LAYOUT_ONLY: '1'
